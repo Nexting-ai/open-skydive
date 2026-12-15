@@ -108,6 +108,12 @@ import AssistantCore
               AgentDirectory.request(pid, revoke: pending.id)?.busy == false else {
             throw AssistantError("Unexpected result for expired or active revoke ID.")
         }
+        try send(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"opensky_start","arguments":{"task":"打开用户的浏览器","mode":"control"}}}"#)
+        let launch = try wait { $0.busy && $0.phase == "请求打开应用" }
+        guard !launch.shared, !launch.control, launch.id != pending.id,
+              AgentDirectory.request(pid, revoke: launch.id)?.busy == false else {
+            throw AssistantError("Local app launch acquired desktop access or could not be cancelled.")
+        }
         try input.fileHandleForWriting.close()
         let deadline = ContinuousClock.now + .seconds(4)
         while child.isRunning && ContinuousClock.now < deadline { Thread.sleep(forTimeInterval: 0.05) }

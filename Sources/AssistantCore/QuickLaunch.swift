@@ -31,7 +31,7 @@ public enum QuickLaunch: String, Sendable, CaseIterable {
         guard let verb = ["打开一下", "打开", "启动", "切换到", "切到", "open ", "launch ", "switch to "]
             .first(where: { text.hasPrefix($0) }) else { return nil }
         text = String(text.dropFirst(verb.count)).filter { !$0.isWhitespace }
-        for prefix in ["我的", "一下", "my", "the"] where text.hasPrefix(prefix) {
+        for prefix in ["我的", "用户的", "一下", "my", "theuser’s", "theuser's", "the"] where text.hasPrefix(prefix) {
             text.removeFirst(prefix.count)
             break
         }

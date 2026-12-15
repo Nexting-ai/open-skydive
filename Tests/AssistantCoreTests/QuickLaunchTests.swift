@@ -3,6 +3,10 @@ import Testing
 
 @Test func launchesOnlyCompleteNamedAppRequests() {
     #expect(QuickLaunch.parse("帮我打开一下我的浏览器。") == .browser)
+    #expect(QuickLaunch.parse("打开用户的浏览器") == .browser)
+    #expect(QuickLaunch.parse("打开用户的默认浏览器。") == .browser)
+    #expect(QuickLaunch.parse("Open the user's default browser") == .browser)
+    #expect(QuickLaunch.parse("打开用户的浏览器并登录") == nil)
     #expect(QuickLaunch.parse("打开浏览器") == .browser)
     #expect(QuickLaunch.parse("请打开 Safari") == .safari)
     #expect(QuickLaunch.parse("Please open Google Chrome!") == .chrome)

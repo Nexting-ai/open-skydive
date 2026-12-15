@@ -86,7 +86,7 @@ private final class PillPanel: NSPanel {
         prepare(pill)
         installStatusItem()
         bar.settings.directory.start()
-        if bar.settings.handoff != nil || CommandLine.arguments.contains("--settings") || CommandLine.arguments.contains("--agent-settings") {
+        if bar.settings.handoff != nil || CommandLine.arguments.contains("--permissions") || CommandLine.arguments.contains("--settings") || CommandLine.arguments.contains("--agent-settings") {
             configure()
         } else { showBar() }
         localStop = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in

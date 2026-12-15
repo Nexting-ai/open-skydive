@@ -100,7 +100,7 @@ struct FloatingBar: View {
     private var accent: Color { Studio.graphite }
     private var strength: Double { level.isFinite ? min(1, max(0, level)) : 0 }
     private var rights: String {
-        if let peer { return peer.busy ? peer.phase : "未授权" }
+        if let peer { return peer.phase }
         if bar.loop.active { return bar.preview ? "待确认" : bar.mode }
         return options.live && (options.allowClick || options.allowType) ? "待授权" : "只给建议"
     }

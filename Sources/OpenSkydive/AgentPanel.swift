@@ -9,6 +9,8 @@ import SwiftUI
     private(set) var client = ""
     private(set) var wantsControl = false
     private(set) var approved = false
+    private(set) var localLaunch: QuickLaunch?
+    private(set) var launchConfirmed = false
     var identity = AgentIdentity()
     var control = false
     var click = true
@@ -28,25 +30,32 @@ import SwiftUI
 
     var status: String {
         if task.isEmpty { return "idle" }
+        if localLaunch != nil { return launchConfirmed ? "opening application" : "waiting for app launch confirmation" }
         if !approved { return "waiting for user consent" }
         if !session.loop.active { return "stopped" }
         return (session.loop.live ? "control · " + session.scope.label : "preview") + " · \(session.seconds)s · \(session.loop.phase)"
     }
 
-    func request(client: String, goal: String, control: Bool) throws {
+    func request(client: String, goal: String, control: Bool, allowLocalLaunch: Bool = false) throws {
         guard task.isEmpty else { throw AssistantError("已有请求或会话。请先结束。") }
         requestID = UUID()
         click = true
         type = true
         self.client = client
         task = goal
-        wantsControl = control
+        localLaunch = control && allowLocalLaunch ? QuickLaunch.parse(goal) : nil
+        wantsControl = control && localLaunch == nil
         self.control = false
         problem = ""
     }
 
+    func confirmLaunch(_ id: UUID) {
+        guard requestID == id, localLaunch != nil else { return }
+        launchConfirmed = true
+    }
+
     func preview() {
-        guard !task.isEmpty, !session.loop.active, !approved else { return }
+        guard localLaunch == nil, !task.isEmpty, !session.loop.active, !approved else { return }
         let live = control && wantsControl
         session.start(planner: nil, live: live, voiceApproval: false, automatic: live, agent: true, scope: InputScope(click: click, type: type))
         guard session.loop.active else { problem = session.loop.message; return }
@@ -61,21 +70,32 @@ import SwiftUI
         } catch { problem = error.localizedDescription }
     }
 
-    func waitForConsent() async throws -> String {
+    func waitForConsent(launch: (QuickLaunch) async throws -> String = LocalAppLauncher.open) async throws -> String {
+        let request = requestID
         let deadline = ContinuousClock.now + .seconds(45)
-        while !task.isEmpty && ContinuousClock.now < deadline {
+        while requestID == request && !task.isEmpty && ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            if let localLaunch, launchConfirmed {
+                defer { if requestID == request { stop() } }
+                let name = try await launch(localLaunch)
+                guard requestID == request, launchConfirmed else { throw CancellationError() }
+                return "Opened " + name + ". Task complete. No desktop session. Do not call observe or act."
+            }
             if approved && session.loop.active { return status }
             if access != nil && !session.loop.active { break }
             try await Task.sleep(for: .milliseconds(60))
         }
-        stop()
-        throw AssistantError("未获得共享授权。")
+        let isLaunch = localLaunch != nil
+        if requestID == request { stop() }
+        throw AssistantError(isLaunch ? "未确认打开应用。" : "请求已取消或超时。")
     }
 
     func stop() {
         if session.loop.active { session.loop.stop() }
         access = nil
         task = ""
+        localLaunch = nil
+        launchConfirmed = false
         approved = false
         control = false
         dismiss?()
@@ -92,7 +112,7 @@ struct AgentPanelView: View {
             HStack(spacing: 10) {
                 AgentMark(name: InstalledAgent.display(controller.client), size: 34)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(controller.approved ? "Agent 会话" : "Agent 请求访问主屏").font(.headline)
+                    Text(controller.localLaunch != nil ? "Agent 请求打开应用" : controller.approved ? "Agent 会话" : "Agent 请求访问主屏").font(.headline)
                     Text(verbatim: controller.client + " · 客户端自报  #" + controller.connectionCode).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -103,7 +123,12 @@ struct AgentPanelView: View {
                     .font(.callout).lineLimit(1)
             }
             Divider()
-            if loop.active {
+            if let command = controller.localLaunch {
+                Text(verbatim: controller.task).lineLimit(3)
+                let name = LocalAppLauncher.resolve(command)?.deletingPathExtension().lastPathComponent
+                Text("仅打开「" + (name ?? command.rawValue) + "」。不会共享屏幕、点击或打字。")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if loop.active {
                 Text(verbatim: controller.task).font(.callout).lineLimit(2)
                 if !controller.approved, let jpeg = loop.latest?.frame.jpeg, let image = NSImage(data: jpeg) {
                     Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 100)
@@ -136,26 +161,26 @@ struct AgentPanelView: View {
             }
             if !controller.problem.isEmpty {
                 Text(controller.problem).font(.caption).foregroundStyle(.orange)
-                if !CGPreflightScreenCaptureAccess() {
-                    Button("打开屏幕录制权限") { SystemPrivacy.show(0) }
-                } else if controller.control && !AXIsProcessTrusted() {
-                    Button("打开辅助功能权限") { SystemPrivacy.show(1) }
-                }
             }
             Spacer(minLength: 0)
             HStack {
                 Button(controller.approved ? "结束会话" : "拒绝") { controller.stop() }
                     .keyboardShortcut(.cancelAction).foregroundStyle(.red)
                 Spacer()
-                if !loop.active && controller.access == nil {
-                    Button("核对屏幕与应用") { controller.preview() }.buttonStyle(.borderedProminent)
+                if controller.localLaunch != nil {
+                    let request = controller.requestID
+                    Button(controller.launchConfirmed ? "正在打开…" : "打开应用") { controller.confirmLaunch(request) }
+                        .buttonStyle(.borderedProminent).disabled(controller.launchConfirmed)
+                } else if !loop.active && controller.access == nil {
+                    DesktopPermissionButton(control: controller.control, title: "核对屏幕与应用") { controller.preview() }
+                        .buttonStyle(.borderedProminent)
                         .disabled(controller.control && !controller.click && !controller.type)
                 } else if loop.active && !controller.approved {
                     Button(loop.live ? "同意共享并连续操作" : "同意本次共享") { controller.grant() }
                         .buttonStyle(.borderedProminent).disabled(loop.latest == nil)
                 }
             }
-        }.padding(20).frame(width: 368, height: 408).tint(Studio.graphite)
+        }.padding(20).frame(width: 368, height: controller.localLaunch == nil ? 408 : 254).tint(Studio.graphite)
             .onChange(of: loop.active) { _, running in
                 if !running && controller.approved { controller.stop() }
             }

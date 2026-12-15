@@ -394,7 +394,7 @@ struct BarSurface: View {
                 Text("允许" + (talk.route?.name ?? "Agent") + "及其模型查看整个主屏，在前台应用点击和输入，直到关麦。")
                     .font(.system(size: 12)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("本次允许") { talk.setDesktopAllowed(true) }.buttonStyle(.borderedProminent)
+                DesktopPermissionButton(control: true, title: "本次允许") { talk.setDesktopAllowed(true) }.buttonStyle(.borderedProminent)
             }
         }
         if !talk.desktopMessage.isEmpty {

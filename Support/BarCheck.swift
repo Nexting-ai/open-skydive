@@ -123,6 +123,46 @@ import SwiftUI
         print("Agent voice passed: scoped text, correction, no auto-recording, stale request, stop, cancellation.")
     }
 
+    static func checkLaunchAccess() async throws {
+        let panel = AgentPanel()
+        let goal = "打开用户的浏览器"
+        try panel.request(client: "claude-code", goal: goal, control: true, allowLocalLaunch: true)
+        let old = panel.requestID
+        precondition(panel.localLaunch == .browser && !panel.launchConfirmed && !panel.wantsControl)
+        panel.preview()
+        precondition(panel.access == nil && !panel.session.loop.active)
+        let cancel = Task { @MainActor in
+            try await panel.waitForConsent { _ in preconditionFailure("Unconfirmed launch") }
+        }
+        try await Task.sleep(for: .milliseconds(90))
+        panel.stop()
+        do { _ = try await cancel.value; preconditionFailure("Expected refusal") }
+        catch is AssistantError {}
+        try panel.request(client: "claude-code", goal: goal, control: true, allowLocalLaunch: true)
+        panel.confirmLaunch(old)
+        precondition(!panel.launchConfirmed)
+        panel.confirmLaunch(panel.requestID)
+        let receipt = try await panel.waitForConsent { command in
+            precondition(command == .browser)
+            return "Test Browser"
+        }
+        precondition(receipt.contains("Opened Test Browser") && panel.status == "idle" && panel.access == nil)
+        try panel.request(client: "claude-code", goal: goal, control: true, allowLocalLaunch: true)
+        panel.confirmLaunch(panel.requestID)
+        do {
+            _ = try await panel.waitForConsent { _ in throw AssistantError("not installed") }
+            preconditionFailure("Expected failure")
+        } catch { precondition(error.localizedDescription == "not installed") }
+        precondition(panel.status == "idle" && !panel.launchConfirmed && panel.access == nil)
+        for (task, control, external) in [(goal, false, true), (goal, true, false), (goal + "并登录", true, true)] {
+            try panel.request(client: "test", goal: task, control: control, allowLocalLaunch: external)
+            panel.confirmLaunch(panel.requestID)
+            precondition(panel.localLaunch == nil && !panel.launchConfirmed)
+            panel.stop()
+        }
+        print("Local launch passed: confirmation, stale request, denial, failure, control scope, no desktop grant.")
+    }
+
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == "--mcp" { AgentServer.run(); return }
         _ = NSApplication.shared
@@ -155,6 +195,7 @@ import SwiftUI
         bar.edit("输入 Sky42")
         bar.submit()
         precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")
+        try await checkLaunchAccess()
         try await checkAgentVoice(bar)
         let lab = Playground()
         lab.submit("输入 Sky42")

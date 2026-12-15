@@ -4,7 +4,7 @@ The Mac app can run by itself. It can also open a local conversation selected in
 
 ## In the floating bar
 
-1. Open **连接 Agent** and choose Codex or Claude Code. Choose **选择会话** to read local session metadata. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
+1. Open **连接 Agent** and choose Codex or Claude Code. The app lists that agent’s local sessions automatically. An existing connection also has a **选会话** shortcut. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
 2. Check the project, timestamp and ID suffix. Hover over the title for the full identity. Choose **继续** and check the ID on the bar. Use **新建语音会话** for a separate conversation.
 3. Finish any ongoing work in the original client first. Start the microphone. Recognized text goes to that agent under its existing login, and the resumed conversation may retain the transcript, replies and tool results. Local shortcuts such as opening the browser run on the Mac without a model round trip.
 4. Grant screen and input access separately when needed. Screens can include the entire main display. Stop with the microphone button, Stop or Escape. Stop ends the voice process and revokes its grant. It cannot undo a completed input. Refresh the selection after the transcript changes.
@@ -31,6 +31,6 @@ Use the binary inside the app bundle. The accepted engine values are `cc` and `c
 
 ## 本机接续
 
-在「连接 Agent」里选 Codex 或 Claude Code，再点「选择会话」。核对项目名、时间和编号后点「继续」。开麦才开始接续，屏幕和键鼠需要另行授权。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
+在「连接 Agent」里选 Codex 或 Claude Code，就能看到该客户端的本机记录。已连接时也可点「选会话」。核对项目名、时间和编号后点「继续」。开麦才开始接续，屏幕和键鼠需要另行授权。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
 
 [Independent benchmark and sample evidence](https://github.com/Nexting-ai/open-skydive-bench)

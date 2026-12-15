@@ -203,7 +203,12 @@ struct ModelSettingsView: View {
         if let handoff = settings.handoff {
             _target = State(initialValue: InstalledAgent.known.first { $0.executable == handoff.engine.executable })
         }
-        _page = State(initialValue: settings.showSpeech != nil ? .speech : (CommandLine.arguments.contains("--agent-settings") || settings.brain == .agent ? .agent : .model))
+        let args = CommandLine.arguments
+        let initial: Page
+        if args.contains("--permissions") { initial = .control }
+        else if settings.showSpeech != nil { initial = .speech }
+        else { initial = args.contains("--agent-settings") || settings.brain == .agent ? .agent : .model }
+        _page = State(initialValue: initial)
     }
 
     private enum Page: String, CaseIterable {
@@ -219,7 +224,7 @@ struct ModelSettingsView: View {
     }
 
     @State private var search = ""
-    @State private var permissionStates: [Bool] = []
+    @State private var permissions: Set<SystemPrivacy> = []
     private var directory: AgentDirectory { settings.directory }
     private var ink: Color { Studio.graphite }
     @Environment(\.colorScheme) private var scheme
@@ -378,6 +383,12 @@ struct ModelSettingsView: View {
                     Image(systemName: "arrow.clockwise").frame(width: 22, height: 28)
                 }.buttonStyle(.plain).foregroundStyle(.secondary).help("重新检测").accessibilityLabel("重新检测")
             }
+            HStack {
+                Text("选择 Codex 或 Claude Code 即可查看本机会话。").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button(permissions.isSuperset(of: [.screen, .input]) ? "电脑操作权限已就绪" : "设置电脑操作权限") { page = .control }
+                    .buttonStyle(.link)
+            }
             if !connections.isEmpty {
                 card {
                     ForEach(connections, id: \.connectionKey) { peer in
@@ -386,7 +397,7 @@ struct ModelSettingsView: View {
                     }
                 }
                 if connections.contains(where: { $0.connectionID == nil }) {
-                    note("旧版连接仅显示进程号。下次在客户端重连后即可核对编号。", symbol: "info.circle")
+                    note("旧连接仍在运行。要用新版工具，请在原客户端重新连接。", symbol: "info.circle")
                 }
                 if connections.contains(where: { $0.connectionID != nil }) {
                     HStack {
@@ -573,6 +584,11 @@ struct ModelSettingsView: View {
             if peer.pushTicket != nil && !peer.busy {
                 Button("语音直连") { chooseVoice(.linked(peer)) }
             }
+            if !peer.busy, target == nil, page == .agent,
+               let item = InstalledAgent.known.first(where: { $0.name == peer.name }),
+               LocalSession.Engine(executable: item.executable) != nil {
+                Button("选会话") { copyResult = ""; target = item }
+            }
             if peer.busy {
                 Button("撤销") { directory.revoke(peer) }.foregroundStyle(.red)
             } else if directory.peers.count > 1 && settings.brain == .agent {
@@ -582,7 +598,7 @@ struct ModelSettingsView: View {
                     Button("显示在浮窗") { directory.pin(peer) }.disabled(!directory.busy.isEmpty)
                         .help("只切换显示，操作中的连接优先")
                 }
-            } else { Text("未授权").foregroundStyle(.secondary).font(.caption) }
+            }
         }.padding(.vertical, 11).help("客户端自报 · " + peer.client + "  /  PID \(peer.pid)")
     }
 
@@ -717,16 +733,11 @@ struct ModelSettingsView: View {
     }
 
     private func checkPermissions() {
-        permissionStates = [CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(),
-                            AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-                            SFSpeechRecognizer.authorizationStatus() == .authorized]
+        permissions = Set(SystemPrivacy.allCases.filter { $0.allowed })
     }
 
     private var controlPage: some View {
         let disabled = settings.brain == .agent
-        let names = ["屏幕录制", "辅助功能", "麦克风", "语音识别"]
-        let symbols = ["display", "cursorarrow.click", "mic", "waveform"]
-        let tips = ["截图与实时视觉", "鼠标和键盘", "语音输入", "系统听写"]
         return VStack(alignment: .leading, spacing: 13) {
             if !directory.busy.isEmpty {
                 Text("外部 Agent · 单独授权").font(.headline)
@@ -762,8 +773,8 @@ struct ModelSettingsView: View {
                     }
                 }
             } else {
-                Text("按需授权").font(.system(size: 22, weight: .semibold))
-                Text("共享前会先请你确认。每次任务都可以单独允许点击或打字。")
+                Text("本机会话可直接查看").font(.system(size: 20, weight: .semibold))
+                Text("查看聊天列表、打开浏览器都不需要录屏。要让所选 Agent 操作电脑，先开启录屏和辅助功能，再在浮窗允许本次操作。关麦即撤销。")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -773,32 +784,31 @@ struct ModelSettingsView: View {
                     .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
             }.padding(.top, 4)
             card {
-                ForEach(names.indices, id: \.self) { i in
-                    if i != 0 { Divider() }
+                ForEach(SystemPrivacy.allCases, id: \.self) { permission in
+                    if permission != .screen { Divider() }
                     HStack(spacing: 10) {
-                        Image(systemName: symbols[i]).symbolRenderingMode(.monochrome)
+                        Image(systemName: permission.symbol).symbolRenderingMode(.monochrome)
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(ink.opacity(0.82)).frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(names[i]).fontWeight(.medium)
-                            Text(tips[i]).font(.caption).foregroundStyle(.secondary)
+                            Text(permission.title).fontWeight(.medium)
+                            Text(permission.hint).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        let allowed = permissionStates.indices.contains(i) && permissionStates[i]
-                        if allowed {
+                        if permissions.contains(permission) {
                             HStack(spacing: 5) {
                                 Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
                                 Text("已允许").font(.callout)
                             }.foregroundStyle(ink.opacity(0.77))
                         } else {
-                            Button("去授权") { SystemPrivacy.show(i) }
+                            Button("开启") { Task { await permission.request(); checkPermissions() } }
                                 .buttonBorderShape(.capsule).controlSize(.regular)
-                                .accessibilityLabel("授权" + names[i])
+                                .accessibilityLabel("授权" + permission.title)
                         }
                     }.frame(height: 51)
                 }
             }
-            note("在「系统设置 → 隐私与安全性」管理权限。点停止可结束当前任务。", symbol: "shield")
+            note("若 macOS 提示重新打开，请重启 OpenSkydive 并重连工具。外部 Agent 共享主屏前会单独确认。", symbol: "shield")
         }
     }
 
@@ -852,13 +862,101 @@ private struct WindowMaterial: NSViewRepresentable {
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
-enum SystemPrivacy {
-    @MainActor static func show(_ index: Int) {
-        let sections = ["ScreenCapture", "Accessibility", "Microphone", "SpeechRecognition"]
-        guard sections.indices.contains(index),
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + sections[index]) else { return }
-        NSWorkspace.shared.open(url)
+enum SystemPrivacy: String, CaseIterable {
+    case screen = "ScreenCapture", input = "Accessibility", microphone = "Microphone", speech = "SpeechRecognition"
+
+    var title: String {
+        switch self {
+        case .screen: "屏幕录制"
+        case .input: "辅助功能"
+        case .microphone: "麦克风"
+        case .speech: "语音识别"
+        }
     }
+
+    var symbol: String {
+        switch self {
+        case .screen: "display"
+        case .input: "cursorarrow.click"
+        case .microphone: "mic"
+        case .speech: "waveform"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .screen: "让 Agent 看主屏"
+        case .input: "在目标应用里点击、打字"
+        case .microphone: "用语音下指令"
+        case .speech: "使用系统听写时需要"
+        }
+    }
+
+    @MainActor var allowed: Bool {
+        switch self {
+        case .screen: CGPreflightScreenCaptureAccess()
+        case .input: AXIsProcessTrusted()
+        case .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        case .speech: SFSpeechRecognizer.authorizationStatus() == .authorized
+        }
+    }
+
+    @MainActor static func missing(forControl control: Bool) -> Self? {
+        if !screen.allowed { return .screen }
+        return control && !input.allowed ? .input : nil
+    }
+
+    // Only explicit user gestures call this. A system grant never grants an Agent session.
+    @MainActor func request() async {
+        guard !allowed else { return }
+        switch self {
+        case .screen:
+            if CGRequestScreenCaptureAccess() { return }
+        case .input:
+            if AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) { return }
+        case .microphone:
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+                return
+            }
+        case .speech:
+            if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    SFSpeechRecognizer.requestAuthorization { @Sendable _ in continuation.resume() }
+                }
+                return
+            }
+        }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + rawValue) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+/// Recheck on return from Settings, and at the point of use even if focus never changed.
+struct DesktopPermissionButton: View {
+    let control: Bool
+    let title: String
+    let action: () -> Void
+    @State private var missing: SystemPrivacy?
+
+    var body: some View {
+        Button(missing.map { "开启" + $0.title } ?? title) {
+            guard let needed = SystemPrivacy.missing(forControl: control) else {
+                if missing == nil { action() } else { refresh() }
+                return
+            }
+            Task {
+                await needed.request()
+                refresh()
+            }
+        }
+        .onAppear(perform: refresh)
+        .onChange(of: control) { _, _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func refresh() { missing = SystemPrivacy.missing(forControl: control) }
 }
 
 private struct GraphiteButton: ButtonStyle {
@@ -877,7 +975,7 @@ private struct GraphiteButton: ButtonStyle {
     }
 }
 
-/// Reading the local history is opt-in. The selection is held only in memory.
+/// Opening one agent loads only its local history. The selection stays in memory.
 private struct SessionPicker: View {
     let engine: LocalSession.Engine
     let initial: UUID?
@@ -899,11 +997,11 @@ private struct SessionPicker: View {
             HStack {
                 Label("继续本机会话", systemImage: "bubble.left.and.bubble.right").font(.headline)
                 Spacer()
-                Button(request == nil ? "选择会话" : "刷新") {
+                Button("刷新") {
                     request = UUID()
                 }.disabled(loading)
             }
-            Text("可选择在 Nexting 中看到的本机聊天。开麦后，语音文字和回复会写入原会话。请先等原任务结束，避免两处同时发言。屏幕和键鼠另行授权。")
+            Text("列表只在本机读取。开麦后，文字和回复会写入原会话。请先等原任务结束。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if loading {
                 ProgressView("正在读取本机记录…").controlSize(.small)
@@ -936,10 +1034,9 @@ private struct SessionPicker: View {
         }
         .padding(.vertical, 12)
         .onAppear {
-            if let initial, request == nil {
-                filter = initial.uuidString
-                request = UUID()
-            }
+            guard request == nil else { return }
+            filter = initial?.uuidString ?? ""
+            request = UUID()
         }
         .task(id: request) {
             guard let current = request else { return }
