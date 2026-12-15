@@ -4,9 +4,11 @@ import Testing
 
 @MainActor private final class AgentDevice: LiveDevice {
     var issued: [Action] = []
+    var onIssue: (() -> Void)?
     func performLive(_ action: Action, on frame: Frame, validate: @escaping @MainActor () throws -> Void) async throws {
         try validate()
         issued.append(action)
+        onIssue?()
     }
 }
 
@@ -82,6 +84,35 @@ import Testing
         await #expect(throws: AssistantError.self) { try await bridge.perform(id: frame.id, action: .type("replay")) }
         #expect(device.issued == [.type("one")])
         loop.stop()
+    }
+
+    @Test func correctionCanStopTheNextMovingTargetClick() async throws {
+        let (loop, bridge) = setup()
+        loop.followsMovingTarget = true
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let first = try bridge.observe()
+        let blue = Action.click(try Position(x: 0.1, y: 0.2))
+        let next = Action.click(try Position(x: 0.8, y: 0.2))
+        // Deliver a changed frame during the first click. Submit the repeat
+        // in the same main-actor turn as feedback, before any scheduler delay.
+        device.onIssue = { [weak loop] in
+            do { loop?.ingest(try self.sample(2)) } catch { Issue.record(error) }
+        }
+        defer { device.onIssue = nil }
+        var pending: LivePhase?
+        loop.onFeedback = { [weak loop] _ in
+            guard let loop, let latest = loop.latest else { return }
+            let token = loop.beginModelTurn("repeat", frame: latest)
+            do { try loop.modelResult(next, start: .now, token: token) }
+            catch { Issue.record(error) }
+            pending = loop.phase
+            loop.stop()
+        }
+        await #expect(throws: AssistantError.self) { try await bridge.perform(id: first.id, action: blue) }
+        #expect(pending == .proposed)
+        try await Task.sleep(for: .milliseconds(90))
+        #expect(device.issued == [blue])
     }
 
     @Test func noFrameBeforeApprovalAndNoControlInPreview() async throws {

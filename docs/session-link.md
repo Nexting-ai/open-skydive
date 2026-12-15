@@ -30,6 +30,8 @@ Resume an idle Codex or Claude Code chat, start the microphone and focus the tar
 | Click the blue square | Require a unique blue square. Red and green also work. |
 | Keep clicking the blue square | Follow up to five distinct positions, checking the updated display after each click. |
 
+For repeated moving-target clicks, the first action can start immediately. After each issued click the executor can process fresh frames while it leaves at least 80 ms before starting another click. This covers three 20 ms voice detection blocks plus one block of slack. A late or missed speech signal can still allow another click. The app checks focus and the target again before acting.
+
 The grant is scoped to this voice connection. Local actions use the same foreground checks, exclusive control lock and single-use frames as the desktop bridge. New speech, Escape, manual input or loss of focus can cancel pending actions. Input already issued remains. A sound can interrupt without becoming a command. Nearby speech can also be transcribed, so turn off the microphone in shared environments.
 
 While permission is active, a matching partial transcript can warm the local display stream. Execution waits for stable text. If local control is unavailable or a target is ambiguous, the shortcut is not retried through the model. Other natural-language requests, including multi-step edits, are sent to the selected agent and may share the main display via its voice session tools. Only the most recent local action status travels with the next agent request. It does not include the typed text, screenshot or a claim that edits were saved. Ending the session drops the status. Use the original agent to check the document before relying on a change.

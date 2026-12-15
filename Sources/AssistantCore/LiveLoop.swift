@@ -90,6 +90,7 @@ public enum LivePhase: Equatable, Sendable {
     // Local moving-target commands already check that the next location
     // changed. Probe sooner, retaining the normal timeout for static screens.
     @ObservationIgnored var followsMovingTarget = false
+    @ObservationIgnored private var repeatAfter: ContinuousClock.Instant?
 
     public init(device: any LiveDevice) { self.device = device }
 
@@ -153,8 +154,9 @@ public enum LivePhase: Equatable, Sendable {
             return
         }
         currentActions.append(action)
-        if let until = handsBusyUntil, until > .now {
-            message = "你正在操作，等键鼠空闲。"
+        let nextRepeat = followsMovingTarget ? repeatAfter : nil
+        if let until = [handsBusyUntil, nextRepeat].compactMap({ $0 }).max(), until > .now {
+            message = until == handsBusyUntil ? "你正在操作，等键鼠空闲。" : L("Running. Stop or revise anytime.")
             worker = Task { [weak self] in
                 do { try await Task.sleep(until: until, clock: .continuous) } catch { return }
                 guard let self, self.generation == token else { return }
@@ -253,6 +255,7 @@ public enum LivePhase: Equatable, Sendable {
         refreshAfterInput = nil
         targetAvailable = nil
         handsBusyUntil = nil
+        repeatAfter = nil
         onEnd?()
     }
 
@@ -499,6 +502,13 @@ public enum LivePhase: Equatable, Sendable {
                     }
                 }
                 guard token == self.generation else { return }
+                // Overlap visual feedback with the voice detector's three
+                // 20 ms attack frames and one block of scheduling slack.
+                // Only repeats wait. Interrupts still invalidate the pending
+                // proposal, and approve() rechecks focus and the click target.
+                if self.followsMovingTarget, case .click = proposal {
+                    self.repeatAfter = .now + .milliseconds(80)
+                }
                 self.history.append(proposal)
                 if self.emitted >= TaskLoop.maxActions {
                     self.stop(L("Step 6 sent. Session ended. Verify the result."))
