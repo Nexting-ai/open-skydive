@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+localdir="$PWD/.build/local"
+mkdir -p "$localdir"/{tmp,home,cache,configuration,security,modules}
+export HOME="$localdir/home" CFFIXED_USER_HOME="$localdir/home" TMPDIR="$localdir/tmp/"
+export CLANG_MODULE_CACHE_PATH="$localdir/modules" SWIFTPM_MODULECACHE_OVERRIDE="$localdir/modules"
+export XDG_CACHE_HOME="$localdir/cache"
+exec /usr/bin/swift "$@" --scratch-path "$PWD/.build" --cache-path "$localdir/cache" --config-path "$localdir/configuration" --security-path "$localdir/security" --disable-automatic-resolution --disable-netrc --disable-keychain

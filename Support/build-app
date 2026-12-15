@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+Support/swift-local build -c release --product OpenSkydive
+bin="$(Support/swift-local build -c release --show-bin-path)"
+app="$PWD/.build/OpenSkydive.app"
+export TMPDIR="$PWD/.build/local/tmp/"
+mkdir -p "$app/Contents/MacOS"
+cp Support/Info.plist "$app/Contents/Info.plist"
+cp "$bin/OpenSkydive" "$app/Contents/MacOS/OpenSkydive"
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --strict "$app"
+printf 'Built %s\n' "$app"

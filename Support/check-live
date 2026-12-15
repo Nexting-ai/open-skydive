@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build/local/tmp
+export TMPDIR="$PWD/.build/local/tmp/"
+python3 -B - <<'PY'
+import http.server, json, os, subprocess, threading, time
+
+class Fixture(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        assert self.path == '/v1/chat/completions' and 'Authorization' not in self.headers
+        assert body["model"] == "fixture" and body['stream'] is True
+        assert body['messages'][1]['content'][1]['image_url']['url'] == 'data:image/jpeg;base64,Kg=='
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        for part in ['{"action":"type",', '"text":"你好 Mac"}']:
+            event = {'choices':[{'delta':{'content':part}}]}
+            self.wfile.write(('data: ' + json.dumps(event, ensure_ascii=False) + '\n\n').encode())
+            self.wfile.flush()
+            time.sleep(0.12)
+        self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+        self.wfile.flush()
+        self.server.completed += 1
+
+with http.server.HTTPServer(('127.0.0.1', 0), Fixture) as server:
+    server.completed = 0
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        subprocess.run(['Support/swift-local', 'test', '--filter', 'localhostStreamIntoNativeTextView'],
+                       check=True, env=dict(os.environ, LIVE_TEST_PORT=str(server.server_port)))
+        assert server.completed == 1, server.completed
+    finally:
+        server.shutdown()
+PY

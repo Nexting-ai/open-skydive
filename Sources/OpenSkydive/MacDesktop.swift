@@ -1,0 +1,285 @@
+import AppKit
+import AssistantCore
+import ScreenCaptureKit
+
+@MainActor final class MacDesktop: NSObject, Desktop, LiveDevice {
+    weak var panel: NSPanel?
+    var takeover: (() -> Void)?
+    private let eventTag = Int64.random(in: 1...Int64.max)
+    private var lastApp: NSRunningApplication?
+    private var capturedApp: NSRunningApplication?
+    private var executing = false
+
+    override init() {
+        super.init()
+        rememberFrontApp()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(rememberFrontApp),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
+    }
+
+    @objc private func rememberFrontApp() {
+        if let app = NSWorkspace.shared.frontmostApplication,
+           app.processIdentifier != getpid(), app.activationPolicy == .regular {
+            lastApp = app
+        }
+    }
+
+    static let screenHelp = "请在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」（部分版本叫屏幕录制）中添加并允许 OpenSkydive，然后重新打开应用。"
+    static let inputHelp = "请在「系统设置 → 隐私与安全性 → 辅助功能」中添加并允许 OpenSkydive，再重试。"
+
+    func isOwnEvent(_ event: NSEvent) -> Bool {
+        event.cgEvent?.getIntegerValueField(.eventSourceUserData) == eventTag
+    }
+
+    func bindLiveTarget() -> (pid: Int32, name: String)? {
+        guard !executing else { return nil }
+        rememberFrontApp()
+        capturedApp = nil
+        guard let app = lastApp, !app.isTerminated, !app.isHidden,
+              app.processIdentifier > 0, app.processIdentifier != getpid() else { return nil }
+        capturedApp = app
+        return (app.processIdentifier, app.localizedName ?? "PID \(app.processIdentifier)")
+    }
+
+    func capture() async throws -> Frame {
+        guard CGPreflightScreenCaptureAccess() else { throw AssistantError(Self.screenHelp) }
+        rememberFrontApp()
+        let app = lastApp
+        let id = CGMainDisplayID()
+        let bounds = CGDisplayBounds(id)
+        let content: SCShareableContent
+        do {
+            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        } catch {
+            throw AssistantError("无法读取屏幕列表。\(Self.screenHelp) \(error.localizedDescription)")
+        }
+        try Task.checkCancellation()
+        guard let display = content.displays.first(where: { $0.displayID == id }),
+              let ownApp = content.applications.first(where: { $0.processID == getpid() }) else {
+            throw AssistantError("无法确定主屏或排除助手窗口，请保持窗口可见后重试。")
+        }
+        let filter = SCContentFilter(display: display, excludingApplications: [ownApp], exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        let scale = min(1, 1600 / max(bounds.width, bounds.height))
+        config.width = Int((bounds.width * scale).rounded())
+        config.height = Int((bounds.height * scale).rounded())
+        config.showsCursor = false
+        config.scalesToFit = true
+        let shot = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        try Task.checkCancellation()
+        guard let jpeg = NSBitmapImageRep(cgImage: shot).representation(using: .jpeg, properties: [.compressionFactor: 0.78]),
+              NSImage(data: jpeg) != nil else { throw AssistantError("无法生成截图预览。") }
+        capturedApp = app
+        return Frame(jpeg: jpeg, bounds: bounds, displayID: id,
+                     targetPID: app?.processIdentifier, targetName: app?.localizedName ?? "未知应用")
+    }
+
+    private func check(_ frame: Frame, app: NSRunningApplication, requireFocus: Bool) throws {
+        try Task.checkCancellation()
+        try frame.requireFresh()
+        guard AXIsProcessTrusted() else { throw AssistantError(Self.inputHelp) }
+        guard CGMainDisplayID() == frame.displayID, CGDisplayBounds(frame.displayID) == frame.bounds else {
+            throw AssistantError("显示器已变化，请重新开始。")
+        }
+        let front = NSWorkspace.shared.frontmostApplication
+        guard !app.isTerminated, !app.isHidden, app == capturedApp, app == lastApp,
+              app.processIdentifier == frame.targetPID, app.processIdentifier != getpid(),
+              front == app || (!requireFocus && front?.processIdentifier == getpid()),
+              !requireFocus || (app.isActive && panel?.isKeyWindow == false) else {
+            throw AssistantError("前台应用已变化或焦点不明确，已中止输入。请先切换到目标应用。")
+        }
+        guard NSEvent.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              NSEvent.pressedMouseButtons == 0 else {
+            throw AssistantError("请松开鼠标和修饰键后重试。")
+        }
+    }
+
+    func perform(_ action: Action, on frame: Frame) async throws {
+        try await performLive(action, on: frame, validate: {})
+        try await Task.sleep(for: .milliseconds(450))
+    }
+
+    func performLive(_ action: Action, on frame: Frame,
+                     validate: @escaping @MainActor () throws -> Void) async throws {
+        try Task.checkCancellation()
+        try action.validate()
+        if case .done = action { throw AssistantError("结束消息不能作为输入动作。") }
+        guard !executing, let app = capturedApp else {
+            throw AssistantError("未绑定目标应用或已有动作正在执行。")
+        }
+        executing = true
+        defer { executing = false }
+        let monitor = TakeoverMonitor(eventTag: eventTag, onTakeover: takeover)
+        func verify(requireFocus: Bool = true) throws {
+            try Task.checkCancellation()
+            guard !monitor.interrupted else { throw AssistantError("用户已接管，停止输入。") }
+            try check(frame, app: app, requireFocus: requireFocus)
+            try validate()
+        }
+        try verify(requireFocus: false)
+        try monitor.start()
+        defer { monitor.stop() }
+        guard app.isActive || app.activate() else {
+            throw AssistantError("无法恢复截图时的前台应用，请先切到目标应用后重试。")
+        }
+        try verify(requireFocus: false)
+        // Activation is asynchronous. Wait for actual focus instead of a fixed delay.
+        let deadline = ContinuousClock.now + .seconds(1)
+        while (!app.isActive || panel?.isKeyWindow == true) && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            try verify(requireFocus: false)
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        try verify()
+        let focus = InputFocus()
+        switch action {
+        case .click(let position):
+            let point = try position.point(in: frame.bounds)
+            try await focus.verifyClick(point, pid: app.processIdentifier)
+            try verify()
+            let cocoa = CGPoint(x: point.x, y: frame.bounds.height - point.y)
+            guard let panel, !panel.frame.insetBy(dx: -2, dy: -2).contains(cocoa) else {
+                throw AssistantError("点击位置被助手挡住，请移开助手后重试。")
+            }
+            guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+                  let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+            else { throw AssistantError("无法创建点击事件。") }
+            down.setIntegerValueField(.eventSourceUserData, value: eventTag)
+            up.setIntegerValueField(.eventSourceUserData, value: eventTag)
+            down.flags = []
+            up.flags = []
+            // A down/up pair must remain indivisible, including on cancellation.
+            try verify()
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        case .type(let text):
+            for character in text {
+                try verify()
+                try await focus.verifyText(pid: app.processIdentifier)
+                try verify()
+                guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+                      let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)
+                else { throw AssistantError("无法创建键盘事件。") }
+                let units = Array(character.utf16)
+                for event in [down, up] {
+                    event.setIntegerValueField(.eventSourceUserData, value: eventTag)
+                    event.flags = []
+                    event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                }
+                try verify()
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+                try await Task.sleep(for: .milliseconds(35))
+                try verify()
+            }
+        case .done:
+            throw AssistantError("结束消息不能作为输入动作。")
+        }
+    }
+}
+
+/// Latch locally before notifying the UI. A missing callback cannot let an action continue.
+@MainActor private final class TakeoverMonitor {
+    let eventTag: Int64
+    let onTakeover: (() -> Void)?
+    private(set) var interrupted = false
+    private var local: Any?
+    private var global: Any?
+    private let initial = NSEvent.mouseLocation
+
+    init(eventTag: Int64, onTakeover: (() -> Void)?) {
+        self.eventTag = eventTag
+        self.onTakeover = onTakeover
+    }
+
+    func start() throws {
+        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown,
+                                          .otherMouseDown, .mouseMoved, .leftMouseDragged,
+                                          .rightMouseDragged, .otherMouseDragged, .scrollWheel]
+        global = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.observe(event)
+        }
+        local = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.observe(event)
+            return event
+        }
+        guard global != nil, local != nil else {
+            stop()
+            throw AssistantError("无法监听用户接管，已取消真实输入。")
+        }
+    }
+
+    private func observe(_ event: NSEvent) {
+        guard !interrupted, event.cgEvent?.getIntegerValueField(.eventSourceUserData) != eventTag else { return }
+        if event.type == .mouseMoved {
+            let point = NSEvent.mouseLocation
+            if hypot(point.x - initial.x, point.y - initial.y) < 4 { return }
+        }
+        interrupted = true
+        onTakeover?()
+    }
+
+    func stop() {
+        if let global { NSEvent.removeMonitor(global) }
+        if let local { NSEvent.removeMonitor(local) }
+        global = nil
+        local = nil
+    }
+}
+
+/// Isolate cross-process accessibility calls from Stop and keyboard handling.
+private actor InputFocus {
+    private var original: AXUIElement?
+
+    private func checkOwner(_ element: AXUIElement, pid: pid_t) throws {
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(element, &owner) == .success, owner == pid else {
+            throw AssistantError("目标控件被其他应用遮挡或不属于已绑定的应用，已停止。")
+        }
+    }
+
+    func verifyClick(_ point: CGPoint, pid: pid_t) throws {
+        try Task.checkCancellation()
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success,
+              let hit else {
+            throw AssistantError("无法确定点击位置所属的应用，已取消点击。")
+        }
+        try checkOwner(hit, pid: pid)
+    }
+
+    func verifyText(pid: pid_t) throws {
+        try Task.checkCancellation()
+        var element: CFTypeRef?
+        let target = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(target, 0.25)
+        let result = AXUIElementCopyAttributeValue(target, kAXFocusedUIElementAttribute as CFString, &element)
+        guard result == .success, let element, CFGetTypeID(element) == AXUIElementGetTypeID() else {
+            throw AssistantError("无法确认输入焦点，已取消打字。")
+        }
+        let focused = element as! AXUIElement
+        try checkOwner(focused, pid: pid)
+        if let original, !CFEqual(original, focused) {
+            throw AssistantError("输入焦点已改变，已停止打字。")
+        }
+        original = focused
+        AXUIElementSetMessagingTimeout(focused, 0.25)
+        var role: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(focused, kAXRoleAttribute as CFString, &role) == .success,
+              let role = role as? String, role == kAXTextFieldRole || role == kAXTextAreaRole else {
+            throw AssistantError("焦点不在可识别的文本框内，已取消打字。")
+        }
+        var subrole: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(focused, kAXSubroleAttribute as CFString, &subrole)
+        guard status == .attributeUnsupported || status == .noValue ||
+                (status == .success && subrole is String && subrole as? String != kAXSecureTextFieldSubrole) else {
+            throw AssistantError("可能是密码框或无法确认输入区域，已取消打字。")
+        }
+        var writable = DarwinBoolean(false)
+        guard AXUIElementIsAttributeSettable(focused, kAXValueAttribute as CFString, &writable) == .success,
+              writable.boolValue else { throw AssistantError("输入区域不可编辑或无法确认，已取消打字。") }
+    }
+}
