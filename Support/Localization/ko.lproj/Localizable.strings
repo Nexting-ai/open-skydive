@@ -521,3 +521,9 @@
 "Voice clips" = "음성 클립";
 "Text only" = "텍스트만";
 "Send voice clips with text when supported. Background sound may be included." = "지원되는 경우 텍스트와 함께 음성 클립을 보냅니다. 주변 소리가 포함될 수 있습니다.";
+"Direct model" = "모델 직접 연결";
+"Use a model directly" = "모델 직접 사용";
+"The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation." = "플로팅 바에서 모델로 작업을 직접 보냅니다. 에이전트 대화를 읽거나 변경하지 않습니다.";
+"Using agent · %@" = "사용 중인 에이전트 · %@";
+"Codex · Separate task" = "Codex · 별도 작업";
+"New task for each step" = "단계별로 새 요청";

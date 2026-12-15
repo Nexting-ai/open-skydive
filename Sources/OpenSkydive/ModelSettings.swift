@@ -27,7 +27,7 @@ import SwiftUI
         var title: String {
             switch self {
             case .agent: L("Use an agent")
-            case .codex: L("Codex · ChatGPT sign-in")
+            case .codex: L("Codex · Separate task")
             case .local: L("Local multimodal")
             case .cloud: L("Cloud multimodal")
             case .realtime: "Realtime"
@@ -223,7 +223,7 @@ struct ModelSettingsView: View {
         var title: String {
             switch self {
             case .agent: "Agent"
-            case .model: L("Model")
+            case .model: L("Direct model")
             case .speech: L("Voice")
             case .control: L("Permissions")
             }
@@ -326,17 +326,28 @@ struct ModelSettingsView: View {
     }
 
     @ViewBuilder private var modelPage: some View {
-        Text(L("Floating bar commands")).font(.system(size: 22, weight: .semibold))
-        card {
-            row(L("Task model")) {
-                Picker(L("Task model"), selection: $settings.brain) {
-                    ForEach(Brain.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.labelsHidden().frame(maxWidth: .infinity)
-            }
-        }
+        Text(L("Use a model directly")).font(.system(size: 22, weight: .semibold))
+        Text(L("The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation."))
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if settings.brain == .agent {
+            Button {
+                target = nil
+                page = .agent
+            } label: {
+                HStack {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                    if let route = settings.voiceRoute {
+                        Text(L("Using agent · %@", route.name)).fontWeight(.medium)
+                        Text(route.label).foregroundStyle(.secondary).lineLimit(1)
+                    } else {
+                        Text(L("Choose agent or session"))
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption)
+                }.padding(.horizontal, 14).frame(height: 40).contentShape(Rectangle())
+            }.buttonStyle(.plain).background(tile, in: RoundedRectangle(cornerRadius: 13))
             VStack(spacing: 7) {
-                choice(.codex, "terminal", "Codex", "使用已登录的 ChatGPT 账户")
+                choice(.codex, "terminal", Brain.codex.title, L("New task for each step"))
                 choice(.vision, "viewfinder", L("Vision model"), "截图与文字指令")
                 choice(.cloud, "waveform", L("Cloud multimodal"), "画面与语音")
                 choice(.realtime, "bolt.fill", "Realtime", "连续语音和画面")
@@ -344,6 +355,18 @@ struct ModelSettingsView: View {
                 choice(.text, "text.alignleft", "纯文字模型", "只发送识别出的文字")
             }
         } else {
+            card {
+                row(L("Task model")) {
+                    Picker(L("Task model"), selection: $settings.brain) {
+                        ForEach(Brain.allCases.filter { $0 != .agent }, id: \.self) { Text($0.title).tag($0) }
+                    }.labelsHidden().frame(maxWidth: .infinity)
+                }
+            }
+            Button(L("Back to agent bar")) {
+                settings.brain = .agent
+                target = nil
+                page = .agent
+            }
             if settings.brain == .codex { codexCard }
             else { connection(speech: false); note(modelHint, symbol: "info.circle") }
             Button { page = .control } label: {

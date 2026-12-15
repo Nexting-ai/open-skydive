@@ -521,3 +521,9 @@
 "Voice clips" = "語音片段";
 "Text only" = "僅文字";
 "Send voice clips with text when supported. Background sound may be included." = "支援時隨文字傳送語音片段，可能包含環境音。";
+"Direct model" = "直連模型";
+"Use a model directly" = "直接使用模型";
+"The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation." = "選取後，浮窗會直接把任務交給模型。不會讀取或修改 Agent 對話。";
+"Using agent · %@" = "目前使用 Agent · %@";
+"Codex · Separate task" = "Codex · 獨立任務";
+"New task for each step" = "每一步單獨請求";

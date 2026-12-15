@@ -410,6 +410,14 @@ import SwiftUI
         host.layoutSubtreeIfNeeded()
         precondition(host.fittingSize.height == Studio.height)
         bar.stop()
+        settings.chooseVoice(.managed(first))
+        settings.brain = .codex
+        precondition(settings.voiceRoute == .managed(first) && !settings.live)
+        let direct = NSHostingView(rootView: ModelSettingsView(settings: settings, done: {}, workbench: {}))
+        direct.layoutSubtreeIfNeeded()
+        settings.brain = .agent
+        precondition(bar.voiceRoute == .managed(first) && !settings.live)
+        settings.chooseVoice(nil)
         settings.brain = .cloud
         host.layoutSubtreeIfNeeded()
         precondition(host.fittingSize.height == Studio.height + Studio.contextHeight)

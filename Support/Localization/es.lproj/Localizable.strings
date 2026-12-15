@@ -521,3 +521,9 @@
 "Voice clips" = "Clips de voz";
 "Text only" = "Solo texto";
 "Send voice clips with text when supported. Background sound may be included." = "Enviar clips con el texto si se admite. Pueden incluir ruido ambiental.";
+"Direct model" = "Modelo directo";
+"Use a model directly" = "Usar un modelo directamente";
+"The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation." = "La barra envía las tareas al modelo sin leer ni modificar la conversación del agente.";
+"Using agent · %@" = "Agente actual · %@";
+"Codex · Separate task" = "Codex · Tarea aparte";
+"New task for each step" = "Una solicitud por paso";

@@ -521,3 +521,9 @@
 "Voice clips" = "音声クリップ";
 "Text only" = "テキストのみ";
 "Send voice clips with text when supported. Background sound may be included." = "対応時はテキストに音声を添付します。周囲の音が含まれる場合があります。";
+"Direct model" = "モデル直結";
+"Use a model directly" = "モデルを直接使用";
+"The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation." = "フローティングバーからモデルに直接タスクを送ります。エージェントの会話を読み込んだり変更したりしません。";
+"Using agent · %@" = "使用中のエージェント · %@";
+"Codex · Separate task" = "Codex · 個別タスク";
+"New task for each step" = "ステップごとにリクエスト";

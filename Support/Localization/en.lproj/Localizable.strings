@@ -521,3 +521,9 @@
 "Voice clips" = "Voice clips";
 "Text only" = "Text only";
 "Send voice clips with text when supported. Background sound may be included." = "Send voice clips with text when supported. Background sound may be included.";
+"Direct model" = "Direct model";
+"Use a model directly" = "Use a model directly";
+"The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation." = "The floating bar sends tasks directly to the selected model. This does not use or change your agent conversation.";
+"Using agent · %@" = "Using agent · %@";
+"Codex · Separate task" = "Codex · Separate task";
+"New task for each step" = "New task for each step";
