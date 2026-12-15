@@ -217,4 +217,61 @@ import Testing
             try await planner.reply(jpeg: Data([1]), pcm: Data([1]), text: "test", history: []) { _ in }
         }
     }
+
+    @Test func aPlanConsumesOneTicketAndWaitsForEachScreenChange() async throws {
+        let (loop, bridge) = setup()
+        defer { loop.stop() }
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let shot = try bridge.observe()
+        let a = try Position(x: 0.2, y: 0.5), b = try Position(x: 0.7, y: 0.5)
+        let plan = Task { try await bridge.perform(id: shot.id, action: .click(a), following: [b]) }
+        for step in 1...2 {
+            for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+            try #require(loop.phase == .observing)
+            #expect(device.issued.count == step)
+            loop.ingest(try sample(UInt8(step+1)))
+        }
+        _ = try await plan.value
+        #expect(device.issued == [.click(a), .click(b)])
+        await #expect(throws: AssistantError.self) { try await bridge.perform(id: shot.id, action: .click(a)) }
+    }
+
+    @Test func changedTargetsRevocationAndTakeoverAbortRemainingClicks() async throws {
+        let a = try Position(x: 0.2, y: 0.5), b = try Position(x: 0.7, y: 0.5)
+        for cause in ["change","revoke","takeover","lostLease","cancel"] {
+            device.issued.removeAll()
+            let (loop, bridge) = setup()
+            defer { loop.stop() }
+            loop.ingest(try sample(1))
+            try bridge.grant()
+            let shot = try bridge.observe()
+            let plan = Task { try await bridge.perform(id: shot.id, action: .click(a), following: [b]) {
+                if cause == "lostLease" && !self.device.issued.isEmpty { throw CancellationError() }
+            } }
+            for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+            try #require(loop.phase == .observing)
+            switch cause {
+            case "revoke": loop.stop()
+            case "takeover": loop.userTookOver()
+            case "cancel": plan.cancel()
+            default: loop.ingest(try sample(cause == "change" ? 200 : 2))
+            }
+            await #expect(throws: (any Error).self) { try await plan.value }
+            #expect(device.issued == [.click(a)])
+        }
+    }
+
+    @Test func invalidPlansCannotEvenStart() async throws {
+        let (loop, bridge) = setup()
+        defer { loop.stop() }
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let a = try Position(x: 0.2, y: 0.5), b = try Position(x: 0.7, y: 0.5)
+        for (first, rest) in [(Action.click(a), [a]), (.type("test"), [b]), (.click(a), [b,b,b])] {
+            let id = try bridge.observe().id
+            await #expect(throws: AssistantError.self) { try await bridge.perform(id: id, action: first, following: rest) }
+        }
+        #expect(device.issued.isEmpty)
+    }
 }

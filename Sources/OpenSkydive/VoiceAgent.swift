@@ -189,6 +189,7 @@ extension InstalledAgent {
     private(set) var ready = false
     private(set) var inFlight = false
     private(set) var interrupting = false
+    private(set) var acknowledgedFrames = 0
     private(set) var submitted = 0
     private(set) var completed = 0
     private(set) var interrupts = 0
@@ -214,18 +215,27 @@ extension InstalledAgent {
     @ObservationIgnored private var folder: URL?
     @ObservationIgnored private var lastPush = false
     @ObservationIgnored private var revoking = false
+    @ObservationIgnored private var discovery: Task<Void, Never>?
+    @ObservationIgnored private var liveLink: LiveChannel?
+    @ObservationIgnored private var frameTask: Task<Void, Never>?
+    @ObservationIgnored private var preparingFrame = false
+    @ObservationIgnored private var quickTurns = false
+    // An injected virtual frame has no grant and cannot authorize Mac input.
+    @ObservationIgnored var virtualFrame: (() throws -> LiveFrame?)?
     private let demoOnly: Bool
     init(demoOnly: Bool = false) { self.demoOnly = demoOnly }
     private let writer = DispatchQueue(label: "org.openskydive.voice.write")
 
     func connect(_ route: VoiceRoute, directory: AgentDirectory, bridge: String = MCPSetup.executable, quick: Bool = false) {
         stop()
+        quickTurns = quick && !demoOnly && route.usesMicAccess
         self.directory = directory
         if case .linked(let peer) = route, !matchesCurrent(peer) {
             fail("语音连接已变化，请在 Agent 页重新选择。")
             return
         }
         self.route = route
+        acknowledgedFrames = 0
         submitted = 0; completed = 0; interrupts = 0; events = 0; demos = 0
         heard = ""; answer = ""; status = L("Connecting…") + " " + route.name
         switch route {
@@ -346,6 +356,7 @@ extension InstalledAgent {
         if let error = event["error"] as? String { fail(error); return }
         if event["ready"] as? Bool == true, !ready { becameReady() }
         guard inFlight else { return }
+        if event["steered"] as? Bool == true && !interrupting { acknowledgedFrames += 1 }
         if let delta = event["delta"] as? String, !interrupting {
             status = L("Replying")
             answer = String((answer + delta).suffix(1800))
@@ -356,6 +367,7 @@ extension InstalledAgent {
                 completed += 1
                 status = L("Listening")
             }
+            endFrames()
             watchdog?.cancel()
             directory?.awaitingDesktop = false
             if managed && (desktopPending || desktopSharing) { revokeOwned() }
@@ -375,7 +387,11 @@ extension InstalledAgent {
 
     // An energy rise is only a brake. It never grants access or sends text.
     func voiceActivity() {
-        guard active, selectedSession != nil || acp?.audio != nil, desktopAllowed else { return }
+        guard active else { return }
+        if quickTurns && inFlight && (liveLink != nil || preparingFrame || virtualFrame != nil || desktopSharing || desktopPending) {
+            change("")
+        }
+        guard selectedSession != nil || acp?.audio != nil || quickTurns, desktopAllowed else { return }
         stopLocalInput()
         if inFlight && (desktopSharing || desktopPending) {
             change("")
@@ -410,6 +426,16 @@ extension InstalledAgent {
         guard active else { return }
         heard = text
         if localInput || queuedLocal { stopLocalInput() }
+        // Warm discovery while the user speaks. Partial text cannot open
+        // the screen channel, reach a client or authorize input.
+        if quickTurns, ready, desktopAllowed, !inFlight, !revoking, Self.needsScreen(text),
+           let directory, !directory.peers.contains(where: { $0.voiceOwner == owner }), discovery == nil {
+            let generation = owner
+            discovery = Task { [weak self] in
+                await directory.refresh(scan: false)
+                if self?.owner == generation { self?.discovery = nil }
+            }
+        }
         if let session = selectedSession, let app = speechTarget,
            ready, desktopAllowed, !inFlight, !revoking, !demoOnly,
            SessionAction(text) != nil {
@@ -419,6 +445,16 @@ extension InstalledAgent {
         localID = UUID()
         next = nil
         if inFlight && !interrupting {
+            let preparing = preparingFrame
+            endFrames()
+            if preparing {
+                inFlight = false
+                watchdog?.cancel()
+                directory?.awaitingDesktop = false
+                revokeOwned()
+                status = L("Listening")
+                return
+            }
             interrupts += 1
             interrupting = true
             status = L("Interrupted · Listening")
@@ -633,9 +669,9 @@ extension InstalledAgent {
             if let command = SessionAction(next) { runInput(command) }
             return
         }
-        submitted += 1
         answer = ""
         if case .linked = route {
+            submitted += 1
             lastPush = true
             push("instruction", next)
             return
@@ -648,9 +684,112 @@ extension InstalledAgent {
         // model call, screenshot, dictated content or cross-session history.
         let input = localReceipt.isEmpty ? next : "[OpenSkydive: " + localReceipt + "]\n" + next
         localReceipt = ""
-        if let object = codex?.submit(input, pcm: clip) ?? claude?.submit(input) ?? acp?.submit(input) {
-            sentClip = clip != nil && codex?.acceptsAudio == true
-            write(object)
+        let supported = quickTurns && (codex?.acceptsScreen == true || claude != nil)
+        if supported, let virtualFrame, !desktopAllowed {
+            do { sendTurn(input, clip: clip, frame: try virtualFrame()) }
+            catch { fail("Virtual screen failed.") }
+        } else if supported, desktopAllowed, let target, target.isActive,
+                  Self.needsScreen(next), let directory {
+            prepareFrame(input, clip: clip, target: target, directory: directory)
+        } else {
+            sendTurn(input, clip: clip, frame: nil)
+        }
+    }
+
+    // Only final, explicit visual commands can start sharing. Local commands
+    // and launch-only requests have already returned before reaching drain.
+    static func needsScreen(_ text: String) -> Bool {
+        var phrase = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for prefix in ["please ", "请帮我", "帮我", "请", "麻烦你"] where phrase.hasPrefix(prefix) {
+            phrase.removeFirst(prefix.count)
+        }
+        return ["点击","单击","点一下","点开","选择","选中","看一下屏幕","看看屏幕","把这个","把选中","把当前",
+                "click ","select ","look at the screen","change this ","edit this ","change the selected "]
+            .contains(where: phrase.hasPrefix)
+    }
+
+    private func sendTurn(_ text: String, clip: Data?, frame: LiveFrame?) {
+        guard inFlight, !interrupting else { return }
+        let input = frame.map { $0.context + "\n" + text } ?? text
+        guard let object = codex?.submit(input, pcm: clip, jpeg: frame?.jpeg)
+                ?? claude?.submit(input, jpeg: frame?.jpeg) ?? acp?.submit(input), !object.isEmpty else {
+            fail("Agent 未接收本轮指令。")
+            return
+        }
+        submitted += 1
+        sentClip = clip != nil && codex?.acceptsAudio == true
+        write(object)
+    }
+
+    @discardableResult func updateFrame(_ frame: LiveFrame) -> Bool {
+        guard quickTurns, inFlight, !interrupting, !preparingFrame,
+              (desktopAllowed && liveLink?.open == true) || (!desktopAllowed && virtualFrame != nil),
+              let message = codex?.steer("The screen changed. Discard the previous frame. " + frame.context, jpeg: frame.jpeg)
+        else { return false }
+        write(message)
+        return true
+    }
+
+    private func endFrames() {
+        liveLink?.close()
+        liveLink = nil
+        frameTask?.cancel()
+        frameTask = nil
+        preparingFrame = false
+    }
+
+    private func prepareFrame(_ text: String, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory) {
+        let generation = owner
+        preparingFrame = true
+        frameTask = Task { [weak self] in
+            guard let self else { return }
+            @MainActor func current() -> Bool {
+                !Task.isCancelled && self.owner == generation && self.inFlight && !self.interrupting &&
+                self.desktopAllowed && self.target == app && app.isActive && !app.isHidden && !app.isTerminated &&
+                CGPreflightScreenCaptureAccess() && AXIsProcessTrusted()
+            }
+            if !directory.peers.contains(where: { $0.voiceOwner == generation }) {
+                await directory.refresh(scan: false)
+            }
+            guard current() else {
+                if !Task.isCancelled && self.owner == generation { self.change("") }
+                return
+            }
+            let peers = directory.peers.filter { $0.voiceOwner == generation }
+            guard peers.count == 1, let peer = peers.first, let token = peer.liveTicket, !peer.busy,
+                  let id = peer.connectionID, let process, process.isRunning,
+                  VoiceProcess.ancestor(of: peer.pid, matching: { $0 == process.processIdentifier }) != nil else {
+                preparingFrame = false
+                sendTurn(text, clip: clip, frame: nil)
+                return
+            }
+            if let prior = grantedPeer, prior.connectionID != id || prior.pid != peer.pid ||
+                prior.client != peer.client || peer.identity.requiresRenewal(from: prior.identity) {
+                self.setDesktopAllowed(false)
+                return
+            }
+            do {
+                let link = try VoiceReceiver.connectLive(token, to: peer.pid)
+                liveLink = link
+                grantedPeer = peer
+                let updates = codex != nil
+                try await link.write(LiveRequest(ticket: token.id, owner: generation, connection: id,
+                                                 pid: app.processIdentifier, updates: updates))
+                let frame = try await link.read(LiveFrame.self, timeout: .seconds(6))
+                guard current(), link.open, !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
+                preparingFrame = false
+                desktopSharing = true
+                sendTurn(text, clip: clip, frame: frame)
+                // Claude gets fresh images as tool results. Do not enqueue a
+                // second uncorrelated Claude user turn while an action runs.
+                guard updates, let newer = try? await link.read(LiveFrame.self, timeout: .seconds(28)),
+                      current(), link.open, newer.id != frame.id else { return }
+                _ = updateFrame(newer)
+            } catch {
+                guard !Task.isCancelled, self.owner == generation else { return }
+                self.change("")
+                self.desktopMessage = L("Display or target app changed. Stopped.")
+            }
         }
     }
 
@@ -733,6 +872,11 @@ extension InstalledAgent {
     }
 
     func stop() {
+        endFrames()
+        discovery?.cancel()
+        discovery = nil
+        virtualFrame = nil
+        quickTurns = false
         stopLocalInput()
         speechTarget = nil
         localReceipt = ""

@@ -74,19 +74,33 @@ import Testing
                 } else {
                     let record: Object = ["model":mode.hasSuffix("other") ? "wrong" : "chosen",
                                           "supportedReasoningEfforts":[["reasoningEffort":mode == "quick-high" ? "high" : "low"]],
-                                          "inputModalities":mode == "unsupported" ? ["text"] : ["text","audio"]]
+                                          "inputModalities":mode == "unsupported" ? ["text"] : ["text","audio","image"]]
                     ready = try reply(codec, models, ["data":[record]])
                 }
             }
             #expect(ready["ready"] as? Bool == true)
-            let request = codec.submit("test", pcm: Data([1,2,3,4]))
+            let canShare = mode == "quick" || mode == "quick-high"
+            #expect(codec.acceptsScreen == canShare)
+            let request = codec.submit("test", pcm: Data([1,2,3,4]), jpeg: Data([1,2,3]))
             #expect(request["method"] as? String == "turn/start")
             let params = try #require(request["params"] as? Object)
             #expect(params["threadId"] as? String == selected.uuidString)
             #expect(params["effort"] as? String == (mode == "quick" ? "low" : nil))
             let input = try #require(params["input"] as? [Object])
             #expect(input.first?["text"] as? String == "test")
-            if mode == "audio" {
+            if canShare {
+                #expect(input.count == 2 && input.last?["type"] as? String == "image")
+                #expect(input.last?["url"] as? String == "data:image/jpeg;base64,AQID")
+                #expect(codec.steer("early", jpeg: Data([1])) == nil)
+                _ = try reply(codec, request, ["turn":["id":"current"]])
+                let update = try #require(codec.steer("changed", jpeg: Data([4])))
+                #expect(update["method"] as? String == "turn/steer")
+                #expect((update["params"] as? Object)?["expectedTurnId"] as? String == "current")
+                #expect(codec.steer("queued", jpeg: Data([2])) == nil)
+                _ = codec.interrupt()
+                #expect(try reply(codec, update, ["turnId":"current"]).isEmpty)
+                #expect(codec.steer("late", jpeg: Data([3])) == nil)
+            } else if mode == "audio" {
                 #expect(input.count == 2 && params["model"] as? String == "chosen")
                 #expect(input.last?["type"] as? String == "audio")
                 let url = try #require(input.last?["url"] as? String)

@@ -17,6 +17,25 @@ OpenSkydive 0.8.3 adds two opt-in paths. OpenSkydive does not start a second lan
 
 **Custom client.** Live audio sends ambient sounds, including during pauses and local commands, once the ACP session is ready. Switching off desktop sharing leaves audio active. Stop the microphone to close the client. The extension uses a new ACP session per mic session. It does not load an arbitrary old chat. A trusted adapter must bind the session to one model and one destination. OpenSkydive cannot audit what that program does internally.
 
+## Quick actions
+
+For managed Codex and Claude Code only, enable **Quick actions** in Voice before connecting. It defaults to off on launch. It requests lower reasoning effort where configured. This may trade accuracy for speed. Voice clips remain a separate option.
+
+When the microphone session has desktop access, a final visual request such as “click the search button” or “帮我点击右上角” can include an image of **the entire main display**, including unrelated windows and notifications. The selected provider may retain the image in chat history. A partial transcript can warm up local discovery only. Local launch and local command routes run first. Other phrases and clients without the capability continue through the regular tool path. Revoke desktop access to keep talking without sharing images.
+
+The host and bridge verify the peer process, app executable, session owner, connection and foreground app. The bridge binds its focused window, uses the existing input lock and issues a single-use frame ID. Both adapters send text and an inline JPEG together. Before the first action a sustained, substantial change can replace the frame once via [Codex turn/steer](https://learn.chatgpt.com/docs/app-server), pinned to the running turn. This invalidates the old ticket. [Claude Code streaming input](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode) carries the initial image. Later images come back with tool results. Neither path assumes continuous video inference.
+
+For independent targets already visible together, the agent may send one call to `opensky_act`:
+
+```json
+{"frame_id":"<current live frame>","action":"click","x":0.2,"y":0.6,
+ "then_clicks":[{"x":0.5,"y":0.6},{"x":0.8,"y":0.6}]}
+```
+
+The optional list contains at most two more distinct points. Do not group text entry, menus, navigation, confirmations or steps that depend on an earlier result. All steps count against the same six-action limit. Each needs focus and a valid grant. Further clicks require a changed frame after the last input and an unchanged next target relative to the original observation. This visual check cannot establish semantic success. If the plan stops, inspect the result before proceeding. A partial plan cannot roll back input.
+
+New voice activity closes the local control socket before waiting for the remote interrupt. A sound may therefore stop input without submitting a new message. The bridge checks for disconnect even during execution. Changing apps, losing the bound window, manual takeover or expiration can stop the plan. No automatic retry.
+
 ## Implement the live extension
 
 The following wire contract is specific to OpenSkydive. It uses [ACP extension points](https://agentclientprotocol.com/protocol/extensibility) and MCP experimental capabilities. Ordinary [ACP audio blocks](https://agentclientprotocol.com/protocol/content) do not imply streaming support.

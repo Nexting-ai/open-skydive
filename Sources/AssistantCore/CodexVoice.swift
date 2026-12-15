@@ -5,12 +5,13 @@ import Foundation
 /// microphone consent. Never log incoming config/read or agent payloads.
 public final class CodexVoice {
     private typealias Object = [String: Any]
-    private enum Request { case initialize, config, thread, tools, models, start, cancel }
+    private enum Request { case initialize, config, thread, tools, models, start, steer, cancel }
     private let directory: String
     private let resumeID: UUID?
     private let requestAudio: Bool
     private let quick: Bool
     public private(set) var lowEffort = false
+    public private(set) var acceptsScreen = false
     private var resolvedModel = ""
     private var provider = ""
     public private(set) var acceptsAudio = false
@@ -69,12 +70,13 @@ public final class CodexVoice {
 
     /// Only send this dictionary when nonempty. A second turn may start
     /// after turn/completed, not after the turn/interrupt acknowledgement.
-    public func submit(_ text: String, pcm: Data? = nil) -> [String: Any] {
+    public func submit(_ text: String, pcm: Data? = nil, jpeg: Data? = nil) -> [String: Any] {
         guard ready, !running, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [:] }
         running = true
         var input: [Object] = [["type": "text", "text": text]]
         var params: Object = ["threadId": thread, "approvalPolicy": "never",
                               "sandboxPolicy": ["type": "readOnly", "networkAccess": false] as Object]
+        if let jpeg, acceptsScreen { input.append(Self.image(jpeg)) }
         if lowEffort { params["effort"] = "low" }
         if acceptsAudio, let pcm, pcm.count <= 15 * 48000, let wave = try? LocalOmni.wave(pcm) {
             input.append(["type": "audio", "url": "data:audio/wav;base64," + wave.base64EncodedString()])
@@ -82,6 +84,19 @@ public final class CodexVoice {
         }
         params["input"] = input
         return request(.start, "turn/start", params)
+    }
+
+    private static func image(_ jpeg: Data) -> Object {
+        ["type":"image", "url":"data:image/jpeg;base64," + jpeg.base64EncodedString()]
+    }
+
+    /// Never start a new turn for a screen update. A race with completion
+    /// must discard the update instead of attaching it to the next request.
+    public func steer(_ text: String, jpeg: Data) -> [String: Any]? {
+        guard acceptsScreen, running, let turn, !cancelling,
+              !pending.values.contains(.steer), !jpeg.isEmpty, jpeg.count <= 2_097_152 else { return nil }
+        let input: [Object] = [["type":"text","text":text], Self.image(jpeg)]
+        return request(.steer, "turn/steer", ["threadId":thread, "expectedTurnId":turn, "input":input])
     }
 
     public func interrupt() -> [String: Any]? {
@@ -101,7 +116,7 @@ public final class CodexVoice {
         cancelling = false
         partial = ""
         answer = ""
-        pending = pending.filter { $0.value != .start && $0.value != .cancel }
+        pending = pending.filter { $0.value != .start && $0.value != .cancel && $0.value != .steer }
     }
 
     private func fail(_ message: String) -> Object {
@@ -134,12 +149,14 @@ public final class CodexVoice {
         if quick {
             instructions += """
 
-            Live desktop control: start immediately when requested, without narration. Prefer direct native tool calls.
+            When a live frame_id and image accompany the instruction, the desktop is already open.
+            In this case skip opensky_start and use opensky_act directly. A newer frame supersedes the old one.
+            Otherwise start when needed. Skip narration.
             When the tool prints a percentage ruler note, follow that coordinate system. Otherwise use ordinary normalized coordinates.
             In code mode the namespace is already known. Skip tool discovery. For example:
             for(const c of (await tools.mcp__\(server)__opensky_start({task:"...",mode:"control"})).content)c.type=="image"?image(c):text(c.text)
             Use that same compact form for opensky_act. Inspect each returned image yourself before choosing the next action.
-            One action per observation. No scripts that analyze pixels or generate actions. No guesses. Stop on stale or uncertain targets.
+            Only group independent visible clicks when the tool offers then_clicks. No scripts that analyze pixels or generate actions. No guesses. Stop on stale or uncertain targets.
             """
         }
         if requestAudio {
@@ -203,6 +220,7 @@ public final class CodexVoice {
         case .models:
             let models = (value["data"] as? [Object] ?? []).filter { $0["model"] as? String == resolvedModel }
             if models.count == 1, let model = models.first {
+                acceptsScreen = quick && (model["inputModalities"] as? [String])?.contains("image") == true
                 acceptsAudio = requestAudio && (model["inputModalities"] as? [String])?.contains("audio") == true
                 let options = model["supportedReasoningEfforts"] as? [Object] ?? []
                 lowEffort = quick && options.contains { $0["reasoningEffort"] as? String == "low" }
@@ -215,6 +233,9 @@ public final class CodexVoice {
             turn = id
             if cancelling { return ["send": [cancel(id)]] }
             return [:]
+        case .steer:
+            guard !cancelling, let turn, value["turnId"] as? String == turn else { return [:] }
+            return ["steered": true]
         case .cancel:
             return [:]
         }
@@ -227,6 +248,7 @@ public final class CodexVoice {
             return ["send": [["id": id, "error": error] as Object]]
         }
         if let id = message["id"] as? Int, let kind = pending.removeValue(forKey: id) {
+            if kind == .steer, message["error"] != nil { return [:] }
             if kind == .models, message["error"] != nil { return handle(.models, [:]) }
             guard message["error"] == nil, let value = message["result"] as? Object else {
                 return fail(kind == .cancel ? "无法确认 Codex 停止，已结束语音连接。" : "Codex 请求失败，请检查登录、版本和模型权限。")

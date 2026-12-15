@@ -70,6 +70,7 @@ public enum LivePhase: Equatable, Sendable {
     public private(set) var frames = 0
     public private(set) var remote = false
     public var active: Bool { phase != .off }
+    @ObservationIgnored var inputGuard: (@MainActor () throws -> Void)?
     @ObservationIgnored var onInvalidate: (() -> Void)?
     @ObservationIgnored var onFeedback: ((Action) -> Void)?
     @ObservationIgnored var onSample: ((Frame) -> Void)?
@@ -499,8 +500,10 @@ public enum LivePhase: Equatable, Sendable {
         worker = Task { [weak self] in
             guard let self, token == self.generation else { return }
             do {
+                try self.inputGuard?()
                 try await self.device.performLive(proposal, on: frozen.frame) { [weak self] in
                     guard let self, self.generation == token, self.phase == .executing else { throw CancellationError() }
+                    try self.inputGuard?()
                     if case .click = proposal, self.changed(near: proposal) {
                         throw AssistantError(L("Click target changed. Canceled."))
                     }

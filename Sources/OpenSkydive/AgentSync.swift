@@ -24,6 +24,7 @@ struct AgentPeer: Codable, Sendable, Equatable, Identifiable {
     var pushTicket: VoiceTicket? = nil
     var voiceOwner: UUID? = nil
     var desktopTicket: VoiceTicket? = nil
+    var liveTicket: VoiceTicket? = nil
     var desktopGoal: String? = nil
     var name: String { InstalledAgent.display(client) }
     // Existing bridges send these stable status values. Translate only for display.

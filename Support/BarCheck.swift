@@ -5,6 +5,40 @@ import SwiftUI
 /// Run the actual floating view and model picker in memory, without acquiring
 /// the screen, a microphone, or a window in another application.
 @main @MainActor struct BarCheck {
+    // Exercise the actual MCP child with an incorrect owner and a non-target
+    // PID. Even with a valid endpoint this must not start screen capture.
+    static func checkLiveIsolation() async throws {
+        let owner = UUID(), proc = Process(), input = Pipe(), output = Pipe()
+        proc.executableURL = Bundle.main.executableURL
+        proc.arguments = ["--mcp", "--voice-owner", owner.uuidString, "--live"]
+        proc.standardInput = input
+        proc.standardOutput = output
+        try proc.run()
+        defer { if proc.isRunning { proc.terminate() } }
+        let messages = [
+            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"claude"}}}"#,
+            #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#
+        ]
+        try input.fileHandleForWriting.write(contentsOf: Data((messages.joined(separator:"\n") + "\n").utf8))
+        let end = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < end {
+            if let peer = AgentDirectory.request(proc.processIdentifier), let token = peer.liveTicket,
+               let id = peer.connectionID, peer.voiceOwner == owner {
+                precondition(!peer.shared && !peer.control && !peer.busy)
+                let link = try VoiceReceiver.connectLive(token, to: peer.pid)
+                defer { link.close() }
+                try await link.write(LiveRequest(ticket: token.id, owner: UUID(), connection: id, pid: -1, updates: false))
+                for _ in 0..<100 where link.open { try await Task.sleep(for: .milliseconds(10)) }
+                precondition(!link.open && AgentDirectory.request(peer.pid)?.busy == false)
+                print("Live MCP rejected a mismatched owner without desktop access.")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        throw AssistantError("Missing managed live channel")
+    }
+
     static func checkLiveMedia() async throws {
         let codec = ACPVoice(root: "/", bridge: "", owner: UUID(), liveMedia: true)
         let early = codec.receive(["id":2,"result":["sessionId":"early"]])
@@ -355,6 +389,24 @@ import SwiftUI
             catch { print("FAIL", error.localizedDescription); exit(1) }
             return
         }
+        precondition(VoiceAgent.needsScreen("请帮我点击右上角"))
+        precondition(!VoiceAgent.needsScreen("打开 Chrome"))
+        precondition(!VoiceAgent.needsScreen("不要点击这里"))
+        let receiver = VoiceReceiver()
+        let ticket = try receiver.begin()
+        let hostLink = try VoiceReceiver.connectLive(ticket, to: getpid())
+        let child = try await receiver.acceptLive(from: getpid())
+        let original = LiveFrame(id: UUID(), jpeg: Data(repeating: 7, count: 512000), rulers: false)
+        let output = Task { try await child.write(original) }
+        let received = try await hostLink.read(LiveFrame.self)
+        try await output.value
+        precondition(original.id == received.id && original.jpeg == received.jpeg)
+        hostLink.close()
+        precondition(!child.open)
+        child.close()
+        receiver.close()
+        print("Live first frame passed: large frame, peer checks and immediate socket brake.")
+        try await checkLiveIsolation()
         try await checkLiveMedia()
         try await checkMicAccess()
         let settings = bar.settings

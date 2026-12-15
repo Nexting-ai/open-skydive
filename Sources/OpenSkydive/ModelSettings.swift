@@ -741,7 +741,7 @@ struct ModelSettingsView: View {
                     if settings.voiceRoute != nil { Button("恢复跟随") { settings.voiceRoute = nil } }
                 }
                 Toggle(L("Quick actions for Codex and Claude Code (experimental)"), isOn: $settings.quickTurns)
-                note(L("Uses less reasoning on the next connection. Accuracy may drop."), symbol: "bolt")
+                note(L("On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy."), symbol: "bolt")
                 note(L("Uses the selected agent’s quota. Nearby voices may also be heard."), symbol: "info.circle")
             }
         case .transcription:

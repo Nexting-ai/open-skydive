@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · Separate task";
 "New task for each step" = "New task for each step";
 "Quick actions for Codex and Claude Code (experimental)" = "Quick actions for Codex and Claude Code (experimental)";
-"Uses less reasoning on the next connection. Accuracy may drop." = "Uses less reasoning on the next connection. Accuracy may drop.";
+"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy.";

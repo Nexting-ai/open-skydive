@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · Tarefa separada";
 "New task for each step" = "Uma solicitação por etapa";
 "Quick actions for Codex and Claude Code (experimental)" = "Ações rápidas para Codex e Claude Code (experimental)";
-"Uses less reasoning on the next connection. Accuracy may drop." = "Menos raciocínio na próxima conexão. A precisão pode cair.";
+"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "Na próxima conexão, comandos visuais podem enviar a tela principal de imediato e agrupar até três cliques. Menos raciocínio pode reduzir a precisão.";

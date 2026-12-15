@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Include the first authorized main-display image in supported visual commands. Interrupting the command closes the local input channel before waiting for the client to stop.
+- Allow up to three independent visible clicks in one managed plan. Recheck the window, focus, target, session and observed feedback before continuing.
+- On a large screen change before the first action, Codex can receive one replacement image for the same turn. Claude Code receives subsequent images in tool results.
+
 - Add an optional quick action mode in Voice for managed Codex and Claude Code conversations. Codex checks for low reasoning support before requesting it. Claude Code needs a CLI and model that accept `--effort low`. Turn the option off and reconnect if the client rejects that flag.
 - Show Codex percentage rulers outside the image in quick mode. The model chooses the point on the original image. Existing focus, frame and access checks still apply. The option defaults to off at launch.
 

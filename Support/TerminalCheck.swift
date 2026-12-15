@@ -24,9 +24,15 @@ import Foundation
         precondition(!args.contains("--effort"))
         let quick = ClaudeCodeVoice(executable: path, mcpConfig: config, quick: true).arguments
         precondition(quick[quick.firstIndex(of: "--effort")! + 1] == "low")
-        precondition(quick[quick.firstIndex(of: "--mcp-config")! + 1] == config)
+        let liveConfig = quick[quick.firstIndex(of: "--mcp-config")! + 1]
+        precondition(liveConfig.contains("--live") && liveConfig.contains(owner) && !config.contains("--live"))
         let demo = ClaudeCodeVoice(executable: path, mcpConfig: config, demoOnly: true, quick: true)
         precondition(!demo.arguments.contains("--effort"))
+        let stream = ClaudeCodeVoice(executable: path, mcpConfig: config, quick: true)
+        let firstFrame = stream.submit("click", jpeg: Data([1,2,3]))
+        let blocks = (firstFrame["message"] as! Object)["content"] as! [Object]
+        precondition(blocks.count == 2 && blocks[0]["text"] as? String == "click")
+        precondition((blocks[1]["source"] as? Object)?["data"] as? String == "AQID")
         let chosen = UUID()
         let resumed = ClaudeCodeVoice(executable: path, mcpConfig: config, resumeID: chosen)
         precondition(resumed.arguments[resumed.arguments.firstIndex(of: "--resume")! + 1] == chosen.uuidString.lowercased())

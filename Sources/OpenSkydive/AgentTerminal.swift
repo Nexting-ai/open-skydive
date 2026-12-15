@@ -17,7 +17,7 @@ final class ClaudeCodeVoice {
     init(executable: String, mcpConfig: String, demoOnly: Bool = false, resumeID: UUID? = nil, quick: Bool = false) {
         self.resumeID = resumeID
         self.demoOnly = demoOnly
-        guard let config = Self.configuration(executable, mcpConfig) else {
+        guard let config = Self.configuration(executable, mcpConfig, live: quick && !demoOnly) else {
             arguments = ["-c", "print -u2 'OpenSkydive MCP 配置无效'; exit 64"]
             return
         }
@@ -30,7 +30,9 @@ final class ClaudeCodeVoice {
 
         Live desktop control: start immediately when requested. Skip narration between actions.
         Inspect each new picture yourself and use the center of the requested target, measured from the top left.
-        One action per observation. Stop on stale or uncertain targets.
+        If the message includes a live frame_id and picture, the desktop is already open.
+        Skip opensky_start in this case and call opensky_act directly. Stop on stale or uncertain targets.
+        Only group independent visible clicks when the tool offers then_clicks.
         """ : ""
         arguments = [
             "-ilc", #"claude "$@""#, "OpenSkydive",
@@ -54,7 +56,7 @@ final class ClaudeCodeVoice {
 
     // Re-encode only the verified server. In particular, never forward
     // duplicate JSON keys, additional servers, shell wrappers or injected env.
-    private static func configuration(_ executable: String, _ json: String) -> String? {
+    private static func configuration(_ executable: String, _ json: String, live: Bool) -> String? {
         guard executable.hasPrefix("/"), !executable.utf8.contains(0),
               let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? Message,
               root.count == 1, let servers = root["mcpServers"] as? Message, servers.count == 1,
@@ -62,7 +64,7 @@ final class ClaudeCodeVoice {
               bridge["command"] as? String == executable, let args = bridge["args"] as? [String],
               args == ["--mcp"] || (args.count == 3 && args[0] == "--mcp" &&
                   args[1] == "--voice-owner" && UUID(uuidString: args[2]) != nil) else { return nil }
-        let server: Message = ["command": executable, "args": args]
+        let server: Message = ["command": executable, "args": args + (live && args.count == 3 ? ["--live"] : [])]
         let config = ["mcpServers": ["openskydive": server]]
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.withoutEscapingSlashes, .sortedKeys])
             else { return nil }
@@ -75,12 +77,18 @@ final class ClaudeCodeVoice {
         return ["type": "control_request", "request_id": key, "request": ["subtype": "initialize"]]
     }
 
-    func submit(_ text: String) -> Message {
+    func submit(_ text: String, jpeg: Data? = nil) -> Message {
         let id = UUID().uuidString.lowercased()
         promptID = id
         hasDeltas = false
+        var content: Any = text
+        if !demoOnly, let jpeg {
+            let source = ["type":"base64","media_type":"image/jpeg","data":jpeg.base64EncodedString()]
+            let blocks: [Message] = [["type":"text","text":text], ["type":"image","source":source]]
+            content = blocks
+        }
         return ["type": "user", "uuid": id, "session_id": resumeID?.uuidString.lowercased() ?? "default", "parent_tool_use_id": NSNull(),
-                "message": ["role": "user", "content": text]]
+                "message": ["role": "user", "content": content] as Message]
     }
 
     func interrupt() -> Message {
