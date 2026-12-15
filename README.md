@@ -1,19 +1,29 @@
 # OpenSkydive
 
-**一个可以随时改口的开源 Mac 桌面助手。** 用语音或文字让它指出屏幕上的按钮，看看它准备点哪里，再决定要不要让它动手。
+**An open-source alternative to OpenAI Skydive for Mac.** Point at a button by name, preview a click, or interrupt a task mid-sentence with your voice or keyboard.
 
-[English](README.en.md) · [快速开始](#快速开始) · [接入视觉模型](#接入视觉模型) · [开发与测试](#开发与测试) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Compare with Skydive](#openskydive-vs-openai-skydive) · [Vision models](#connect-a-vision-model) · [FAQ](#faq) · [Nexting](#remote-agent-control-with-nexting)
 
-OpenSkydive 是用 Swift 和 SwiftUI 独立开发的 macOS 原型，界面为简体中文。常用口令可以完全在本机处理，复杂任务可以交给你选择的视觉模型。**发送一张截图和执行一次操作，需要你分别同意。**
+OpenSkydive 是一个可以随时改口的 Mac 桌面助手，也是 OpenAI Skydive 的开源替代方案。[阅读中文指南 →](README.zh-CN.md)
 
 <p align="center">
-  <img src="docs/practice.png" width="43%" alt="演练中，便签只写了一半，虚拟指针已转去打开专注开关">
-  <img src="docs/live.png" width="43%" alt="实时协作的本机口令页，真实点击和打字默认关闭">
+  <img src="docs/practice-demo.gif" width="42%" alt="A 15-second demo on the virtual desktop. A new command interrupts typing and switches on Focus.">
+  <img src="docs/live.png" width="42%" alt="Live mode opens with local commands selected and real clicks and typing disabled.">
 </p>
 
-## 快速开始
+<p align="center"><em>Left: the built-in practice desktop. Right: Live mode before you grant screen access.</em></p>
 
-需要 macOS 14 或更高版本、Swift 6 工具链和 macOS SDK。项目没有第三方 Swift 包。第一次体验无需 API 密钥，也不用开放录屏或辅助功能权限。
+## Why OpenSkydive?
+
+- **Find a control without clicking it.** Apple Vision reads Chinese and English labels on your main display. A local command can highlight a unique match without calling a model.
+- **Change your mind mid-task.** In Live mode, a new instruction cancels pending work. A late model reply cannot take over the new task.
+- **Choose what leaves your Mac.** Use local commands offline or connect a compatible vision model. You approve each screenshot separately from each real click or text entry.
+
+OpenSkydive is an independent, [MIT-licensed](LICENSE) Swift and SwiftUI prototype. The interface is in Simplified Chinese. The examples below include the exact labels and commands you can use.
+
+## Quick start
+
+You'll need macOS 14 or later, a Swift 6 toolchain and the macOS SDK. There are no third-party Swift packages. The first demo needs no API key, screen recording access or Accessibility permission.
 
 ```bash
 git clone https://github.com/ericshang98/open-skydive.git
@@ -22,87 +32,129 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-脚本会在项目的 `.build/` 下生成本机签名的应用。要使用麦克风，请从这个应用包启动。
+The script builds an ad hoc signed app in `.build/`. Launch the app bundle to use the microphone.
 
-**试着打断它。** 在默认打开的「实时演练」里点「写长便签」，趁文字还在出现时点「点击专注」。便签会保留已经写好的半句话，蓝色指针转去打开虚拟开关。整个过程只发生在演练区，Mac 的专注模式不会改变。点「重置」可以再试一次。
+**Try interrupting it.** In the default Practice tab (实时演练), click **写长便签** to start a long note. While the words are appearing, click **点击专注**. The note stops mid-sentence and the blue pointer moves to the virtual Focus switch. Your Mac's Focus setting stays unchanged. Click **重置** to reset the demo. You can also type `type Hello from my Mac`, `point to todo` or `click focus` in Practice.
 
-## 从指路到动手
+## OpenSkydive vs OpenAI Skydive
 
-| 想做什么 | 打开哪个页签 | 会发生什么 |
+| | OpenSkydive 0.2.0 | OpenAI Skydive |
 | --- | --- | --- |
-| 练习打断和改口 | 实时演练 | 在虚拟桌面上写便签、勾待办、切换专注。 |
-| 找到一段文字 | 本机指路 | 输入要找的词，同意读取主屏后，匹配处会出现橙色标记。最多持续 60 秒，切走即停。 |
-| 边看边下指令 | 实时协作 | 选本机口令或流式视觉模型。默认只预览，每次会话最长 2 分钟，最多执行 6 步。 |
-| 逐张检查画面 | 任务助手 | 可以离线模拟、只在本机预览一张主屏截图，或使用非流式视觉模型。 |
+| Getting started | Build this Mac app from source. Local commands require no ChatGPT account or API key. | Open Skydive in the ChatGPT desktop app for Mac with an eligible account. |
+| Screen context | Local text recognition or one approved JPEG per model request. | A live desktop video feed gives the model continuous context. |
+| Taking action | Preview by default. Enable real input for the session and approve each click or short text entry. | Users can interrupt actions. Skydive pauses for review before certain actions. |
 
-### 用自带的测试窗口试一次
+The OpenAI column follows its [product announcement](https://openai.com/index/meet-skydive/) and [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). OpenSkydive has its own implementation and does not open or control a ChatGPT session.
 
-在项目目录的另一个终端运行 `Support/test-window`。把测试窗口放在主屏上，确保浮窗没有遮住 **Activate** 按钮。
+## Explore the four tabs
 
-1. 切回「实时协作」→「本机口令」，保持真实输入关闭，点「同意读取主屏 · 仅预览」。输入 `指向 Activate`，按回车。如果只匹配到一处，助手会圈出按钮，测试窗口仍显示「等待点击」。
-2. 想试真实输入时，先点「停止」。切到测试窗口，再回到助手，勾选「本次允许真实点击和打字」，开启逐步操作。核对顶部显示的目标应用。
-3. 输入 `点击 Activate`，检查标记后点「确认执行这一步」。看到「已点击」后，再输入 `输入 Sky42`，单独确认。成功时文本框里会出现 `Sky42`，测试窗口所在的终端会打印 `matched`。
-4. 点「停止」结束协作，关闭测试窗口即可丢弃里面的文字。浮窗有焦点时也可按 Esc 停止，按 ⌘Q 退出应用。
+| Tab | What to try |
+| --- | --- |
+| 实时演练 · Practice | Write notes, check off a task and interrupt actions on a virtual desktop. |
+| 实时协作 · Live | Choose local commands or a streaming vision model. Sessions start in preview mode and last up to two minutes or six actions. |
+| 本机指路 · Find text | Highlight visible Chinese or English text on the main display for up to 60 seconds. Switching tabs stops capture. |
+| 任务助手 · Task assistant | Run an offline demo, inspect a single screenshot locally or use a non-streaming model. |
 
-找不到按钮或匹配到多处时，检查主屏上是否还有同名文字，换更具体的词再试。画面变化或截图超过 30 秒可能使操作失效，请重新检查目标。**停止无法撤回已经发出的点击、文字或网络请求。**
+### Try a local command
 
-### 用语音改口
+Run `Support/test-window` from another terminal in the project folder. Keep the test window visible on your main display and move the assistant away from the **Activate** button. The commands below use the Chinese verbs accepted in Live mode.
 
-在「实时协作」中点麦克风，说「指向搜索」，再说「换成指向设置」。识别到新指令时，助手会打断旧任务。说「停止」可结束协作。语音在本机识别，当前系统语言不支持时可以打字。
+1. Choose **实时协作 → 本机口令**. Leave real input off and click **同意读取主屏 · 仅预览**. Type `指向 Activate` and press Return. A unique match should be circled. The test window should still say 等待点击 (waiting for a click).
+2. To try real input, click **停止** (Stop). Switch to the test window, then back to the assistant. Enable **本次允许真实点击和打字** and start the session. Check the target app shown at the top.
+3. Submit `点击 Activate`. Inspect the marker and click **确认执行这一步** to approve just that click. Once the test window shows 已点击, submit `输入 Sky42` and approve again. Look for `Sky42` in the field and `matched` in the test window's terminal.
+4. Click **停止** and close the test window to discard its contents. Esc stops work when the assistant has focus. Press ⌘Q to quit.
 
-语音确认默认关闭。只有额外启用后，说「执行这一步」才可以确认当前动作。环境声音可能被误识别，建议先用按钮确认。发送截图始终要手动点击。
+If several labels match, try more specific text. If the screen changes or the screenshot is 30 seconds old, check the target again and resubmit. **Stopping cannot undo a click, text or a network request already sent.**
 
-## 接入视觉模型
+### Change course by voice
 
-打开「实时协作」→「流式视觉模型」，填写完整的 Chat Completions 地址、视觉模型名和可选的 Bearer 令牌。例如，若你已在本机启动兼容服务，可填 `http://127.0.0.1:8000/v1/chat/completions`。远端接口要求 HTTPS。应用不附带模型或服务端。
+In Live mode, tap the microphone. Try saying “指向搜索” (point to Search), then “换成指向设置” (switch to Settings). A new instruction interrupts the previous one. Say “停止” to end the session. Speech recognition runs on the device. Use the keyboard if your system language is unavailable.
 
-先用仅预览模式试一句「找到工具栏里的放大按钮」。助手会在本机持续观察主屏，冻结一张图供你检查。**流式传输的是模型回复。** 你点「同意发送这一张」后，服务才会收到这张 JPEG、任务文字和本轮已发出的动作记录，其中可能包含输入过的文字。下一张要重新同意。
+Voice approval is off by default. If you explicitly enable it, “执行这一步” can approve a pending action. Nearby speech could trigger it by mistake. Sharing a screenshot always requires a button click.
 
-回复可以逐段显示。只有完整、通过校验的建议才能进入确认环节。如果服务只支持普通响应，改用「任务助手」→「视觉模型」。
+## Connect a vision model
+
+Choose **实时协作 → 流式视觉模型**. Enter the full Chat Completions endpoint, a vision model name and an optional Bearer token. For example, `http://127.0.0.1:8000/v1/chat/completions` works only if you already run a compatible local server there. Remote endpoints require HTTPS. The project includes no model or server.
+
+In preview mode, try “Find the zoom-in button in the toolbar.” The app observes the main display locally and freezes one frame for review. **The model's reply streams back.** Only when you click **同意发送这一张** does the endpoint receive that JPEG, your task and the current task's action history, which may include typed text. Each new image needs fresh approval.
+
+Partial replies appear as text. Only a complete, validated suggestion can reach the approval step. For non-streaming responses, choose **任务助手 → 视觉模型**.
 
 <details>
-<summary>接口格式和动作示例</summary>
+<summary>Endpoint contract and examples</summary>
 
-请求以 `text` 和 `image_url`（JPEG data URL）发送。流式接口需返回 `text/event-stream`，将 `choices[0].delta.content` 拼成一个 JSON 对象，以 `finish_reason: "stop"` 和 `[DONE]` 结束。普通接口从 `choices[0].message.content` 读取对象字符串。
+Requests contain `text` and an `image_url` with a JPEG data URL. Streaming endpoints must return `text/event-stream`. The client joins `choices[0].delta.content` fragments and requires `finish_reason: "stop"` followed by `[DONE]`. In non-streaming mode it reads the string in `choices[0].message.content`.
 
-每轮只返回以下三种对象中的一个，不加 Markdown 围栏、多余字段或工具调用。
+Return one JSON object per turn. Omit Markdown fences, extra fields and tool calls.
 
-| 动作 | 示例 | 约束 |
+| Action | Example | Constraints |
 | --- | --- | --- |
-| 点击 | `{"action":"click","x":0.25,"y":0.7}` | 整图左上角为原点，向右、向下各为 0 到 1。 |
-| 输入 | `{"action":"type","text":"Sky42"}` | 已聚焦的可写文本框，单行 1–120 个 UTF-16 单元。 |
-| 结束 | `{"action":"done","text":"已看到放大后的页面"}` | 仅显示说明，实际结果需要自行核对。 |
+| Click | `{"action":"click","x":0.25,"y":0.7}` | Coordinates range from 0 to 1 across the full image, right and down from the top left. |
+| Type | `{"action":"type","text":"Sky42"}` | One line of 1–120 UTF-16 units in a focused, editable text field. |
+| Finish | `{"action":"done","text":"The page is zoomed in."}` | A message for the user. Check the result yourself. |
 
 </details>
 
-## 权限与隐私
+## Permissions and privacy
 
-在「系统设置 → 隐私与安全性」中按需授权。若系统要求重启应用，退出后重新打开 `.build/OpenSkydive.app`。重新构建后如权限失效，请核对授权的应用路径。
+Grant permissions as needed under **System Settings → Privacy & Security**. Reopen `.build/OpenSkydive.app` if prompted. If permissions stop working after a rebuild, check the authorized app path.
 
-| 功能 | macOS 权限 |
+| Feature | Permission |
 | --- | --- |
-| 键盘操作虚拟桌面 | 无 |
-| 主屏预览、指路、实时协作、视觉模型 | 屏幕与系统音频录制（部分版本叫屏幕录制）。应用只取画面。 |
-| 真实点击和打字 | 另需辅助功能 |
-| 语音输入 | 麦克风和语音识别 |
+| Keyboard-only practice | None |
+| Screen preview, text highlighting, Live mode and vision tasks | Screen & System Audio Recording (Screen Recording on some versions). The app captures images only. |
+| Real clicks and typing | Accessibility in addition to screen capture |
+| Voice input | Microphone and Speech Recognition |
 
-截图覆盖**整个主显示器**，会排除助手窗口，但可能包含通知和其他应用。发送前请检查图片和接收地址。应用使用临时网络会话，不主动保存令牌或截图文件。服务端如何保留数据取决于你选择的服务。
+Screenshots cover the **entire main display**. The assistant excludes its windows, but notifications and other apps may be visible. Check the image and destination before sharing. The app uses an ephemeral network session and does not intentionally save screenshots or tokens to disk. The endpoint operator controls server-side retention.
 
-当前只支持本机 Mac 主屏上的单击和短文本输入。窗口、焦点和屏幕内容都可能变化，模型也可能被画面里的文字误导。请用无敏感信息的测试窗口，避免处理密码、支付、删除和对外发送等操作。
+Real input is limited to single clicks and short text on the local Mac's main display. Focus can move, windows can change and on-screen text can mislead a model. Use a disposable test window. Avoid passwords, payments, deletions and sending messages.
 
-## 开发与测试
+## FAQ
+
+### Can I use OpenSkydive without ChatGPT Pro?
+
+Yes. Practice, on-device text recognition and local voice or keyboard commands work without a subscription. A model provider you choose may charge for API calls.
+
+### Can I run it entirely offline?
+
+Yes, for local commands and practice. Voice input requires on-device recognition for your system language. To try a more open-ended task offline, you need a compatible vision server running locally.
+
+### Can I use Ollama or another local model?
+
+The app expects a [vision-capable Chat Completions endpoint](#connect-a-vision-model). Check that your server accepts JPEG data URLs and that your model returns one valid action. Live mode also requires server-sent events. The bundled loopback test uses a simulated endpoint. It does not verify a specific Ollama model.
+
+### Can I control Windows, Linux or a second Mac?
+
+OpenSkydive 0.2.0 operates on the main display of the Mac running it. It has no remote desktop client or device pairing.
+
+## Remote agent control with Nexting
+
+Stepping away while Codex or Claude Code is working on your computer? [Use Nexting to manage your AI agents from your phone →](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_en)
+
+Nexting is a separate product. OpenSkydive runs on its own, and its sessions do not transfer to Nexting.
+
+## How it works
+
+- [LiveLoop.swift](Sources/AssistantCore/LiveLoop.swift) handles observation, interruption and approvals. [VoiceTurns.swift](Sources/AssistantCore/VoiceTurns.swift) processes speech revisions.
+- [ChatPlanner.swift](Sources/AssistantCore/ChatPlanner.swift) builds requests. [StreamingPlanner.swift](Sources/AssistantCore/StreamingPlanner.swift) reads the stream and [Planning.swift](Sources/AssistantCore/Planning.swift) validates actions.
+- [MacDesktop.swift](Sources/OpenSkydive/MacDesktop.swift) checks the target and delivers input. The [tests](Tests/AssistantCoreTests) cover stale frames, late replies, duplicate approvals and manual takeover.
+
+## Development
 
 ```bash
 Support/swift-local test
 Support/check-live
 ```
 
-第一条运行 Swift 测试。第二条需要 Python 3，会在本机回环地址启动临时服务，分两段返回输入建议，验证确认前文本框保持为空、确认后才写入「你好 Mac」。它使用测试进程内的原生文本框，不会给其他应用发按键。
+The first command runs the Swift tests. The second requires Python 3. A temporary loopback server sends a suggestion in two chunks. The test checks that a native text view stays empty until approval, then receives “你好 Mac”. The view lives inside the test process. No keystrokes go to other apps.
 
-- [LiveLoop.swift](Sources/AssistantCore/LiveLoop.swift) 管理画面、改口、确认和中断。[VoiceTurns.swift](Sources/AssistantCore/VoiceTurns.swift) 处理语音识别结果的修订。
-- [ChatPlanner.swift](Sources/AssistantCore/ChatPlanner.swift) 构造模型请求。[StreamingPlanner.swift](Sources/AssistantCore/StreamingPlanner.swift) 解析流式回复，[Planning.swift](Sources/AssistantCore/Planning.swift) 校验动作。
-- [MacDesktop.swift](Sources/OpenSkydive/MacDesktop.swift) 负责目标应用检查和系统输入。[测试用例](Tests/AssistantCoreTests) 覆盖过期画面、迟到的回复、重复确认和人工接管。
+## Roadmap and contributions
 
-欢迎提交可复现的问题和改进。请附 macOS、Swift 版本、使用的页签、复现步骤和预期结果。公开前请移除令牌、个人信息和敏感截图。
+The most useful next steps are reproducible model compatibility reports, tests of real input in the disposable window, and measurements of how quickly typing stops after an interruption. These are open areas for testing.
 
-OpenSkydive 是独立的开源项目，与 OpenAI 无隶属关系。代码按 [MIT 许可证](LICENSE) 发布。
+[Report a result or issue](https://github.com/ericshang98/open-skydive/issues) with your macOS and Swift versions, the tab you used, steps to reproduce, and what happened. Remove tokens, personal information and sensitive screenshots before posting.
+
+## License
+
+[MIT](LICENSE). OpenSkydive is an independent project unaffiliated with OpenAI.
