@@ -98,6 +98,17 @@ import SwiftUI
         speech.receive("打开浏览器", final: true)
         try await Task.sleep(for: .milliseconds(60))
         precondition(talk.submitted == 0 && launches == 1 && talk.answer == "已打开 Browser")
+        talk.launchApplication = { command in
+            precondition(command == .chrome)
+            launches += 1
+            return "Google Chrome"
+        }
+        speech.beginRecognition()
+        speech.receive("帮我把 Chrome 打开")
+        precondition(launches == 1)
+        speech.receive("帮我把 Chrome 打开。", final: true)
+        try await Task.sleep(for: .milliseconds(60))
+        precondition(talk.submitted == 0 && launches == 2 && talk.answer == "已打开 Google Chrome")
         talk.change("帮我点一下")
         talk.stable("帮我点一下")
         try await Task.sleep(for:.milliseconds(240))
@@ -137,6 +148,52 @@ import SwiftUI
         try input.fileHandleForWriting.close()
         directory.sync([])
         print("Agent voice passed: scoped text, correction, no auto-recording, stale request, stop, cancellation.")
+    }
+
+    static func checkManagedLaunch() async throws {
+        if let url = LocalAppLauncher.resolve(.chrome) {
+            precondition(Bundle(url: url)?.bundleIdentifier == QuickLaunch.chrome.bundleID)
+            print("Resolved Chrome via Launch Services:", url.lastPathComponent)
+        }
+        let panel = AgentPanel()
+        let receiver = VoiceReceiver()
+        defer { panel.stop(); receiver.close() }
+        let ticket = try receiver.begin()
+        let owner = UUID()
+        try panel.request(client: "test", goal: "Open Google Chrome", control: true)
+        let peer = AgentPeer(pid: getpid(), id: panel.requestID, connectionID: panel.connectionID,
+                             client: "test", identity: AgentIdentity(), phase: "", busy: true, shared: false,
+                             control: false, activity: "", seconds: 0, voiceOwner: owner,
+                             desktopTicket: ticket, desktopGoal: panel.task)
+        do {
+            try await VoiceReceiver.authorize(peer, owner: UUID(), target: getpid(), launch: .chrome)
+            preconditionFailure("Wrong microphone owner")
+        } catch is AssistantError {}
+        let reply = Task { @MainActor in try await receiver.wait(from: getpid()) }
+        try await VoiceReceiver.authorize(peer, owner: owner, target: getpid(), launch: .chrome)
+        let fields = try await reply.value.split(separator: " ")
+        precondition(fields.count == 3 && fields[0] == panel.requestID.uuidString && Int32(fields[1]) == getpid())
+        func rejected(_ scope: String, _ id: UUID) async throws {
+            do {
+                _ = try await panel.launchOnce(scope: scope, request: id) { _ in preconditionFailure("Unexpected launch") }
+                preconditionFailure("Expected rejection")
+            } catch is AssistantError {}
+        }
+        try await rejected("launch=chrome", UUID())
+        try await rejected("launch=notes", panel.requestID)
+        let receipt = try await panel.launchOnce(scope: String(fields[2]), request: peer.id) { command in
+            precondition(command == .chrome)
+            return "Google Chrome"
+        }
+        precondition(receipt.contains("Opened Google Chrome") && panel.access == nil && !panel.session.loop.active)
+        try await rejected("launch=chrome", peer.id)
+        panel.stop()
+        try panel.request(client: "test", goal: "Open Chrome", control: false)
+        try await rejected("launch=chrome", panel.requestID)
+        panel.stop()
+        try panel.request(client: "test", goal: "Open Chrome and search", control: true)
+        try await rejected("launch=chrome", panel.requestID)
+        print("Managed launch passed: owner, socket, target, request, app, preview, compound task and replay.")
     }
 
     static func checkLaunchAccess() async throws {
@@ -286,6 +343,7 @@ import SwiftUI
         bar.edit("输入 Sky42")
         bar.submit()
         precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")
+        try await checkManagedLaunch()
         try await checkLaunchAccess()
         try await checkAgentVoice(bar)
         let lab = Playground()

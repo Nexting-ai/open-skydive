@@ -148,6 +148,7 @@ extension InstalledAgent {
     @ObservationIgnored private var localTask: Task<Void, Never>?
     @ObservationIgnored private var permitTask: Task<Void, Never>?
     @ObservationIgnored private var target: NSRunningApplication?
+    @ObservationIgnored private var launchFocus: NSRunningApplication?
     @ObservationIgnored private var grantedPeer: AgentPeer?
     @ObservationIgnored private var lastDecision: UUID?
     @ObservationIgnored private var localID = UUID()
@@ -392,6 +393,7 @@ extension InstalledAgent {
             status = L("Not sent. Use shorter phrases.")
             return
         }
+        desktopMessage = ""
         checkConnection()
         guard active else { return }
         heard = text
@@ -410,7 +412,7 @@ extension InstalledAgent {
             return
         }
         stopLocalInput()
-        if !demoOnly, let command = QuickLaunch.parse(text) {
+        if !demoOnly, let command = QuickLaunch.spoken(text) {
             if inFlight && !interrupting || lastPush { change(text) }
             next = nil
             runLocal(command)
@@ -418,6 +420,9 @@ extension InstalledAgent {
         }
         // Never replay a request made while the system permission was missing.
         target = desktopAllowed || route?.usesMicAccess != true ? targetProvider?() : nil
+        // A launch needs a stable foreground, not a window to capture. If the
+        // mic still owns focus, bind only that launch to our own process.
+        launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
         next = text
         drain()
     }
@@ -486,14 +491,18 @@ extension InstalledAgent {
             guard AXIsProcessTrusted() else { desktopMessage = MacDesktop.inputHelp; return }
             desktopAllowed = true
             desktopMessage = ""
-            if route?.usesMicAccess != true, NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
-                _ = targetProvider?()?.activate()
+            // A click on our floating mic can make OpenSkydive frontmost.
+            // Restore only our own focus, never pull the user back after a switch.
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid(),
+               let previous = targetProvider?(), !previous.isHidden, !previous.isTerminated {
+                _ = previous.activate()
             }
             checkConnection()
         } else {
             stopLocalInput()
             speechTarget = nil
             target = nil
+            launchFocus = nil
             localReceipt = ""
             desktopAllowed = false
             grantedPeer = nil
@@ -523,7 +532,9 @@ extension InstalledAgent {
             return
         }
         guard let ticket = peer.desktopTicket, inFlight, !interrupting, !revoking, lastDecision != ticket.id else { return }
-        if route?.usesMicAccess == true && (!desktopAllowed || target == nil) {
+        let launch = route?.usesMicAccess == true ? peer.desktopGoal.flatMap(QuickLaunch.spoken) : nil
+        let destination = launch == nil ? target : launchFocus
+        if route?.usesMicAccess == true && (!desktopAllowed || destination == nil) {
             lastDecision = ticket.id
             directory.revoke(peer)
             desktopMessage = desktopAllowed ? L("Display or target app changed. Stopped.") : L("Desktop control is off.")
@@ -531,7 +542,7 @@ extension InstalledAgent {
         }
         guard desktopAllowed else { return }
         lastDecision = ticket.id
-        guard let target, !target.isTerminated, !target.isHidden else {
+        guard let target = destination, !target.isTerminated, !target.isHidden else {
             directory.revoke(peer)
             desktopMessage = "没有可操作的前台应用。切到目标后请再说一次。"
             return
@@ -546,13 +557,13 @@ extension InstalledAgent {
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 try Task.checkCancellation()
-                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting,
-                      target.isActive, !target.isTerminated else {
+                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting else { return }
+                guard target.isActive, !target.isTerminated else {
                     throw AssistantError("前台应用已变化，本轮没有共享。")
                 }
-                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier)
+                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier, launch: launch)
             } catch {
-                if self.owner == generation && !Task.isCancelled {
+                if self.owner == generation && self.inFlight && !self.interrupting && !Task.isCancelled {
                     directory.revoke(peer)
                     self.desktopMessage = error.localizedDescription
                 }
@@ -676,6 +687,7 @@ extension InstalledAgent {
         desktopMessage = ""
         grantedPeer = nil
         target = nil
+        launchFocus = nil
         lastDecision = nil
         directory?.awaitingDesktop = false
         revokeOwned()

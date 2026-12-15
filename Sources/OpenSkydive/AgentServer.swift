@@ -202,7 +202,7 @@ import AssistantCore
             if let push { capabilities["experimental"] = push.experimentalCapabilities }
             send(id, ["protocolVersion": supported.contains(requested) ? requested : supported[0],
                       "capabilities": capabilities,
-                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.1"]])
+                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.2"]])
             return
         }
         guard ready else { send(id, ["code": -32002, "message": "Initialize first"], error: true); return }
@@ -234,7 +234,8 @@ import AssistantCore
                 try Task.checkCancellation()
                 send(id, result)
             } catch {
-                failure(id, Task.isCancelled ? "Cancelled" : error.localizedDescription)
+                let cancelled = voiceOwner == nil ? "Cancelled" : "Voice request stopped or target changed. No approval dialog is pending. Do not ask for approval or retry."
+                failure(id, Task.isCancelled ? cancelled : error.localizedDescription)
             }
         }
         active = (key(id), task)
@@ -338,10 +339,18 @@ import AssistantCore
         desktopTicket = nil
         try Task.checkCancellation()
         let fields = approval.split(separator: " ")
-        guard fields.count == 2, fields[0] == request.uuidString, controller.requestID == request,
+        guard (2...3).contains(fields.count), fields[0] == request.uuidString, controller.requestID == request,
               !controller.task.isEmpty, VoiceProcess.host() == host, let target = Int32(fields[1]),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == target,
-              controller.desktop.bindLiveTarget()?.pid == target else {
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == target else {
+            throw AssistantError("目标应用已变化，未共享屏幕。")
+        }
+        // A launch-only reply cannot fall through to a screenshot or input.
+        if fields.count == 3 {
+            let result = try await controller.launchOnce(scope: String(fields[2]), request: request)
+            lastTool = "已打开应用"
+            return Self.text(result)
+        }
+        guard controller.desktop.bindLiveTarget()?.pid == target else {
             throw AssistantError("目标应用已变化，未共享屏幕。")
         }
         // Retain a non-key panel for the existing input focus checks.
@@ -370,7 +379,11 @@ import AssistantCore
     // Never advertise or accept another blocking listener on this channel.
     private var availableTools: [Object] {
         guard voiceOwner != nil else { return Self.tools }
-        return Self.tools.filter { $0["name"] as? String != "opensky_listen" }
+        var tools = Self.tools.filter { $0["name"] as? String != "opensky_listen" }
+        if let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_start" }) {
+            tools[index]["description"] = "Request the current voice task. To open an app only, use control with the exact command, e.g. Open Google Chrome. An opened app receipt ends the task without a screenshot. Never ask for a popup approval or retry a refusal."
+        }
+        return tools
     }
 
     private static var tools: [Object] {

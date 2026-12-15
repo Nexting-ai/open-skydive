@@ -21,6 +21,33 @@ public enum QuickLaunch: String, Sendable, CaseIterable {
         }
     }
 
+    /// Speech often adds a pause after a polite prefix, or places the verb
+    /// after the name. Match a whole instruction, never a substring of a turn.
+    public static func spoken(_ raw: String) -> Self? {
+        if let direct = parse(raw) { return direct }
+        var text = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "，。！,.!")))
+        let pause = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "，,"))
+        for prefix in ["麻烦你帮我", "麻烦帮我", "麻烦你", "麻烦", "请你帮我", "请帮我", "请你", "请", "你帮我", "帮我", "你给我", "给我"] where text.hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count)).trimmingCharacters(in: pause)
+            break
+        }
+        if text.hasSuffix("吧") { text.removeLast() }
+        if text.hasPrefix("把") {
+            guard let verb = ["打开一下", "打开", "启动"].first(where: { text.hasSuffix($0) }) else { return nil }
+            return parse("打开" + text.dropFirst().dropLast(verb.count))
+        }
+        if let verb = ["打开一下", "打开下", "打开", "启动", "切换到", "切到"].first(where: { text.hasPrefix($0) }) {
+            text = String(text.dropFirst(verb.count)).trimmingCharacters(in: pause)
+            for prefix in ["一个", "这个", "个"] where text.hasPrefix(prefix) {
+                text.removeFirst(prefix.count)
+                break
+            }
+            return parse("打开" + text)
+        }
+        return nil
+    }
+
     public static func parse(_ raw: String) -> Self? {
         var text = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines
             .union(CharacterSet(charactersIn: "，。！,.!")))
@@ -38,7 +65,8 @@ public enum QuickLaunch: String, Sendable, CaseIterable {
         switch text {
         case "浏览器", "默认浏览器", "browser", "defaultbrowser": return .browser
         case "safari", "safari浏览器", "苹果浏览器": return .safari
-        case "chrome", "googlechrome", "谷歌浏览器", "chrome浏览器": return .chrome
+        case "chrome", "googlechrome", "谷歌浏览器", "chrome浏览器", "googlechrome浏览器",
+             "谷歌chrome", "谷歌chrome浏览器", "google浏览器", "chromebrowser", "googlechromebrowser": return .chrome
         case "edge", "edge浏览器", "微软浏览器": return .edge
         case "firefox", "火狐", "火狐浏览器": return .firefox
         case "访达", "finder": return .finder

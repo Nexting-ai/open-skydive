@@ -49,6 +49,22 @@ import SwiftUI
         problem = ""
     }
 
+    /// Only the managed bridge calls this, after verifying the host, target and
+    /// single-use ticket. A preview or a mismatched goal never opens an app.
+    func launchOnce(scope: String, request: UUID,
+                    launch: (QuickLaunch) async throws -> String = LocalAppLauncher.open) async throws -> String {
+        guard requestID == request, wantsControl, !approved, access == nil,
+              let command = QuickLaunch.spoken(task), scope == "launch=" + command.rawValue else {
+            throw AssistantError("Invalid application request. No desktop access.")
+        }
+        wantsControl = false
+        try Task.checkCancellation()
+        let name = try await launch(command)
+        try Task.checkCancellation()
+        guard requestID == request, !task.isEmpty else { throw CancellationError() }
+        return "Opened " + name + ". Task complete. No desktop session. Do not call observe or act."
+    }
+
     func confirmLaunch(_ id: UUID) {
         guard requestID == id, localLaunch != nil else { return }
         launchConfirmed = true

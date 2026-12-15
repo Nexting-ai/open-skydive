@@ -1,5 +1,11 @@
 # OpenSkydive releases
 
+## 0.8.2
+
+- Return focus to the previous app when the floating microphone still owns it. A switch to another app still blocks input intended for the original window.
+- Recognize spoken requests such as “帮我把 Chrome 打开”. A verified Codex or Claude Code control request to open a supported app can also end with a launch receipt, without sharing the desktop.
+- Clear old desktop errors on the next instruction and distinguish cancelled voice requests from pending approvals.
+
 ## 0.8.1
 
 - Starting the mic in a new or resumed Codex or Claude Code chat enables desktop control with existing macOS permissions. OpenSkydive guides you to any missing settings and checks again automatically.
