@@ -57,7 +57,7 @@ flowchart TD
 
 **给 Agent 开发者** · [ChatPlanner](../Sources/AssistantCore/ChatPlanner.swift) 实现 `StreamingPlanner`，负责请求视觉模型。`MacDesktop` 实现 `LiveDevice`，负责执行输入。两者都是应用内部的 Swift 接口。[外部 Agent 直接调用](../README.zh-CN.md#接入你自己的-agent)仍在计划中。
 
-**改口后，旧回复还会触发打字吗？** 在 [10 次模拟改口实验](https://ericshang98.github.io/open-skydive/zh/interruption-tests/)中，旧请求每次都返回了有效的打字指令，模拟设备执行旧指令的次数为零。[查看 Swift 测试](https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) · [下载实验记录](https://ericshang98.github.io/open-skydive/data/results.csv)
+**改口后，旧回复还会触发打字吗？** 在 [10 次模拟改口实验](https://nexting-ai.github.io/open-skydive/zh/interruption-tests/)中，旧请求每次都返回了有效的打字指令，模拟设备执行旧指令的次数为零。[查看 Swift 测试](https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) · [下载实验记录](https://nexting-ai.github.io/open-skydive/data/results.csv)
 
 ## 开发与测试
 
@@ -74,4 +74,4 @@ Support/check-live
 
 测试接入时，请注明客户端版本、连接方式，以及你接管后 Agent 收到了什么结果。也欢迎提交视觉模型兼容性报告和打断后的停止耗时。
 
-欢迎[提交测试结果或问题](https://github.com/ericshang98/open-skydive/issues)。请附上 macOS 和 Swift 版本、所用页签、复现步骤和实际结果。公开前请移除令牌、个人信息和敏感截图。
+欢迎[提交测试结果或问题](https://github.com/Nexting-ai/open-skydive/issues)。请附上 macOS 和 Swift 版本、所用页签、复现步骤和实际结果。公开前请移除令牌、个人信息和敏感截图。

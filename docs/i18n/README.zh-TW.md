@@ -30,7 +30,7 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 需要 macOS 14 以上版本、Swift 6 和 macOS SDK。用鍵盤在虛擬桌面練習時，無須帳號、API 金鑰或螢幕錄製權限。
 
 ```bash
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
@@ -73,7 +73,7 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
 OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
 
-Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
+Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
 
 ## 離開電腦後
 

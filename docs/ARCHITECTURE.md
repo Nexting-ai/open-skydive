@@ -57,7 +57,7 @@ The default **350 ms** pause helps decide when a new phrase is stable. A final t
 
 **For agent developers** · [ChatPlanner](../Sources/AssistantCore/ChatPlanner.swift) calls a vision endpoint through `StreamingPlanner`. `MacDesktop` implements `LiveDevice`. These are Swift interfaces inside the app. [External agent access](../README.md#bring-your-own-agent) is planned.
 
-**What happens to a late reply?** In [ten simulated interruptions](https://ericshang98.github.io/open-skydive/interruption-tests/), the old request returned a valid typing action every time. The test device executed it zero times. [Read the Swift test](https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) or [download the observations](https://ericshang98.github.io/open-skydive/data/results.csv).
+**What happens to a late reply?** In [ten simulated interruptions](https://nexting-ai.github.io/open-skydive/interruption-tests/), the old request returned a valid typing action every time. The test device executed it zero times. [Read the Swift test](https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) or [download the observations](https://nexting-ai.github.io/open-skydive/data/results.csv).
 
 ## Development
 
@@ -74,4 +74,4 @@ The next milestone is a round trip with an external agent. It should be able to 
 
 When testing an integration, include the client version, connection method and what the agent received after you took over. Model compatibility reports and measurements of how quickly typing stops are also welcome.
 
-[Report a result or issue](https://github.com/ericshang98/open-skydive/issues) with your macOS and Swift versions, the tab you used, steps to reproduce, and what happened. Remove tokens, personal information and sensitive screenshots before posting.
+[Report a result or issue](https://github.com/Nexting-ai/open-skydive/issues) with your macOS and Swift versions, the tab you used, steps to reproduce, and what happened. Remove tokens, personal information and sensitive screenshots before posting.

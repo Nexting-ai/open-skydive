@@ -30,7 +30,7 @@ Swift と SwiftUI で開発した試作版です。画面は簡体字中国語�
 macOS 14 以降、Swift 6、macOS SDK が必要です。キーボードで練習するだけならアカウント、API キー、画面収録の許可は不要です。
 
 ```bash
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
@@ -75,7 +75,7 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
 OpenAI の数値は公式動画の最後に表示される 60 秒間の平均で、モデルの判断時間を含みます。手元の Mac では 16 × 16 のマスに同じ順序で目標を表示しました。練習用の 3 回を除き、描画命令の送信からテストウィンドウが正しいクリックを受け取るまでの時間を平均しました。
 
-Nexting MCP は手動操作を検出し、26.47 秒で停止しました（130 回成功）。Cua Driver と Nexting Realtime はそれぞれ 60 秒間で 507 回、2,237 回成功しました。 [測定方法とデータ](https://ericshang98.github.io/open-skydive/blue-grid/)
+Nexting MCP は手動操作を検出し、26.47 秒で停止しました（130 回成功）。Cua Driver と Nexting Realtime はそれぞれ 60 秒間で 507 回、2,237 回成功しました。 [測定方法とデータ](https://nexting-ai.github.io/open-skydive/blue-grid/)
 
 ## 外出先からの操作
 

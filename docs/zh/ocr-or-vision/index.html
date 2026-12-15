@@ -5,34 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>桌面自动化该选本地 OCR 还是视觉模型？ · OpenSkydive</title>
 <meta name="description" content="用 Apple Vision 在 150 次合成图测试中定位文字。查看逐轮耗时、复测命令，以及模型接口适合处理的问题。">
-<link rel="canonical" href="https://ericshang98.github.io/open-skydive/zh/ocr-or-vision/">
-<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/ocr-or-vision/">
-<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/ocr-or-vision/">
-<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/ocr-or-vision/">
+<link rel="canonical" href="https://nexting-ai.github.io/open-skydive/zh/ocr-or-vision/">
+<link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/ocr-or-vision/">
+<link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/ocr-or-vision/">
+<link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/ocr-or-vision/">
 <meta property="og:title" content="桌面自动化该选本地 OCR 还是视觉模型？ · OpenSkydive">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://ericshang98.github.io/open-skydive/zh/ocr-or-vision/">
+<meta property="og:url" content="https://nexting-ai.github.io/open-skydive/zh/ocr-or-vision/">
 <meta property="og:description" content="用 Apple Vision 在 150 次合成图测试中定位文字。查看逐轮耗时、复测命令，以及模型接口适合处理的问题。">
-<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
 <link rel="icon" href="../../icon.svg">
 <link rel="stylesheet" href="../../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/zh/ocr-or-vision/", "name": "桌面自动化该选本地 OCR 还是视觉模型？", "inLanguage": "zh-Hans", "description": "用 Apple Vision 在 150 次合成图测试中定位文字。查看逐轮耗时、复测命令，以及模型接口适合处理的问题。", "headline": "桌面自动化该选本地 OCR 还是视觉模型？", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://nexting-ai.github.io/open-skydive/zh/ocr-or-vision/", "name": "桌面自动化该选本地 OCR 还是视觉模型？", "inLanguage": "zh-Hans", "description": "用 Apple Vision 在 150 次合成图测试中定位文字。查看逐轮耗时、复测命令，以及模型接口适合处理的问题。", "headline": "桌面自动化该选本地 OCR 还是视觉模型？", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/Nexting-ai/open-skydive"}}</script>
 </head>
 <body>
 <nav><a class="brand" href="../"><img width="33" height="33" src="../../icon.svg" alt="">OpenSkydive</a>
 <a class="wide" href="../#notes">工程笔记</a>
 <a class="wide" href="../#start">快速开始</a>
 <a href="../../ocr-or-vision/" hreflang="en">English</a>
-<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><article>
 <a class="return" href="../#notes">← 全部文章</a>
 <header><span class="tag">实测　 /　 2026.12.15</span>
 <h1>桌面自动化该选本地 OCR 还是视觉模型？</h1>
-<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">Nexting-ai/open-skydive @ 23425d0</a></div></header>
 <p>“指向 Settings”可以先用本地文字识别。“找到图表旁边的放大镜”可能没有可读标签，这时可以让视觉模型结合图像和指令判断。发送前由你决定是否分享这一帧。</p>
 <h2 id="section-1">本地路径测了什么</h2>
 <p>在一台 Apple M5 Pro Mac 上，OpenSkydive 的 <strong>150 次合成图测试都定位到了 Settings</strong>。五轮的耗时中位数在 <strong>51 到 55 毫秒</strong>之间。计时覆盖 Apple Vision 文字识别和标签匹配，未计入截屏、语音、网络或鼠标操作。</p>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/GuidanceTests.swift#L21-L64">生成图片的测试</a>在 1280 × 720 白底画面上放置 Settings，另放一个 Messages 作为干扰。每轮重复相同的 30 个位置。只有匹配结果唯一且中心位于预设矩形内才算命中。每次还会检查搜索 Unlisted 时结果是否为空。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/GuidanceTests.swift#L21-L64">生成图片的测试</a>在 1280 × 720 白底画面上放置 Settings，另放一个 Messages 作为干扰。每轮重复相同的 30 个位置。只有匹配结果唯一且中心位于预设矩形内才算命中。每次还会检查搜索 Unlisted 时结果是否为空。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="数据表"><table>
 <thead>
 <tr>
@@ -85,7 +85,7 @@
 <h2 id="section-2">在你的 Mac 上复现</h2>
 <p>测试环境是 Apple Swift 6.4、macOS 27.0.1，日期为 2026 年 12 月 15 日（UTC）。准备 Git 和 macOS SDK，在空目录中使用 Bash 运行。</p>
 <pre><code class="language-bash">set -e
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 git checkout --detach 23425d0ded58352bca46afa9ca738cb64fc1a92b
 for i in {1..5}; do
@@ -94,13 +94,13 @@ done
 </code></pre>
 <p>每轮应看到 <code>hits=30/30</code>。图像只存在内存里，无需录屏权限或模型密钥。本次运行使用隔离的 SwiftPM 目录，首轮编译后复用测试程序。</p>
 <h2 id="section-3">什么时候换视觉模型</h2>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LocalGuidance.swift#L20-L46">匹配代码</a>会先处理大小写、全半角和空白，再优先查找完整匹配。如果两个按钮都写着“保存”，缩短关键词通常也无济于事。可以遮住其中一个，或改用独特的标签。</p>
-<p>“工具栏最左侧那个无文字图标”则需要更多上下文。实时协作模式下，<a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/ChatPlanner.swift#L42-L68">模型请求</a>会包含已同意发送的 JPEG、任务和动作历史。发送前核对目的地址。发送这一帧和执行点击需要分别确认。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LocalGuidance.swift#L20-L46">匹配代码</a>会先处理大小写、全半角和空白，再优先查找完整匹配。如果两个按钮都写着“保存”，缩短关键词通常也无济于事。可以遮住其中一个，或改用独特的标签。</p>
+<p>“工具栏最左侧那个无文字图标”则需要更多上下文。实时协作模式下，<a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/ChatPlanner.swift#L42-L68">模型请求</a>会包含已同意发送的 JPEG、任务和动作历史。发送前核对目的地址。发送这一帧和执行点击需要分别确认。</p>
 <p>本次没有测视觉模型的速度。后续对照时应复用同样的图片和命中规则，记下模型与服务端点，把第一段回复和完整动作校验通过的时间分开记录。<a href="../local-control/">试试本机口令</a>。</p>
 
-<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://ericshang98.github.io/open-skydive/zh/ocr-or-vision/">本文固定链接</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://nexting-ai.github.io/open-skydive/zh/ocr-or-vision/">本文固定链接</a> · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
 <a class="next" href="../local-control/">下一篇　如何在不上传截图的情况下操作 Mac →</a>
 </article></main>
-<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+<footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>

@@ -30,7 +30,7 @@ Ce prototype est écrit en Swift et SwiftUI. L’interface est en chinois simpli
 Il vous faut macOS 14 ou une version ultérieure, Swift 6 et le SDK macOS. L’essai au clavier se fait sans compte, sans clé API et sans autorisation d’enregistrer l’écran.
 
 ```bash
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
@@ -75,7 +75,7 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
 Les moyennes sur 60 secondes affichées à la fin de la vidéo d’OpenAI incluent le temps de décision du modèle. Sur le même Mac, les trois tests ont suivi la même séquence sur une grille de 16 × 16 cases. Après trois essais, nous avons mesuré le délai moyen entre l’envoi de la commande de dessin et la réception du clic correct par la fenêtre.
 
-Nexting MCP a détecté une intervention manuelle et s’est arrêté après 26,47 s (130 clics réussis). En 60 s, Cua Driver et Nexting Realtime ont enregistré respectivement 507 et 2 237 clics réussis. [Méthode et données](https://ericshang98.github.io/open-skydive/blue-grid/)
+Nexting MCP a détecté une intervention manuelle et s’est arrêté après 26,47 s (130 clics réussis). En 60 s, Cua Driver et Nexting Realtime ont enregistré respectivement 507 et 2 237 clics réussis. [Méthode et données](https://nexting-ai.github.io/open-skydive/blue-grid/)
 
 ## Loin du Mac
 

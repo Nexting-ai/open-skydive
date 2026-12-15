@@ -5,34 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Can a cancelled Mac agent still type? · OpenSkydive</title>
 <meta name="description" content="Five repeatable Swift tests cover late replies, changing targets and typing interruptions. Download all 50 observations and rerun them on a Mac.">
-<link rel="canonical" href="https://ericshang98.github.io/open-skydive/interruption-tests/">
-<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/interruption-tests/">
-<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">
-<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/interruption-tests/">
+<link rel="canonical" href="https://nexting-ai.github.io/open-skydive/interruption-tests/">
+<link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/interruption-tests/">
+<link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/interruption-tests/">
+<link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/interruption-tests/">
 <meta property="og:title" content="Can a cancelled Mac agent still type? · OpenSkydive">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://ericshang98.github.io/open-skydive/interruption-tests/">
+<meta property="og:url" content="https://nexting-ai.github.io/open-skydive/interruption-tests/">
 <meta property="og:description" content="Five repeatable Swift tests cover late replies, changing targets and typing interruptions. Download all 50 observations and rerun them on a Mac.">
-<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/interruption-tests/", "name": "Can a cancelled Mac agent still type?", "inLanguage": "en", "description": "Five repeatable Swift tests cover late replies, changing targets and typing interruptions. Download all 50 observations and rerun them on a Mac.", "headline": "Can a cancelled Mac agent still type?", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://nexting-ai.github.io/open-skydive/interruption-tests/", "name": "Can a cancelled Mac agent still type?", "inLanguage": "en", "description": "Five repeatable Swift tests cover late replies, changing targets and typing interruptions. Download all 50 observations and rerun them on a Mac.", "headline": "Can a cancelled Mac agent still type?", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/Nexting-ai/open-skydive"}}</script>
 </head>
 <body>
 <nav><a class="brand" href="../"><img width="33" height="33" src="../icon.svg" alt="">OpenSkydive</a>
 <a class="wide" href="../#notes">Field notes</a>
 <a class="wide" href="../#start">Quick start</a>
 <a href="../zh/interruption-tests/" hreflang="zh-Hans">中文</a>
-<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><article>
 <a class="return" href="../#notes">← All field notes</a>
 <header><span class="tag">Experiment　 /　 2026.12.15</span>
 <h1>Can a cancelled Mac agent still type?</h1>
-<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">Nexting-ai/open-skydive @ 23425d0</a></div></header>
 <p>In ten simulated interruptions, <strong>OpenSkydive executed zero actions from the cancelled request</strong>. The old request still returned a valid typing instruction. The test even tried to approve it. The simulated keyboard stayed empty.</p>
 <h2 id="section-1">The reply we tried to catch</h2>
 <p>Imagine asking a Mac assistant to type a note, then changing your mind. Cancelling the network task leaves a question open. What if a reply is already on its way?</p>
-<p>The <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L25-L43">test planner</a> deliberately ignores cancellation. It sends the beginning of a typing instruction, then waits. The test supplies a second command and releases the old reply with the word <code>late</code>. It checks the active goal, the visible draft, the proposed action and the simulated device. This catches an old suggestion resurfacing even if nobody clicks it.</p>
+<p>The <a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L25-L43">test planner</a> deliberately ignores cancellation. It sends the beginning of a typing instruction, then waits. The test supplies a second command and releases the old reply with the word <code>late</code>. It checks the active goal, the visible draft, the proposed action and the simulated device. This catches an old suggestion resurfacing even if nobody clicks it.</p>
 <h2 id="section-2">Five checks on the same commit</h2>
 <p>Each row links to the Swift assertions. The first four use a simulated device. The final check uses a local HTTP server and an AppKit text view inside the test process.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Data table"><table>
@@ -45,27 +45,27 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">Late reply</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">Late reply</a></td>
 <td>The second command stayed active. Approving the old reply sent nothing.</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L156-L183">Mid-word interruption</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L156-L183">Mid-word interruption</a></td>
 <td>Stop and redirect both preserved the existing prefix. A replacement waited for approval.</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L110-L130">Target area changed</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L110-L130">Target area changed</a></td>
 <td>Changing pixels near the target cleared the click. Approval had no effect.</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L61-L89">Repeated approval</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L61-L89">Repeated approval</a></td>
 <td>Early approval did nothing. Approving twice after completion wrote a single A.</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L201-L222">Two-part reply</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L201-L222">Two-part reply</a></td>
 <td>The text view stayed empty at the first fragment and at completion. Approval inserted “你好 Mac”.</td>
 <td>10/10</td>
 </tr>
@@ -75,7 +75,7 @@
 <h2 id="section-3">Reproduce the experiment</h2>
 <p>The run used Apple silicon, macOS 27.0.1 and Apple Swift 6.4 on 15 December 2026 UTC. Use Bash, Git, Python 3 and the macOS SDK. Start in an empty directory. These tests need no API key or permission to type in other apps.</p>
 <pre><code class="language-bash">set -e
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 git checkout --detach 23425d0ded58352bca46afa9ca738cb64fc1a92b
 filter='lateNetworkCannotSupersedeNewPhrase|speechCanActBeforeFinalAndStopOrChangeMidTyping|changingTargetInvalidatesClickButNotUnrelatedMinorChanges|streamRequiresOneFrozenFrameAndNeverExecutesADelta'
@@ -86,15 +86,15 @@ for i in {1..10}; do
   Support/check-live
 done
 </code></pre>
-<p>Look for four passing tests per run in the first loop and one in the second. Treat an empty filter or a skipped test as missing data. The <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/check-live">local server</a> checks that it finishes exactly one request. The client supplies synthetic image bytes. The server returns a scripted reply.</p>
+<p>Look for four passing tests per run in the first loop and one in the second. Treat an empty filter or a skipped test as missing data. The <a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/check-live">local server</a> checks that it finishes exactly one request. The client supplies synthetic image bytes. The server returns a scripted reply.</p>
 <p>The recorded runs used a local SwiftPM launcher with an isolated build directory. The Swift tests and server logic matched the linked revision. A launcher setup error was corrected before collecting loopback results. Logs begin at the test runner banner and group trials by fixture.</p>
 <h2 id="section-4">What remains untested</h2>
 <p>The test injects speech transcripts and controls the reply order. It does not measure microphone latency, real model reliability or typing in another app. Characters already sent remain. A useful next test would move keyboard focus between approval and the first keystroke, then inspect both fields.</p>
-<p><a href="../interruptible-swift/">Read the implementation walkthrough</a> or <a href="https://github.com/ericshang98/open-skydive/issues">report a reproduction</a> with your Swift version, macOS version and any skipped tests.</p>
+<p><a href="../interruptible-swift/">Read the implementation walkthrough</a> or <a href="https://github.com/Nexting-ai/open-skydive/issues">report a reproduction</a> with your Swift version, macOS version and any skipped tests.</p>
 
-<aside>To cite this note, include the project owner, article URL and tested commit. <a href="https://ericshang98.github.io/open-skydive/interruption-tests/">Article permalink</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<aside>To cite this note, include the project owner, article URL and tested commit. <a href="https://nexting-ai.github.io/open-skydive/interruption-tests/">Article permalink</a> · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
 <a class="next" href="../interruptible-swift/">Next　How to build an interruptible Mac agent in Swift →</a>
 </article></main>
-<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>Independent project. Unaffiliated with OpenAI.</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+<footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>Independent project. Unaffiliated with OpenAI.</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>

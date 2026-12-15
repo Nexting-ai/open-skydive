@@ -7,7 +7,7 @@
 Build from source with **macOS 14+, Swift 6 and the macOS SDK**. There are no third-party Swift packages. The keyboard demo needs no account, API key or system permissions.
 
 ```bash
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app

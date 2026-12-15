@@ -7,7 +7,7 @@
 需要 **macOS 14 或更高版本、Swift 6 和 macOS SDK**。项目没有第三方 Swift 包。第一次用键盘演练，无需账号、API 密钥或系统权限。
 
 ```bash
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app

@@ -5,34 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>用户改口后，Mac 助手还会执行旧指令吗？ · OpenSkydive</title>
 <meta name="description" content="用五组 Swift 测试重现旧回复晚到、点击目标变化和输入中断。下载 50 条记录，在自己的 Mac 上复测。">
-<link rel="canonical" href="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">
-<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/interruption-tests/">
-<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">
-<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/interruption-tests/">
+<link rel="canonical" href="https://nexting-ai.github.io/open-skydive/zh/interruption-tests/">
+<link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/interruption-tests/">
+<link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/interruption-tests/">
+<link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/interruption-tests/">
 <meta property="og:title" content="用户改口后，Mac 助手还会执行旧指令吗？ · OpenSkydive">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">
+<meta property="og:url" content="https://nexting-ai.github.io/open-skydive/zh/interruption-tests/">
 <meta property="og:description" content="用五组 Swift 测试重现旧回复晚到、点击目标变化和输入中断。下载 50 条记录，在自己的 Mac 上复测。">
-<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
 <link rel="icon" href="../../icon.svg">
 <link rel="stylesheet" href="../../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/zh/interruption-tests/", "name": "用户改口后，Mac 助手还会执行旧指令吗？", "inLanguage": "zh-Hans", "description": "用五组 Swift 测试重现旧回复晚到、点击目标变化和输入中断。下载 50 条记录，在自己的 Mac 上复测。", "headline": "用户改口后，Mac 助手还会执行旧指令吗？", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://nexting-ai.github.io/open-skydive/zh/interruption-tests/", "name": "用户改口后，Mac 助手还会执行旧指令吗？", "inLanguage": "zh-Hans", "description": "用五组 Swift 测试重现旧回复晚到、点击目标变化和输入中断。下载 50 条记录，在自己的 Mac 上复测。", "headline": "用户改口后，Mac 助手还会执行旧指令吗？", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/Nexting-ai/open-skydive"}}</script>
 </head>
 <body>
 <nav><a class="brand" href="../"><img width="33" height="33" src="../../icon.svg" alt="">OpenSkydive</a>
 <a class="wide" href="../#notes">工程笔记</a>
 <a class="wide" href="../#start">快速开始</a>
 <a href="../../interruption-tests/" hreflang="en">English</a>
-<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><article>
 <a class="return" href="../#notes">← 全部文章</a>
 <header><span class="tag">实验　 /　 2026.12.15</span>
 <h1>用户改口后，Mac 助手还会执行旧指令吗？</h1>
-<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">Nexting-ai/open-skydive @ 23425d0</a></div></header>
 <p>在 10 次模拟改口中，<strong>OpenSkydive 执行旧指令的次数为零</strong>。旧请求每次都返回了格式有效的打字动作。测试还刻意点了一次确认，模拟键盘依然没有收到输入。</p>
 <h2 id="section-1">故意让旧回复晚到</h2>
 <p>让助手写便签，半途改口。即使已经取消网络任务，路上的那段回复仍可能到达。怎么知道旧建议不会重新冒出来？</p>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L25-L43">测试用的规划器</a>先发出半条打字指令，随后暂停并忽略取消信号。测试注入第二条口令，再放行旧回复，让它要求输入 <code>late</code>。接下来同时检查当前目标、屏幕草稿、待确认动作和模拟设备。即使没人点击旧建议，也能发现草稿被覆盖的问题。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L25-L43">测试用的规划器</a>先发出半条打字指令，随后暂停并忽略取消信号。测试注入第二条口令，再放行旧回复，让它要求输入 <code>late</code>。接下来同时检查当前目标、屏幕草稿、待确认动作和模拟设备。即使没人点击旧建议，也能发现草稿被覆盖的问题。</p>
 <h2 id="section-2">同一版本的五组检查</h2>
 <p>前四组使用模拟设备。最后一组通过本机 HTTP 服务把分段回复送入测试进程内的 AppKit 原生文本框。每行都链接到对应的 Swift 断言。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="数据表"><table>
@@ -45,27 +45,27 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">旧回复晚到</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">旧回复晚到</a></td>
 <td>新目标仍在，确认后设备没有收到旧动作。</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L156-L183">输入中途改口</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L156-L183">输入中途改口</a></td>
 <td>停止和换指令都保留已写前缀，新动作等待确认。</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L110-L130">目标位置画面变化</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L110-L130">目标位置画面变化</a></td>
 <td>点击建议消失，再确认也没有点击。</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L61-L89">重复确认</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L61-L89">重复确认</a></td>
 <td>半途确认无效，完成后连按两次只写入一个 A。</td>
 <td>10/10</td>
 </tr>
 <tr>
-<td><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L201-L222">两段流式回复</a></td>
+<td><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L201-L222">两段流式回复</a></td>
 <td>首段和完整回复到达时文本框都为空，确认后出现“你好 Mac”。</td>
 <td>10/10</td>
 </tr>
@@ -75,7 +75,7 @@
 <h2 id="section-3">在 Mac 上复测</h2>
 <p>这批测试于 2026 年 12 月 15 日（UTC）在 Apple 芯片 Mac 上运行，系统为 macOS 27.0.1，使用 Apple Swift 6.4。准备 Bash、Git、Python 3 和 macOS SDK，在空目录中运行。无需 API 密钥或向其他应用打字的权限。</p>
 <pre><code class="language-bash">set -e
-git clone https://github.com/ericshang98/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 git checkout --detach 23425d0ded58352bca46afa9ca738cb64fc1a92b
 filter='lateNetworkCannotSupersedeNewPhrase|speechCanActBeforeFinalAndStopOrChangeMidTyping|changingTargetInvalidatesClickButNotUnrelatedMinorChanges|streamRequiresOneFrozenFrameAndNeverExecutesADelta'
@@ -86,15 +86,15 @@ for i in {1..10}; do
   Support/check-live
 done
 </code></pre>
-<p>第一组循环每轮应有四个测试通过，第二组每轮一个。过滤器没有匹配或测试被跳过都不能算通过。<a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/check-live">本地服务</a>会检查是否恰好完成一个请求。客户端发送合成图像字节，服务端按脚本返回固定内容。</p>
+<p>第一组循环每轮应有四个测试通过，第二组每轮一个。过滤器没有匹配或测试被跳过都不能算通过。<a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/check-live">本地服务</a>会检查是否恰好完成一个请求。客户端发送合成图像字节，服务端按脚本返回固定内容。</p>
 <p>采集时用本地启动器隔离 SwiftPM 构建目录，Swift 测试和服务逻辑与链接版本一致。一次启动目录错误已在正式采集回环数据前修复。日志从测试运行器的首行开始，按测试类型分组。</p>
 <h2 id="section-4">结论的边界</h2>
 <p>实验直接注入语音转写文本并控制回复顺序。它无法说明麦克风延迟、真实模型的可靠性或外部应用的输入表现，已经发出的字符也不会撤回。下一步值得测试的是确认后、首个字符发出前焦点切换时，两个输入框分别会收到什么。</p>
-<p><a href="../interruptible-swift/">阅读 Swift 实现</a> 或<a href="https://github.com/ericshang98/open-skydive/issues">提交复测结果</a>，请注明 Swift 和系统版本，以及跳过了哪些测试。</p>
+<p><a href="../interruptible-swift/">阅读 Swift 实现</a> 或<a href="https://github.com/Nexting-ai/open-skydive/issues">提交复测结果</a>，请注明 Swift 和系统版本，以及跳过了哪些测试。</p>
 
-<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">本文固定链接</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://nexting-ai.github.io/open-skydive/zh/interruption-tests/">本文固定链接</a> · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
 <a class="next" href="../interruptible-swift/">下一篇　用 Swift 实现可随时打断的 Mac 助手 →</a>
 </article></main>
-<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+<footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>

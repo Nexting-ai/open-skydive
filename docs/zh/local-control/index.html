@@ -5,33 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>如何在不上传截图的情况下操作 Mac · OpenSkydive</title>
 <meta name="description" content="用本地文字识别指向标签，在一次性测试窗口里验证点击和打字，了解每一步需要的权限。">
-<link rel="canonical" href="https://ericshang98.github.io/open-skydive/zh/local-control/">
-<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/local-control/">
-<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/local-control/">
-<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/local-control/">
+<link rel="canonical" href="https://nexting-ai.github.io/open-skydive/zh/local-control/">
+<link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/local-control/">
+<link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/local-control/">
+<link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/local-control/">
 <meta property="og:title" content="如何在不上传截图的情况下操作 Mac · OpenSkydive">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://ericshang98.github.io/open-skydive/zh/local-control/">
+<meta property="og:url" content="https://nexting-ai.github.io/open-skydive/zh/local-control/">
 <meta property="og:description" content="用本地文字识别指向标签，在一次性测试窗口里验证点击和打字，了解每一步需要的权限。">
-<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
 <link rel="icon" href="../../icon.svg">
 <link rel="stylesheet" href="../../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/zh/local-control/", "name": "如何在不上传截图的情况下操作 Mac", "inLanguage": "zh-Hans", "description": "用本地文字识别指向标签，在一次性测试窗口里验证点击和打字，了解每一步需要的权限。", "headline": "如何在不上传截图的情况下操作 Mac", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://nexting-ai.github.io/open-skydive/zh/local-control/", "name": "如何在不上传截图的情况下操作 Mac", "inLanguage": "zh-Hans", "description": "用本地文字识别指向标签，在一次性测试窗口里验证点击和打字，了解每一步需要的权限。", "headline": "如何在不上传截图的情况下操作 Mac", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/Nexting-ai/open-skydive"}}</script>
 </head>
 <body>
 <nav><a class="brand" href="../"><img width="33" height="33" src="../../icon.svg" alt="">OpenSkydive</a>
 <a class="wide" href="../#notes">工程笔记</a>
 <a class="wide" href="../#start">快速开始</a>
 <a href="../../local-control/" hreflang="en">English</a>
-<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><article>
 <a class="return" href="../#notes">← 全部文章</a>
 <header><span class="tag">操作指南　 /　 2026.12.15</span>
 <h1>如何在不上传截图的情况下操作 Mac</h1>
-<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">Nexting-ai/open-skydive @ 23425d0</a></div></header>
 <p>在 OpenSkydive 里选择<strong>实时协作 → 本机口令</strong>。Apple Vision 会直接在 Mac 上识别屏幕文字，不用配置模型地址也能指向标签。应用仍然会读取主屏幕，请先关闭含敏感内容的窗口。</p>
 <h2 id="section-1">准备一个随时能关掉的窗口</h2>
-<p><a href="../#start">构建并打开应用</a>，在另一个终端进入项目根目录，运行以下命令。<a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/Target.swift">测试窗口</a>有一个 Activate 按钮和一个空输入框，把它放在主显示器上。</p>
+<p><a href="../#start">构建并打开应用</a>，在另一个终端进入项目根目录，运行以下命令。<a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/Target.swift">测试窗口</a>有一个 Activate 按钮和一个空输入框，把它放在主显示器上。</p>
 <pre><code class="language-bash">Support/test-window
 </code></pre>
 <p>这里用键盘操作，不需要打开麦克风。本机口令使用中文动词，后面的标签可以是屏幕上的英文原文。</p>
@@ -43,14 +43,14 @@
 <li>按<strong>停止</strong>，或在助手窗口有焦点时按 Esc。关闭测试窗口即可丢弃示例文字。</li>
 </ol>
 <h2 id="section-3">看不到标记圈怎么办？</h2>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L214-L258">本机口令处理逻辑</a>要求匹配唯一。检查目标文字是否可见、稳定且没有重复。如果前台应用发生变化，停止会话，重新选定测试窗口。无法确定目标时不要批准动作。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L214-L258">本机口令处理逻辑</a>要求匹配唯一。检查目标文字是否可见、稳定且没有重复。如果前台应用发生变化，停止会话，重新选定测试窗口。无法确定目标时不要批准动作。</p>
 <h2 id="section-4">什么数据留在 Mac 上？</h2>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LocalGuidance.swift#L33-L46">本地文字识别</a>直接处理本机图像。本机口令不需要调用模型服务。另一个流式视觉模型模式可以发送完整主屏画面、任务和动作历史，画面里可能包含通知。完成本练习时请保持本机口令模式。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LocalGuidance.swift#L33-L46">本地文字识别</a>直接处理本机图像。本机口令不需要调用模型服务。另一个流式视觉模型模式可以发送完整主屏画面、任务和动作历史，画面里可能包含通知。完成本练习时请保持本机口令模式。</p>
 <p>这里写的是手动验证步骤。<a href="../interruption-tests/">公开实验</a>使用模拟设备和进程内文本框，未验证其他应用中的真实点击。</p>
 
-<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://ericshang98.github.io/open-skydive/zh/local-control/">本文固定链接</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://nexting-ai.github.io/open-skydive/zh/local-control/">本文固定链接</a> · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
 <a class="next" href="../skydive-alternatives/">下一篇　Mac 上有哪些 OpenAI Skydive 开源替代方案？ →</a>
 </article></main>
-<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+<footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>

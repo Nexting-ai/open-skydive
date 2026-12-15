@@ -5,58 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>用 Swift 实现可随时打断的 Mac 助手 · OpenSkydive</title>
 <meta name="description" content="从语音改口到发出按键，沿着 OpenSkydive 的 Swift 实现，看看怎样拦住过期的模型回复。">
-<link rel="canonical" href="https://ericshang98.github.io/open-skydive/zh/interruptible-swift/">
-<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/interruptible-swift/">
-<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/interruptible-swift/">
-<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/interruptible-swift/">
+<link rel="canonical" href="https://nexting-ai.github.io/open-skydive/zh/interruptible-swift/">
+<link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/interruptible-swift/">
+<link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/interruptible-swift/">
+<link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/interruptible-swift/">
 <meta property="og:title" content="用 Swift 实现可随时打断的 Mac 助手 · OpenSkydive">
 <meta property="og:type" content="article">
-<meta property="og:url" content="https://ericshang98.github.io/open-skydive/zh/interruptible-swift/">
+<meta property="og:url" content="https://nexting-ai.github.io/open-skydive/zh/interruptible-swift/">
 <meta property="og:description" content="从语音改口到发出按键，沿着 OpenSkydive 的 Swift 实现，看看怎样拦住过期的模型回复。">
-<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
 <link rel="icon" href="../../icon.svg">
 <link rel="stylesheet" href="../../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/zh/interruptible-swift/", "name": "用 Swift 实现可随时打断的 Mac 助手", "inLanguage": "zh-Hans", "description": "从语音改口到发出按键，沿着 OpenSkydive 的 Swift 实现，看看怎样拦住过期的模型回复。", "headline": "用 Swift 实现可随时打断的 Mac 助手", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://nexting-ai.github.io/open-skydive/zh/interruptible-swift/", "name": "用 Swift 实现可随时打断的 Mac 助手", "inLanguage": "zh-Hans", "description": "从语音改口到发出按键，沿着 OpenSkydive 的 Swift 实现，看看怎样拦住过期的模型回复。", "headline": "用 Swift 实现可随时打断的 Mac 助手", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/Nexting-ai/open-skydive"}}</script>
 </head>
 <body>
 <nav><a class="brand" href="../"><img width="33" height="33" src="../../icon.svg" alt="">OpenSkydive</a>
 <a class="wide" href="../#notes">工程笔记</a>
 <a class="wide" href="../#start">快速开始</a>
 <a href="../../interruptible-swift/" hreflang="en">English</a>
-<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><article>
 <a class="return" href="../#notes">← 全部文章</a>
 <header><span class="tag">Swift 实现　 /　 2026.12.15</span>
 <h1>用 Swift 实现可随时打断的 Mac 助手</h1>
-<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">Nexting-ai/open-skydive @ 23425d0</a></div></header>
 <p>用户说“停”的时候，模型可能还在返回打字建议。OpenSkydive 给每轮口令分配一个标识。回调必须证明它仍属于当前这轮，才能更新建议。真正输入时还要逐字复查。</p>
 <h2 id="section-1">1. 先让旧口令失效</h2>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L94-L106">LiveLoop.invalidate()</a> 先换一个 UUID，随后取消任务，清空冻结的画面、草稿和待确认动作。这样，旧任务即使稍后才结束，也已经拿着过期的标识。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L94-L106">LiveLoop.invalidate()</a> 先换一个 UUID，随后取消任务，清空冻结的画面、草稿和待确认动作。这样，旧任务即使稍后才结束，也已经拿着过期的标识。</p>
 <pre><code class="language-swift">// invalidate() 中的前三行
 generation = UUID()
 worker?.cancel()
 worker = nil
 </code></pre>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L174-L199">语音转写发生变化时</a>，通常立即打断旧任务。打开语音确认后，如果听到的是“执行这一步”的一部分，助手会保留建议，等待这句话说完。发送画面仍须单独点击同意。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L174-L199">语音转写发生变化时</a>，通常立即打断旧任务。打开语音确认后，如果听到的是“执行这一步”的一部分，助手会保留建议，等待这句话说完。发送画面仍须单独点击同意。</p>
 <h2 id="section-2">2. 草稿和完整回复都要检查</h2>
-<p>模型先发片段用于显示，再返回可供审核的完整动作。如果只拦截最终动作，旧文字仍可能出现在新任务下。<a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L279-L313">流式处理代码</a>在发送前保存本轮标识，两处回调分别检查。</p>
+<p>模型先发片段用于显示，再返回可供审核的完整动作。如果只拦截最终动作，旧文字仍可能出现在新任务下。<a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L279-L313">流式处理代码</a>在发送前保存本轮标识，两处回调分别检查。</p>
 <pre><code class="language-swift">// 等待模型回复之后
 guard let self, self.generation == token else { return }
 try action.validate()
 </code></pre>
-<p>在一次性副本里试着去掉片段检查，观察<a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">旧回复测试</a>中针对草稿的断言。即使键盘没有收到事件，过期草稿重新出现也算失败。</p>
+<p>在一次性副本里试着去掉片段检查，观察<a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">旧回复测试</a>中针对草稿的断言。即使键盘没有收到事件，过期草稿重新出现也算失败。</p>
 <h2 id="section-3">3. 在异步输入前用掉这次确认</h2>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L329-L348">approve()</a> 会检查是否有建议、是否允许真实输入、画面是否过期、目标有无变化。随后先切到 <code>.executing</code> 再开始异步操作。第二次按确认时，当前阶段已经不允许执行同一条建议。</p>
-<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/OpenSkydive/MacDesktop.swift#L156-L175">Mac 键盘输入循环</a>逐字检查本轮状态、目标输入框和焦点，在发出事件前再验证一次。中断能阻止后续输入，已经到达应用的文字会保留。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L329-L348">approve()</a> 会检查是否有建议、是否允许真实输入、画面是否过期、目标有无变化。随后先切到 <code>.executing</code> 再开始异步操作。第二次按确认时，当前阶段已经不允许执行同一条建议。</p>
+<p><a href="https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/OpenSkydive/MacDesktop.swift#L156-L175">Mac 键盘输入循环</a>逐字检查本轮状态、目标输入框和焦点，在发出事件前再验证一次。中断能阻止后续输入，已经到达应用的文字会保留。</p>
 <h2 id="section-4">4. 让先后顺序可以复现</h2>
 <p>在仓库根目录一起跑下面两个测试。一个刻意延迟旧回复，另一个在模拟输入 16 个字符的过程中改变转写内容。</p>
 <pre><code class="language-bash">Support/swift-local test --filter 'lateNetworkCannotSupersedeNewPhrase|speechCanActBeforeFinalAndStopOrChangeMidTyping'
 </code></pre>
 <p>预期两项通过。报告失败时请附上最后一条生效口令、旧建议是否出现、已输入了哪些字符。请使用虚构文本。<a href="../interruption-tests/">查看已记录的实验</a>。</p>
 
-<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://ericshang98.github.io/open-skydive/zh/interruptible-swift/">本文固定链接</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://nexting-ai.github.io/open-skydive/zh/interruptible-swift/">本文固定链接</a> · <a href="https://github.com/Nexting-ai/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
 <a class="next" href="../ocr-or-vision/">下一篇　桌面自动化该选本地 OCR 还是视觉模型？ →</a>
 </article></main>
-<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+<footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>
