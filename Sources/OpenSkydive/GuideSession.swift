@@ -207,7 +207,9 @@ final class DisplayFrames: NSObject, SCStreamOutput, SCStreamDelegate {
 extension DisplayFrames {
     @MainActor static func open(_ display: CGDirectDisplayID, _ screen: CGRect,
                                 edge: CGFloat, rate: Int32) async throws -> (SCStream, DisplayFrames) {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        // A voice-owned MCP bridge has no visible panel. Include hidden apps in
+        // discovery so the filter below can still identify and exclude it.
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         try Task.checkCancellation()
         guard let target = content.displays.first(where: { $0.displayID == display }),
               let own = content.applications.first(where: { $0.processID == getpid() }) else {
