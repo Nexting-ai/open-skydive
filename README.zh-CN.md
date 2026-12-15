@@ -4,14 +4,12 @@
 
 <p align="center"><sub><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找按钮，先看清位置再点。打字到一半，也能随时改口。
-
-在「连接 Agent」里选 Codex 或 Claude Code，再选[本机的某一条聊天](docs/session-link.md)。也可新开语音会话，或让其他客户端通过 [MCP](docs/agent.md) 调用电脑工具。[独立评测仓库](https://github.com/Nexting-ai/open-skydive-bench)
+OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音指挥 [Codex、Claude Code](docs/session-link.md) 或[你自己的 Agent](docs/agent.md)。经你授权后，Agent 可以看屏、点击和打字。
 
 <p align="center">
-  <img src="docs/floating-zh.gif" width="760" alt="用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">开发版实录</a> · 用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
+  <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="把封面换成雪山，标题居中，然后开始放映。">
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
+  <br><sub>一句话，三次真实点击。演示使用合成语音、本地规则客户端和 Mac 测试窗口。 <a href="docs/voice-demo.md#中文">录制说明</a></sub>
 </p>
 
 <p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
@@ -84,6 +82,8 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 - **Nexting MCP** 在 26.47 秒时因检测到人工接管而停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各运行 60 秒，分别命中 507 次和 2,237 次。
 
 只统计相同的**前 130 个目标**，Nexting MCP 平均耗时 203.20 ms，Cua Driver 为 125.19 ms，Nexting Realtime 为 25.89 ms。[测试方法与逐次记录](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
+
+[独立评测仓库 OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
 
 ## 文档
 

@@ -4,14 +4,12 @@
 
 <p align="center"><sub><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, preview a click, or interrupt the app mid-sentence.
-
-[Continue a local Codex or Claude Code conversation](docs/session-link.md), start a separate voice session, or connect a client over MCP. [OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench) runs independently.
+OpenSkydive is an open-source alternative to OpenAI Skydive for macOS. Give [Codex, Claude Code](docs/session-link.md) or [your own agent](docs/agent.md) a voice command. With your permission, the agent can see the screen, click and type.
 
 <p align="center">
-  <img src="docs/floating-en.gif" width="760" alt="A local test client stands in for Claude Code. Edit Thursday to Friday before sending.">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Development preview</a> · A local test client stands in for Claude Code. Edit Thursday to Friday before sending.</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
+  <img src="docs/floating-en.gif?v=voice-control" width="820" alt="Choose the mountains, center the title, and start the slideshow.">
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
+  <br><sub>One voice command, three clicks in a Mac test app. Synthesized speech and a local, rule-based ACP client. <a href="docs/voice-demo.md">How it works</a></sub>
 </p>
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
@@ -84,6 +82,8 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 - **Nexting MCP** stopped after 130 hits at 26.47 seconds when it detected manual input. Cua Driver and Nexting Realtime ran for 60 seconds each, recording 507 and 2,237 hits respectively.
 
 For the **first 130 targets shared by all three local runs**, the local means were 203.20 ms for Nexting MCP, 125.19 ms for Cua Driver and 25.89 ms for Nexting Realtime. [Methods and per-click data](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+[OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
 
 ## Documentation
 

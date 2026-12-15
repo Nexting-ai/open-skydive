@@ -13,9 +13,9 @@ OpenSkydive es un proyecto independiente sin afiliación con OpenAI.
 OpenSkydive es una alternativa de código abierto a OpenAI Skydive. Usa comandos locales o conecta el modelo de visión que prefieras. Comprueba dónde hará clic y cambia de instrucción mientras escribe.
 
 <p align="center">
-  <img src="../floating-en.gif" width="760" alt="Un cliente de prueba local simula Claude Code. Antes del envío, la reunión pasa del jueves al viernes.">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Versión en desarrollo</a> · Un cliente de prueba local simula Claude Code. Antes del envío, la reunión pasa del jueves al viernes.</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
+  <img src="../floating-en.gif?v=voice-control" width="820" alt="Elegir las montañas, centrar el título e iniciar la presentación.">
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
+  <br><sub>Una orden de voz, tres clics en una app de prueba para Mac. Voz sintética y cliente local basado en reglas. <a href="../voice-demo.md">Cómo funciona</a></sub>
 </p>
 
 OpenSkydive 0.7.4 · Retoma una conversación local de Codex o Claude Code o conecta un cliente por MCP. [Agent / MCP](../../README.md#bring-your-own-agent)

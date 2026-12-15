@@ -13,9 +13,9 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 這個 OpenAI Skydive 開源替代方案支援本機指令，也能連接自選的視覺模型。你可以先確認按鈕位置，再批准點擊，輸入到一半也能改口。
 
 <p align="center">
-  <img src="../floating-zh.gif" width="760" alt="以本機測試用戶端模擬 Claude Code 工作階段，傳送前把週四改成週五。">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">開發版實錄</a> · 以本機測試用戶端模擬 Claude Code 工作階段，傳送前把週四改成週五。</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
+  <img src="../floating-zh.gif?v=voice-control" width="820" alt="把封面換成雪山，標題置中，然後開始播放。">
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
+  <br><sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。 <a href="../voice-demo.md#中文">錄製說明</a></sub>
 </p>
 
 OpenSkydive 0.7.4 · 可接續本機的 Codex 或 Claude Code 對話，也能透過 MCP 連接其他用戶端。 [Agent / MCP](../../README.md#bring-your-own-agent)

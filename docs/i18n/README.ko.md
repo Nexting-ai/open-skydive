@@ -13,9 +13,9 @@ OpenSkydive는 OpenAI와 제휴 관계가 없는 독립 프로젝트입니다.
 OpenSkydive는 OpenAI Skydive를 대체할 수 있는 오픈 소스 Mac 앱입니다. 로컬 명령을 사용하거나 원하는 비전 모델을 연결하세요. 클릭하기 전에 위치를 확인하고 입력 도중에 지시를 바꿀 수 있습니다.
 
 <p align="center">
-  <img src="../floating-en.gif" width="760" alt="Claude Code를 대신하는 로컬 테스트 클라이언트로 보내기 전에 목요일을 금요일로 바꿉니다.">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">개발 버전 시연</a> · Claude Code를 대신하는 로컬 테스트 클라이언트로 보내기 전에 목요일을 금요일로 바꿉니다.</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
+  <img src="../floating-en.gif?v=voice-control" width="820" alt="설산 표지를 선택하고 제목을 가운데 정렬한 다음 슬라이드 쇼를 시작합니다.">
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
+  <br><sub>합성 음성 명령 한 번으로 로컬 규칙 기반 클라이언트가 Mac 테스트 앱에서 세 번 클릭합니다. <a href="../voice-demo.md">데모 방식</a></sub>
 </p>
 
 OpenSkydive 0.7.4 · Codex 또는 Claude Code의 로컬 대화를 이어 가거나 MCP로 클라이언트를 연결할 수 있습니다. [Agent / MCP](../../README.md#bring-your-own-agent)
