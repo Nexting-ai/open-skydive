@@ -448,7 +448,9 @@
 "Use an agent" = "在 Agent 中下指令";
 "Use the supported agent in the bar" = "跟随浮窗中的受支持 Agent";
 "View screen, click and type as needed until mic is off" = "按需看屏、点击和输入 · 关麦即撤销";
-"Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access." = "查看聊天列表、打开浏览器都不需要录屏。要让所选 Agent 操作电脑，先开启录屏和辅助功能，再在浮窗允许本次操作。关麦即撤销。";
+"Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control." = "开麦后，Codex 和 Claude Code 可使用屏幕录制和辅助功能。缺少权限时会自动打开对应设置。关麦即停止控制。";
+"The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota." = "开麦后，所选 Agent 可查看整个主屏、点击和输入。语音会转成文字发送，使用你的客户端额度。";
+"Desktop control is off." = "电脑操作已关闭。";
 "Virtual Focus off." = "虚拟专注开关已关闭。";
 "Virtual Focus on." = "虚拟专注开关已打开。";
 "Virtual desktop" = "虚拟桌面";

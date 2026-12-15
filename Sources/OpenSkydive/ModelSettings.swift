@@ -533,7 +533,9 @@ struct ModelSettingsView: View {
                             Spacer()
                             Button(L("New voice session")) { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
                         }
-                        Text("点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
+                        Text(VoiceRoute.managed(item).usesMicAccess
+                             ? L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
+                             : "点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 12)
                 }
@@ -794,7 +796,7 @@ struct ModelSettingsView: View {
                 }
             } else {
                 Text(L("Local sessions are available directly")).font(.system(size: 20, weight: .semibold))
-                Text(L("Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access."))
+                Text(L("Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control."))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -834,7 +836,7 @@ struct ModelSettingsView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 }.buttonStyle(.link).help(Bundle.main.bundlePath)
             } else {
-                note("当前应用已获电脑操作权限。浮窗的「本次允许」只用于当前 Agent，关麦即撤销。", symbol: "shield")
+                note("电脑操作权限已就绪。外部工具请求共享时仍需单独确认。", symbol: "shield")
             }
         }
     }
@@ -919,6 +921,10 @@ enum SystemPrivacy: String, CaseIterable {
         }
     }
 
+    @MainActor static var microphoneDenied: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .denied
+    }
+
     @MainActor var allowed: Bool {
         switch self {
         case .screen: CGPreflightScreenCaptureAccess()
@@ -933,7 +939,7 @@ enum SystemPrivacy: String, CaseIterable {
         return control && !input.allowed ? .input : nil
     }
 
-    // Only explicit user gestures call this. A system grant never grants an Agent session.
+    // Requested from a user gesture, including the start of a managed mic session.
     @MainActor func request() async {
         guard !allowed else { return }
         switch self {
@@ -954,6 +960,10 @@ enum SystemPrivacy: String, CaseIterable {
                 return
             }
         }
+        if !Task.isCancelled && !allowed { openSettings() }
+    }
+
+    @MainActor func openSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + rawValue) {
             NSWorkspace.shared.open(url)
         }

@@ -75,6 +75,7 @@ import SwiftUI
         precondition(bar.choosingAgent && bar.settings.voiceRoute == nil)
         directory.sync([online])
         bar.selectVoice(.linked(online))
+        precondition(!VoiceRoute.linked(online).usesMicAccess)
         precondition(!bar.choosingAgent && bar.voiceRoute == .linked(online) && !bar.busy)
         bar.choosingAgent = true
         bar.selectVoice(nil)
@@ -178,6 +179,61 @@ import SwiftUI
         print("Local launch passed: confirmation, stale request, denial, failure, control scope, no desktop grant.")
     }
 
+    static func checkMicAccess() async throws {
+        let access = MicAccess()
+        let codex = VoiceRoute.managed(InstalledAgent.known.first { $0.executable == "codex" }!)
+        let claude = VoiceRoute.managed(InstalledAgent.known.first { $0.executable == "claude" }!)
+        var allowed = 0
+        var prompts: [SystemPrivacy] = []
+        var missing: SystemPrivacy?
+        var current = true
+        func start(_ route: VoiceRoute) {
+            access.start(for: route, current: { current }, check: { missing },
+                         request: { prompts.append($0) }, ready: { allowed += 1 })
+        }
+        func wait(_ condition: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(3)
+            while !condition() {
+                guard ContinuousClock.now < limit else { throw AssistantError("Permission test timed out") }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+        }
+        start(.managed(.init(name: "Codex", executable: "/tmp/other", company: "ACP")))
+        precondition(!access.started && allowed == 0)
+        start(codex)
+        start(claude)
+        precondition(allowed == 2 && prompts.isEmpty && access.missing == nil)
+        missing = .screen
+        start(claude)
+        try await wait { prompts == [.screen] }
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(prompts == [.screen] && access.missing == .screen && allowed == 2)
+        missing = .input
+        try await wait { prompts == [.screen, .input] }
+        missing = nil
+        try await wait { allowed == 3 }
+        precondition(access.missing == nil)
+        // A manual revoke after success must not be undone by another poll.
+        allowed = 0
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(allowed == 0)
+        missing = .input
+        start(codex)
+        try await wait { prompts.count == 3 }
+        current = false
+        missing = nil
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(allowed == 0)
+        current = true
+        missing = .screen
+        start(claude)
+        access.stop()
+        missing = nil
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(allowed == 0 && prompts.count == 3 && !access.started && access.missing == nil)
+        print("Mic access passed: both adapters, external isolation, sequential prompts, no repeats, recovery, revoke, stale owner and stop.")
+    }
+
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == "--mcp" { AgentServer.run(); return }
         _ = NSApplication.shared
@@ -202,6 +258,7 @@ import SwiftUI
             catch { print("FAIL", error.localizedDescription); exit(1) }
             return
         }
+        try await checkMicAccess()
         let settings = bar.settings
         precondition(settings.brain == .agent && settings.voice == .system && !settings.live)
         let host = NSHostingView(rootView: BarSurface(bar: bar, configure: {}, dismiss: {}, resize: { _ in }))

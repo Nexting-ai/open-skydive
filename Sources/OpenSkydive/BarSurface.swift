@@ -1,7 +1,47 @@
 import AssistantCore
 import SwiftUI
 
+/// One pass per successful microphone start. Only unmet permissions can open
+/// Settings. Finishing the pass leaves no timer that can undo a later revoke.
+@MainActor @Observable final class MicAccess {
+    private(set) var started = false
+    private(set) var openedSettings = false
+    private(set) var missing: SystemPrivacy?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        started = false
+        openedSettings = false
+        missing = nil
+    }
+
+    func start(for route: VoiceRoute, current: @escaping @MainActor () -> Bool,
+               check: @escaping @MainActor () -> SystemPrivacy? = { SystemPrivacy.missing(forControl: true) },
+               request: @escaping @MainActor (SystemPrivacy) async -> Void = { await $0.request() },
+               ready: @escaping @MainActor () -> Void) {
+        stop()
+        guard route.usesMicAccess, current() else { return }
+        started = true
+        guard let first = check() else { ready(); return }
+        openedSettings = true
+        missing = first
+        task = Task { [weak self] in
+            var prompted = Set<SystemPrivacy>()
+            while !Task.isCancelled, current(), let self {
+                let needed = check()
+                self.missing = needed
+                guard let needed else { ready(); return }
+                if prompted.insert(needed).inserted { await request(needed) }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+    }
+}
+
 @MainActor @Observable final class BarController {
+    let micAccess = MicAccess()
     let settings = ModelSettings()
     let session: LiveSession
     let talk = VoiceAgent()
@@ -32,14 +72,29 @@ import SwiftUI
 
     private func converse(_ route: VoiceRoute) {
         notice = ""
+        if SystemPrivacy.microphoneDenied {
+            notice = L("Allow OpenSkydive in System Settings → Privacy & Security → Microphone.")
+            SystemPrivacy.microphone.openSettings()
+            return
+        }
         talk.onFailure = { [weak self] error in
+            self?.micAccess.stop()
             self?.session.voice.stop()
             self?.notice = error
         }
         talk.connect(route, directory: settings.directory)
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
+        let owner = talk.owner
         session.voice.startContinuous(language: settings.language,
+            onStarted: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.micAccess.start(for: route, current: { [weak self] in
+                    guard let self else { return false }
+                    return self.talk.owner == owner && self.talk.active && self.session.voice.busy
+                }, ready: { [weak self] in self?.talk.setDesktopAllowed(true) })
+            },
+            onSpeechDenied: { SystemPrivacy.speech.openSettings() },
             onActivity: { [weak self] in self?.talk.voiceActivity() },
             onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
             onChange: { [weak self] in self?.talk.change($0) },
@@ -58,9 +113,11 @@ import SwiftUI
     init(desktop: MacDesktop) {
         session = LiveSession(desktop: desktop)
         talk.control = SessionControl(desktop: desktop)
-        talk.targetProvider = { [weak desktop] in
-            guard let pid = desktop?.bindLiveTarget()?.pid else { return nil }
-            return NSRunningApplication(processIdentifier: pid)
+        talk.targetProvider = { [weak desktop, weak micAccess] in
+            guard let pid = desktop?.bindLiveTarget()?.pid, let app = NSRunningApplication(processIdentifier: pid) else { return nil }
+            // Opening the privacy pane must never select it for pending input.
+            if micAccess?.openedSettings == true && app.bundleIdentifier == "com.apple.systempreferences" { return nil }
+            return app
         }
     }
 
@@ -175,6 +232,7 @@ import SwiftUI
 
     func stop() {
         choosingAgent = false
+        micAccess.stop()
         if talk.active { talk.stop() }
         if drafting { finishDraft() }
         usage = nil
@@ -412,6 +470,13 @@ struct BarSurface: View {
                 }
                 Spacer(minLength: 0)
                 Button(L("Revoke")) { talk.setDesktopAllowed(false) }.buttonStyle(.bordered)
+            } else if talk.route?.usesMicAccess == true {
+                if let missing = bar.micAccess.missing {
+                    Text(L("Enable %@", missing.title)).frame(maxWidth: .infinity, alignment: .leading)
+                    Button(L("Open Settings")) { missing.openSettings() }.buttonStyle(.bordered)
+                } else {
+                    Text(bar.micAccess.started ? L("Desktop control is off.") : L("Preparing microphone…"))
+                }
             } else {
                 Text(L("Allow %@ and its model to see the full main display, click and type in the active app until you turn off the mic.", talk.route?.name ?? "Agent"))
                     .font(.system(size: 12)).lineLimit(3).fixedSize(horizontal: false, vertical: true)

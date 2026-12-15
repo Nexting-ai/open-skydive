@@ -1,5 +1,10 @@
 # OpenSkydive releases
 
+## 0.8.1
+
+- Starting the mic in a new or resumed Codex or Claude Code chat enables desktop control with existing macOS permissions. OpenSkydive guides you to any missing settings and checks again automatically.
+- The agent and its model can see the full main display and interact with the active app. Use **Revoke** to keep talking without control, or stop the mic to end the session. External MCP and ACP clients still require separate approval.
+
 ## 0.8.0
 
 - Select an idle local Codex or Claude Code conversation directly from the floating bar. Enable desktop control for that microphone session to use [local screen actions](docs/session-link.md#local-actions).

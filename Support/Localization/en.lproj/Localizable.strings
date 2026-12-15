@@ -448,7 +448,9 @@
 "Use an agent" = "Use an agent";
 "Use the supported agent in the bar" = "Use the supported agent in the bar";
 "View screen, click and type as needed until mic is off" = "View screen, click and type as needed until mic is off";
-"Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access." = "Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access.";
+"Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control." = "Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control.";
+"The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota." = "The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.";
+"Desktop control is off." = "Desktop control is off.";
 "Virtual Focus off." = "Virtual Focus off.";
 "Virtual Focus on." = "Virtual Focus on.";
 "Virtual desktop" = "Virtual desktop";

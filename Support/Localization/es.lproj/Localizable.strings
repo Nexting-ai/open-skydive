@@ -448,7 +448,9 @@
 "Use an agent" = "Usar agente";
 "Use the supported agent in the bar" = "Usar el agente compatible de la barra";
 "View screen, click and type as needed until mic is off" = "Ver pantalla, hacer clic y escribir hasta apagar el micro";
-"Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access." = "La lista de chats y abrir el navegador no requieren grabación. Para controlar el Mac, activa grabación de pantalla y accesibilidad y confirma en la barra. Apagar el micro revoca el acceso.";
+"Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control." = "Con el micrófono activo, Codex y Claude Code usan Grabación de pantalla y Accesibilidad. Si falta un permiso, se abren los ajustes. Apaga el micrófono para finalizar el control.";
+"The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota." = "Con el micrófono activo, el agente puede ver la pantalla principal, hacer clic y escribir. Tu voz se envía como texto y consume tu cuota.";
+"Desktop control is off." = "Control del ordenador desactivado.";
 "Virtual Focus off." = "Concentración virtual desactivada.";
 "Virtual Focus on." = "Concentración virtual activada.";
 "Virtual desktop" = "Escritorio virtual";

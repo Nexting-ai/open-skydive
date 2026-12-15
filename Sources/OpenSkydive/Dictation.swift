@@ -130,6 +130,8 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     func startContinuous(language: String,
+                         onStarted: @escaping @MainActor () -> Void = {},
+                         onSpeechDenied: @escaping @MainActor () -> Void = {},
                          onActivity: @escaping @MainActor () -> Void = {},
                          onSpeechBegan: @escaping @MainActor () -> Void = {},
                          onChange: @escaping @MainActor (String) -> Void,
@@ -172,6 +174,7 @@ private final class AudioSink: @unchecked Sendable {
                     guard generation == id else { return }
                     echoCancellation = mic.echoCancellationActive
                     hint = L("Dictating locally. Say “stop” to end.")
+                    onStarted()
                 } catch {
                     if generation == id { failed(error.localizedDescription) }
                 }
@@ -181,7 +184,7 @@ private final class AudioSink: @unchecked Sendable {
             guard generation == id else { return }
             continuous = ContinuousTurns(onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
             busy = false
-            begin()
+            begin(onStarted: onStarted, onSpeechDenied: onSpeechDenied)
         }
     }
 
@@ -199,7 +202,8 @@ private final class AudioSink: @unchecked Sendable {
         report?(message)
     }
 
-    private func begin() {
+    private func begin(onStarted: @escaping @MainActor () -> Void = {},
+                       onSpeechDenied: @escaping @MainActor () -> Void = {}) {
         guard !busy else { return }
         busy = true
         prefix = text
@@ -214,6 +218,8 @@ private final class AudioSink: @unchecked Sendable {
                       Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
                     throw AssistantError(L("Open OpenSkydive.app to dictate. The command line cannot use dictation."))
                 }
+                // The local SpeechAnalyzer path never needs this permission.
+                let previouslyDenied = SFSpeechRecognizer.authorizationStatus() == .denied
                 let status = await withCheckedContinuation { continuation in
                     SFSpeechRecognizer.requestAuthorization { @Sendable status in
                         continuation.resume(returning: status)
@@ -221,6 +227,7 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 guard id == generation else { return }
                 guard status == .authorized else {
+                    if previouslyDenied { onSpeechDenied() }
                     throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Speech Recognition."))
                 }
                 guard let recognizer = SFSpeechRecognizer(locale: language.isEmpty ? .current : Locale(identifier: language)),
@@ -287,6 +294,7 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 echoCancellation = node.isVoiceProcessingEnabled
                 hint = continuous == nil && turns == nil ? L("Dictating locally. Edit when finished.") : L("Dictating locally. Say “stop” to end.")
+                onStarted()
             } catch {
                 guard generation == id else { return }
                 failed(error.localizedDescription)

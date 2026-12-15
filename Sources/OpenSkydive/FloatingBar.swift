@@ -318,7 +318,9 @@ struct FloatingBar: View {
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
         }.help(bar.talk.active ? L("End conversation") : expanded ? L("Voice input") :
-            bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) ? L("Local voice draft") : L("Continuous chat sends dictated text to the selected agent and uses its quota."))
+            bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) ? L("Local voice draft") : bar.voiceRoute?.usesMicAccess == true
+            ? L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
+            : L("Continuous chat sends dictated text to the selected agent and uses its quota."))
             .accessibilityLabel(listening ? L("Turn off mic") : L("Microphone"))
     }
 }

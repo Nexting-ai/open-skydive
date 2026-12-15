@@ -7,13 +7,13 @@ The Mac app can run by itself. It can also open a local conversation selected in
 1. Click **Choose agent or session** or the current agent’s name on the floating bar. Click Codex or Claude Code, or its **Choose session** button, to see that client’s local history. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
 2. Check the project, timestamp and ID suffix. Hover over the title for the full identity. Click the row to resume and check the ID on the bar. Use **New chat** for a separate conversation. Picking a destination does not start the mic. Press Escape to dismiss the picker without changing the selection.
 3. Finish any ongoing work in the original client first. Start the microphone. Speak normally. After a pause, the transcript goes to that agent under its existing login, and the resumed conversation may retain the transcript, replies and tool results. Local shortcuts such as opening the browser run on the Mac without a model round trip. Background noise is filtered locally. Nearby speech can still trigger actions. Say “stop” or click the microphone to end the session.
-4. Grant screen and input access separately when needed. Screens can include the entire main display. Stop with the microphone button, Stop or Escape. Stop ends the voice process and revokes its grant. It cannot undo a completed input. Refresh the selection after the transcript changes.
+4. When the mic starts, Codex and Claude Code can use Screen Recording and Accessibility. OpenSkydive opens the relevant macOS settings if access is missing. After allowing access, focus the target app and repeat any blocked command. If macOS requires a restart, reopen OpenSkydive. Screens can include the entire main display. Select **Revoke** to turn off control until the next microphone session. Stop with the microphone button, Stop or Escape. Stop ends the voice process and revokes its grant. It cannot undo a completed input. Refresh the selection after the transcript changes.
 
 The app reads bounded excerpts of local Codex rollouts and Claude project logs on demand. Titles may be abbreviated or missing. It skips duplicate IDs, subagent files and detected busy sessions. A file cannot establish exclusive ownership of a live agent. Avoid sending from two clients at once. The launcher checks the file again before starting the voice process. Codex must confirm the requested idle thread and the isolated tool inventory. Claude Code receives the exact ID via `--resume`; the app checks its session identity before accepting desktop tool calls. There is no fallback to the latest conversation. Other clients can connect with [MCP or ACP](agent.md).
 
 ## Local actions
 
-Resume an idle Codex or Claude Code chat, start the microphone, focus the target and allow control for the session. No additional API key is needed for these commands.
+Resume an idle Codex or Claude Code chat, start the microphone and focus the target. No additional API key is needed for these commands.
 
 | What to say | What happens |
 |---|---|
@@ -24,7 +24,7 @@ Resume an idle Codex or Claude Code chat, start the microphone, focus the target
 
 The grant is scoped to this voice connection. Local actions use the same foreground checks, exclusive control lock and single-use frames as the desktop bridge. New speech, Escape, manual input or loss of focus can cancel pending actions. Input already issued remains. A sound can interrupt without becoming a command. Nearby speech can also be transcribed, so turn off the microphone in shared environments.
 
-While permission is active, a matching partial transcript can warm the local display stream. Execution waits for stable text. If local control is unavailable or a target is ambiguous, the shortcut is not retried through the model. Other natural-language requests, including multi-step edits, are sent to the selected agent and may share the main display via its separately authorized tools. Only the most recent local action status travels with the next agent request. It does not include the typed text, screenshot or a claim that edits were saved. Ending the session drops the status. Use the original agent to check the document before relying on a change.
+While permission is active, a matching partial transcript can warm the local display stream. Execution waits for stable text. If local control is unavailable or a target is ambiguous, the shortcut is not retried through the model. Other natural-language requests, including multi-step edits, are sent to the selected agent and may share the main display via its voice session tools. Only the most recent local action status travels with the next agent request. It does not include the typed text, screenshot or a claim that edits were saved. Ending the session drops the status. Use the original agent to check the document before relying on a change.
 
 ## Nexting host integration
 
@@ -46,7 +46,7 @@ Use the binary inside the app bundle. The accepted engine values are `cc` and `c
 
 ## 本机接续
 
-点浮窗的「选 Agent 或会话」或当前 Agent 名称。要开新对话，点对应的「新会话」。要接续聊天，点 Codex 或 Claude Code 旁的「选会话」，核对项目、时间和编号后点整行。按 Esc 可退出并保留原选择。选会话不会开麦。开麦直接说话，停顿后自动发送。附近清晰的人声也可能触发操作，说「停止」或点麦克风结束。屏幕和键鼠需要另行授权。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
+点浮窗的「选 Agent 或会话」或当前 Agent 名称。要开新对话，点对应的「新会话」。要接续聊天，点 Codex 或 Claude Code 旁的「选会话」，核对项目、时间和编号后点整行。按 Esc 可退出并保留原选择。选会话不会开麦。开麦直接说话，停顿后自动发送。附近清晰的人声也可能触发操作，说「停止」或点麦克风结束。开麦后，Codex 或 Claude Code 及其模型可按需查看整个主屏、在前台应用点击和输入。缺少系统权限时会打开相应设置，生效后自动继续。切回目标应用后，请重说被拦截的指令。若系统提示重启，请重新打开应用。点「撤销」后仍可聊天，重新开麦才会恢复电脑操作。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
 
 ## 本机快操作
 

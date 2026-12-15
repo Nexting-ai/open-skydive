@@ -71,6 +71,12 @@ enum VoiceRoute: Equatable {
     var name: String {
         switch self { case .managed(let item, _): item.name; case .linked(let peer): peer.name }
     }
+    // Only the built-in voice adapters bind a fresh process to this mic.
+    // External push connections and arbitrary ACP executables stay separate.
+    var usesMicAccess: Bool {
+        guard case .managed(let item, _) = self else { return false }
+        return item.executable == "codex" || item.executable == "claude"
+    }
     var label: String {
         switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
     }
@@ -392,7 +398,7 @@ extension InstalledAgent {
         if !demoOnly, selectedSession != nil, SessionAction(text) != nil {
             guard desktopAllowed else {
                 stopLocalInput()
-                answer = L("Allow this session")
+                answer = L("Desktop control is off.")
                 status = L("Listening")
                 return
             }
@@ -410,7 +416,8 @@ extension InstalledAgent {
             runLocal(command)
             return
         }
-        target = targetProvider?()
+        // Never replay a request made while the system permission was missing.
+        target = desktopAllowed || route?.usesMicAccess != true ? targetProvider?() : nil
         next = text
         drain()
     }
@@ -479,13 +486,14 @@ extension InstalledAgent {
             guard AXIsProcessTrusted() else { desktopMessage = MacDesktop.inputHelp; return }
             desktopAllowed = true
             desktopMessage = ""
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
+            if route?.usesMicAccess != true, NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
                 _ = targetProvider?()?.activate()
             }
             checkConnection()
         } else {
             stopLocalInput()
             speechTarget = nil
+            target = nil
             localReceipt = ""
             desktopAllowed = false
             grantedPeer = nil
@@ -511,10 +519,16 @@ extension InstalledAgent {
         if let bound = grantedPeer, bound.connectionID != peer.connectionID || bound.pid != peer.pid ||
              bound.client != peer.client || peer.identity.requiresRenewal(from: bound.identity) {
             setDesktopAllowed(false)
-            desktopMessage = "接收方已变化，请重新授权。"
+            desktopMessage = "接收方已变化，请重新开麦。"
             return
         }
         guard let ticket = peer.desktopTicket, inFlight, !interrupting, !revoking, lastDecision != ticket.id else { return }
+        if route?.usesMicAccess == true && (!desktopAllowed || target == nil) {
+            lastDecision = ticket.id
+            directory.revoke(peer)
+            desktopMessage = desktopAllowed ? L("Display or target app changed. Stopped.") : L("Desktop control is off.")
+            return
+        }
         guard desktopAllowed else { return }
         lastDecision = ticket.id
         guard let target, !target.isTerminated, !target.isHidden else {
@@ -597,6 +611,15 @@ extension InstalledAgent {
     }
 
     func checkConnection() {
+        if desktopAllowed, route?.usesMicAccess == true {
+            if !CGPreflightScreenCaptureAccess() {
+                setDesktopAllowed(false)
+                desktopMessage = MacDesktop.screenHelp
+            } else if !AXIsProcessTrusted() {
+                setDesktopAllowed(false)
+                desktopMessage = MacDesktop.inputHelp
+            }
+        }
         serviceDesktop()
         if case .linked(let peer) = route, !matchesCurrent(peer) {
             fail("连接、模型或计费已变化，麦克风已关闭。请重新选择 Agent。")

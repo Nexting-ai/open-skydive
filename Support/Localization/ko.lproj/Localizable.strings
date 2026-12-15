@@ -448,7 +448,9 @@
 "Use an agent" = "에이전트 사용";
 "Use the supported agent in the bar" = "바의 지원 에이전트 사용";
 "View screen, click and type as needed until mic is off" = "마이크를 끌 때까지 화면 보기, 클릭 및 입력 가능";
-"Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access." = "채팅 목록과 브라우저 실행에는 화면 기록이 필요 없습니다. 제어하려면 화면 기록과 손쉬운 사용을 켠 뒤 바에서 승인하세요. 마이크를 끄면 해제됩니다.";
+"Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control." = "마이크를 켜면 Codex와 Claude Code가 화면 기록 및 손쉬운 사용 권한을 사용합니다. 권한이 없으면 설정이 자동으로 열립니다. 마이크를 끄면 제어가 종료됩니다.";
+"The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota." = "마이크가 켜져 있으면 선택한 에이전트가 주 화면을 보고 클릭하고 입력할 수 있습니다. 음성은 텍스트로 전송되며 사용량에 포함됩니다.";
+"Desktop control is off." = "컴퓨터 제어가 꺼져 있습니다.";
 "Virtual Focus off." = "가상 집중 모드 꺼짐.";
 "Virtual Focus on." = "가상 집중 모드 켜짐.";
 "Virtual desktop" = "가상 데스크톱";
