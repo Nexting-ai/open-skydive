@@ -16,9 +16,9 @@ OpenSkydive は、OpenAI Skydive の代わりに使えるオープンソース�
 
 Swift と SwiftUI で開発した試作版です。画面は簡体字中国語のため、以下の手順では実際のボタン名を併記しています。
 
-[6 通りの比較動画を見る](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="仮想デスクトップでメモの入力を中断し、集中モードのスイッチをオンにする様子。"></p>
+OpenAI はモデルで、ローカルテストは色で青いマスを探します。所要時間は直接比較できません。OpenSkydive 自体の測定結果ではありません。 [測定方法とデータ](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [アーキテクチャとソースコードの構成（英語）](../../README.md#architecture)
 
@@ -38,6 +38,8 @@ open .build/OpenSkydive.app
 最初の「实时演练」（練習）タブで `point to todo` と入力し、Return キーを押します。青いポインタが移動したら、`click todo` でチェックを入れます。
 
 「写长便签」（長いメモを書く）を押し、入力中に「点击专注」（集中モードをクリック）を押してみてください。メモは途中まで残り、仮想スイッチが切り替わります。Mac 本体の設定は変わりません。「重置」で最初の状態に戻せます。
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="仮想デスクトップでメモの入力を中断し、集中モードのスイッチをオンにする様子。"></p>
 
 ## メイン画面でボタンを探す
 

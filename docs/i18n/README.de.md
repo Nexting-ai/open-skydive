@@ -16,9 +16,9 @@ Version 0.2.0 bietet noch keinen MCP-Server und keine Kommandozeilenschnittstell
 
 Der Prototyp ist in Swift und SwiftUI geschrieben. Die Oberfläche ist auf vereinfachtem Chinesisch. Die Anleitung zeigt die Beschriftungen so, wie sie in der App stehen.
 
-[Sechs Durchläufe im Video vergleichen](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein."></p>
+OpenAI verwendet ein Modell, die lokalen Tests erkennen eine Farbe. Die Zeiten sind nicht direkt vergleichbar und messen nicht die Leistung von OpenSkydive. [Testverfahren und Messdaten](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture)
 
@@ -38,6 +38,8 @@ open .build/OpenSkydive.app
 Gib im ersten Tab **实时演练** (Übung) den Befehl `point to todo` ein und drücke die Eingabetaste. Der blaue Zeiger wandert zur Aufgabe. Mit `click todo` hakst du sie ab.
 
 Klicke auf **写长便签** (lange Notiz schreiben) und noch während der Eingabe auf **点击专注** (Fokus einschalten). Die angefangene Notiz bleibt stehen. Nur der virtuelle Schalter ändert sich. Mit **重置** setzt du die Übung zurück.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein."></p>
 
 ## Eine Schaltfläche auf dem Hauptbildschirm finden
 

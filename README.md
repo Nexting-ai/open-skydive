@@ -10,11 +10,9 @@ Use local commands or connect your own vision model. Direct access for external 
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a></p>
 
-[![Play the six-way comparison. OpenAI model decisions on the left, local color detection on the right.](docs/blue-grid/cover.svg)](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-**[Watch all six runs side by side →](https://ericshang98.github.io/open-skydive/blue-grid/)** · [OpenAI original](https://player.vimeo.com/video/1255220650?h=bb4965e9e1) · [Local MP4](https://ericshang98.github.io/open-skydive/blue-grid/local-60s.mp4)
-
-OpenAI uses a model to find the blue square. The local tests use color alone. The times aren’t directly comparable. None of the six runs measures OpenSkydive. \*Nexting MCP stopped at 26.47 s.
+OpenAI uses a model to find the blue square. Local tests use color alone, so the times aren’t directly comparable. No run measures OpenSkydive. Nexting MCP stopped at 26.47 s. [Methods, original videos and data](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 ## Quick start
 

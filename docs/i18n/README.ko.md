@@ -16,9 +16,9 @@ OpenSkydive는 OpenAI Skydive를 대체할 수 있는 오픈 소스 Mac 앱입�
 
 Swift와 SwiftUI로 만든 프로토타입입니다. 앱 화면은 중국어 간체로 표시되므로 아래 설명에 실제 버튼 이름을 함께 적었습니다.
 
-[여섯 가지 실험 영상 비교](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="가상 데스크톱에서 메모 입력을 중단하고 집중 모드 스위치를 켜는 모습"></p>
+OpenAI는 모델로, 로컬 테스트는 색상으로 파란 칸을 찾습니다. 측정 시간을 직접 비교할 수 없으며 OpenSkydive 자체를 측정한 결과도 아닙니다. [측정 방법 및 데이터](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [아키텍처 및 소스 코드 구조(영어)](../../README.md#architecture)
 
@@ -38,6 +38,8 @@ open .build/OpenSkydive.app
 첫 탭인 **实时演练**에서 `point to todo`를 입력하고 Return 키를 누르세요. 파란 포인터가 할 일로 이동합니다. `click todo`를 입력하면 완료로 표시됩니다.
 
 **写长便签**(긴 메모 쓰기)을 누르고 글자가 나타나는 동안 **点击专注**(집중 모드 클릭)를 누르세요. 입력한 내용은 그대로 남고 가상 스위치가 켜집니다. Mac의 실제 집중 모드 설정은 그대로입니다. **重置**를 누르면 처음으로 돌아갑니다.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="가상 데스크톱에서 메모 입력을 중단하고 집중 모드 스위치를 켜는 모습"></p>
 
 ## 주 디스플레이에서 버튼 찾기
 

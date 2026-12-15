@@ -16,9 +16,9 @@ La version 0.2.0 ne propose pas encore de serveur MCP ni d’interface en ligne 
 
 Ce prototype est écrit en Swift et SwiftUI. L’interface est en chinois simplifié. Les libellés ci-dessous reprennent ceux de l’application pour vous aider à vous repérer.
 
-[Voir les six essais côte à côte](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="Une nouvelle consigne interrompt la saisie d’une note et active le mode Concentration sur le bureau virtuel."></p>
+OpenAI utilise un modèle, les essais locaux détectent une couleur. Ces temps ne sont pas comparables et ne mesurent pas les performances d’OpenSkydive. [Méthode et données](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [Architecture et organisation du code source (en anglais)](../../README.md#architecture)
 
@@ -38,6 +38,8 @@ open .build/OpenSkydive.app
 Dans le premier onglet, **实时演练** (entraînement), saisissez `point to todo` et appuyez sur Entrée. Le pointeur bleu se déplace vers la tâche. Saisissez `click todo` pour la cocher.
 
 Cliquez sur **写长便签** (rédiger une longue note), puis sur **点击专注** (activer Concentration) pendant la saisie. La note reste inachevée et seul l’interrupteur virtuel change d’état. Cliquez sur **重置** pour recommencer.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="Une nouvelle consigne interrompt la saisie d’une note et active le mode Concentration sur le bureau virtuel."></p>
 
 ## Repérer un bouton sur l’écran principal
 

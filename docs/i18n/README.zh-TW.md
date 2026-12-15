@@ -16,9 +16,9 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 這是以 Swift 和 SwiftUI 開發的原型。應用程式介面為簡體中文，以下保留畫面上的按鈕名稱，方便對照。
 
-[觀看六路同步對比](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="輸入便條時切換指令，游標轉向虛擬的專注模式開關。"></p>
+OpenAI 用模型找藍色方塊，本機實驗只辨識顏色。兩組耗時無法直接比較，六項測試都未測量 OpenSkydive 本身。 [測試方法與數據](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
 
 [架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码)
 
@@ -36,6 +36,8 @@ open .build/OpenSkydive.app
 ## 先在虛擬桌面試試
 
 在「实时演练」分頁輸入 `point to todo`，按 Return，藍色游標會指向待辦事項。再輸入 `click todo` 就能勾選。點「写长便签」，趁文字還在出現時點「点击专注」。便條會保留已輸入的文字，Mac 的專注模式不受影響。按「重置」可還原。
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="輸入便條時切換指令，游標轉向虛擬的專注模式開關。"></p>
 
 ## 在主螢幕上找按鈕
 

@@ -16,9 +16,9 @@ A versão 0.2.0 ainda não oferece um servidor MCP nem uma interface de linha de
 
 O protótipo foi desenvolvido em Swift e SwiftUI. A interface está em chinês simplificado. Os nomes dos botões abaixo aparecem exatamente como no aplicativo.
 
-[Ver os seis testes lado a lado](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="Um novo comando interrompe a digitação de uma nota e ativa o modo Foco na mesa virtual."></p>
+A OpenAI usa um modelo e os testes locais detectam uma cor. Os tempos não são diretamente comparáveis e não medem o desempenho do OpenSkydive. [Método e dados](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [Arquitetura e organização do código-fonte (em inglês)](../../README.md#architecture)
 
@@ -38,6 +38,8 @@ open .build/OpenSkydive.app
 Na primeira aba, **实时演练** (prática), digite `point to todo` e pressione Return. O ponteiro azul vai até a tarefa. Digite `click todo` para marcá-la como concluída.
 
 Clique em **写长便签** (escrever uma nota longa) e, enquanto o texto aparece, em **点击专注** (ativar o Foco). A nota fica pela metade e só o controle virtual muda. A configuração do Mac continua igual. Clique em **重置** para recomeçar.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="Um novo comando interrompe a digitação de uma nota e ativa o modo Foco na mesa virtual."></p>
 
 ## Encontre um botão na tela principal
 

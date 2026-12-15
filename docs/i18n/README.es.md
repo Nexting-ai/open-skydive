@@ -16,9 +16,9 @@ La versión 0.2.0 aún no ofrece un servidor MCP ni una interfaz de línea de co
 
 Es un prototipo desarrollado en Swift y SwiftUI. La interfaz está en chino simplificado. Esta guía conserva los nombres de los botones tal como aparecen en pantalla.
 
-[Ver las seis pruebas en paralelo](https://ericshang98.github.io/open-skydive/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="Una orden interrumpe la escritura de una nota y activa el interruptor de concentración del escritorio virtual."></p>
+OpenAI usa un modelo y las pruebas locales detectan un color. Los tiempos no son directamente comparables y no miden el rendimiento de OpenSkydive. [Método y datos](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [Arquitectura y guía del código fuente (en inglés)](../../README.md#architecture)
 
@@ -38,6 +38,8 @@ open .build/OpenSkydive.app
 En la primera pestaña, **实时演练** (Práctica), escribe `point to todo` y pulsa Intro. El puntero azul señalará la tarea. Escribe `click todo` para marcarla como completada.
 
 Pulsa **写长便签** (escribir una nota larga) y, mientras aparece el texto, pulsa **点击专注** (activar la concentración). La nota se quedará a medias. El cambio solo afecta al escritorio virtual. Pulsa **重置** para empezar de nuevo.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="Una orden interrumpe la escritura de una nota y activa el interruptor de concentración del escritorio virtual."></p>
 
 ## Localiza un botón en la pantalla principal
 

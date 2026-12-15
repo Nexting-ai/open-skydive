@@ -10,11 +10,9 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找
 
 <p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a></p>
 
-[![点击播放六路对比。左侧为 OpenAI 模型判断，右侧为本机固定颜色定位。](docs/blue-grid/cover.zh.svg)](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
-**[观看六路同步对比 →](https://ericshang98.github.io/open-skydive/zh/blue-grid/)** · [OpenAI 原片](https://player.vimeo.com/video/1255220650?h=bb4965e9e1) · [本机回放 MP4](https://ericshang98.github.io/open-skydive/blue-grid/local-60s.mp4)
-
-OpenAI 用模型找蓝块，本机实验只识别颜色。两组耗时不能直接比较，六路都没有测试 OpenSkydive 本身。\*Nexting MCP 在 26.47 秒时中止。
+OpenAI 用模型找蓝块，本机实验只识别颜色。两组耗时不能直接比较，六路都没有测试 OpenSkydive 本身。Nexting MCP 在 26.47 秒时中止。[测试方法、原片与数据](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
 
 ## 快速开始
 
