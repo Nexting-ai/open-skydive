@@ -11,6 +11,13 @@ import SwiftUI
     var showSpeech: UUID?
     var voiceRoute: VoiceRoute?
     var handoff: NextingSelection?
+
+    func chooseVoice(_ route: VoiceRoute?) {
+        brain = .agent
+        handoff = nil
+        voiceRoute = route
+    }
+
     var allowClick = true
     var allowType = true
     var scope: InputScope { .init(click: allowClick, type: allowType) }
@@ -476,9 +483,7 @@ struct ModelSettingsView: View {
     }
 
     private func chooseVoice(_ route: VoiceRoute) {
-        settings.brain = .agent
-        settings.handoff = nil
-        settings.voiceRoute = route
+        settings.chooseVoice(route)
         target = nil
         done()
     }
@@ -1003,9 +1008,10 @@ private struct GraphiteButton: ButtonStyle {
 }
 
 /// Opening one agent loads only its local history. The selection stays in memory.
-private struct SessionPicker: View {
+struct SessionPicker: View {
     let engine: LocalSession.Engine
     let initial: UUID?
+    var compact = false
     let choose: (LocalSession) -> Void
     @State private var request: UUID?
     @State private var rows: [LocalSession] = []
@@ -1024,42 +1030,45 @@ private struct SessionPicker: View {
             HStack {
                 Label(L("Resume local session"), systemImage: "bubble.left.and.bubble.right").font(.headline)
                 Spacer()
-                Button("刷新") {
+                Button(L("Refresh")) {
                     request = UUID()
                 }.disabled(loading)
             }
             Text(L("The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if loading {
-                ProgressView("正在读取本机记录…").controlSize(.small)
+                ProgressView(L("Loading sessions…")).controlSize(.small)
             } else if !error.isEmpty {
                 Text(error).foregroundStyle(.orange)
             } else if request != nil {
-                TextField("搜索最近 60 条，或输入完整会话 ID 后刷新", text: $filter)
+                TextField(L("Search recent sessions or enter a full ID"), text: $filter)
                     .onSubmit { request = UUID() }
                     .onChange(of: filter) { _, _ in limit = 5 }
                 if rows.isEmpty {
-                    Text("未找到可继续的本机会话。请确认客户端已有记录，或新建语音会话。").font(.callout)
+                    Text(L("No sessions available. Start a new chat or refresh.")).font(.callout)
                 } else if matches.isEmpty {
-                    Text("没有匹配的会话。").font(.callout)
+                    Text(L("No matching sessions.")).font(.callout)
                 }
                 ForEach(matches.prefix(limit)) { row in
                     Divider()
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: row.title).fontWeight(.medium).lineLimit(1)
-                            Text(verbatim: "#" + row.code + " · " + URL(fileURLWithPath: row.project).lastPathComponent
-                                 + " · " + row.modified.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }.help(row.id + "\n" + row.project)
-                        Spacer()
-                        Button(L("Resume")) { choose(row) }.accessibilityLabel(L("Resume") + " " + row.title + " " + row.code)
-                    }
+                    Button { choose(row) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: row.title).fontWeight(.medium).lineLimit(1)
+                                Text(verbatim: "#" + row.code + " · " + URL(fileURLWithPath: row.project).lastPathComponent
+                                     + " · " + row.modified.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Text(L("Resume")).foregroundStyle(Color.accentColor).fixedSize()
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(row.id + "\n" + row.project)
+                        .accessibilityLabel(L("Resume") + " " + row.title + " " + row.code)
                 }
-                if matches.count > limit { Button("显示更多") { limit += 10 } }
+                if matches.count > limit { Button(L("Show more")) { limit += 10 } }
             }
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, compact ? 2 : 12)
         .onAppear {
             guard request == nil else { return }
             filter = initial?.uuidString ?? ""
@@ -1080,7 +1089,7 @@ private struct SessionPicker: View {
             loading = false
             switch result {
             case .success(let sessions): rows = sessions
-            case .failure: error = "未能读取本机记录。请检查当前用户的客户端目录权限后刷新。"
+            case .failure: error = L("Cannot read local sessions. Check access and refresh.")
             }
         }
     }

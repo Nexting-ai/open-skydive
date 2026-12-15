@@ -4,8 +4,8 @@ The Mac app can run by itself. It can also open a local conversation selected in
 
 ## In the floating bar
 
-1. Open **Connect agent** and choose Codex or Claude Code. The app lists that agent’s local sessions automatically. An existing connection also has a **Choose session** shortcut. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
-2. Check the project, timestamp and ID suffix. Hover over the title for the full identity. Choose **Resume** and check the ID on the bar. Use **New voice session** for a separate conversation.
+1. Click **Choose agent or session** or the current agent’s name on the floating bar. Click Codex or Claude Code, or its **Choose session** button, to see that client’s local history. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
+2. Check the project, timestamp and ID suffix. Hover over the title for the full identity. Click the row to resume and check the ID on the bar. Use **New chat** for a separate conversation. Picking a destination does not start the mic. Press Escape to dismiss the picker without changing the selection.
 3. Finish any ongoing work in the original client first. Start the microphone. Speak normally. After a pause, the transcript goes to that agent under its existing login, and the resumed conversation may retain the transcript, replies and tool results. Local shortcuts such as opening the browser run on the Mac without a model round trip. Background noise is filtered locally. Nearby speech can still trigger actions. Say “stop” or click the microphone to end the session.
 4. Grant screen and input access separately when needed. Screens can include the entire main display. Stop with the microphone button, Stop or Escape. Stop ends the voice process and revokes its grant. It cannot undo a completed input. Refresh the selection after the transcript changes.
 
@@ -31,6 +31,6 @@ Use the binary inside the app bundle. The accepted engine values are `cc` and `c
 
 ## 本机接续
 
-在「连接 Agent」里选 Codex 或 Claude Code，就能看到该客户端的本机记录。已连接时也可点「选会话」。核对项目名、时间和编号后点「继续」。开麦直接说话，停顿后自动发送。附近清晰的人声也可能触发操作，说「停止」或点麦克风结束。屏幕和键鼠需要另行授权。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
+点浮窗的「选 Agent 或会话」或当前 Agent 名称。要开新对话，点对应的「新会话」。要接续聊天，点 Codex 或 Claude Code 旁的「选会话」，核对项目、时间和编号后点整行。按 Esc 可退出并保留原选择。选会话不会开麦。开麦直接说话，停顿后自动发送。附近清晰的人声也可能触发操作，说「停止」或点麦克风结束。屏幕和键鼠需要另行授权。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
 
 [Independent benchmark and sample evidence](https://github.com/Nexting-ai/open-skydive-bench)

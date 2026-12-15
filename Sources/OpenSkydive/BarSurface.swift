@@ -5,6 +5,22 @@ import SwiftUI
     let settings = ModelSettings()
     let session: LiveSession
     let talk = VoiceAgent()
+    var choosingAgent = false
+
+    // Picking a destination only changes the next voice session. Never
+    // redirect a live turn or send a pending draft to another connection.
+    func selectVoice(_ route: VoiceRoute?) {
+        guard choosingAgent, !busy, settings.brain == .agent else { return }
+        if case .linked(let peer) = route {
+            guard let token = peer.pushTicket, settings.directory.peers.contains(where: {
+                !$0.busy && $0.connectionKey == peer.connectionKey && $0.pushTicket == token
+            }) else { return }
+        }
+        settings.chooseVoice(route)
+        notice = ""
+        choosingAgent = false
+    }
+
     var voiceRoute: VoiceRoute? {
         if let selected = settings.voiceRoute { return selected }
         guard let peer = settings.directory.focus else { return nil }
@@ -156,6 +172,7 @@ import SwiftUI
     }
 
     func stop() {
+        choosingAgent = false
         if talk.active { talk.stop() }
         if drafting { finishDraft() }
         usage = nil
@@ -191,7 +208,7 @@ import SwiftUI
         } else if settings.brain == .agent {
             if drafting || (settings.voiceRoute == nil && settings.directory.focus?.voiceTicket != nil) { agentMic() }
             else if let voiceRoute { converse(voiceRoute) }
-            else { notice = L("Choose a session in Agents first.") }
+            else { choosingAgent = true }
         } else if !loop.active {
             begin(mic: true)
         } else if session.conversation?.state != .connecting {

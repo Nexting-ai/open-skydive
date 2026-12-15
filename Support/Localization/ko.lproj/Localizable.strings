@@ -497,3 +497,14 @@
 "Resume local session" = "로컬 세션 재개";
 "Resume" = "계속";
 "The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "목록은 이 Mac에서만 읽습니다. 먼저 기존 작업을 마치세요. 음성 메시지와 답변은 선택한 대화에 저장됩니다.";
+"Choose agent or session" = "에이전트 또는 대화 선택";
+"New chat" = "새 대화";
+"Choose first, then tap the mic to talk." = "선택한 뒤 마이크를 눌러 말하세요.";
+"No voice agents detected." = "음성을 지원하는 에이전트가 없습니다.";
+"Refresh" = "새로고침";
+"Loading sessions…" = "세션 불러오는 중…";
+"Search recent sessions or enter a full ID" = "최근 세션 검색 또는 전체 ID 입력";
+"No sessions available. Start a new chat or refresh." = "세션이 없습니다. 새 대화를 시작하거나 새로고침하세요.";
+"No matching sessions." = "일치하는 세션이 없습니다.";
+"Show more" = "더 보기";
+"Cannot read local sessions. Check access and refresh." = "로컬 세션을 읽을 수 없습니다. 권한 확인 후 새로고침하세요.";

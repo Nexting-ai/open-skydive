@@ -69,7 +69,16 @@ import SwiftUI
         guard let online = AgentDirectory.request(proc.processIdentifier), online.pushTicket != nil else {
             throw AssistantError("Missing opt-in voice channel")
         }
+        directory.sync([])
+        bar.choosingAgent = true
+        bar.selectVoice(.linked(online))
+        precondition(bar.choosingAgent && bar.settings.voiceRoute == nil)
         directory.sync([online])
+        bar.selectVoice(.linked(online))
+        precondition(!bar.choosingAgent && bar.voiceRoute == .linked(online) && !bar.busy)
+        bar.choosingAgent = true
+        bar.selectVoice(nil)
+        precondition(bar.settings.voiceRoute == nil && bar.voiceRoute == .linked(online))
         let talk = bar.talk
         talk.connect(.linked(online), directory:directory)
         precondition(talk.active && talk.ready && !bar.listening)
@@ -198,6 +207,25 @@ import SwiftUI
         let host = NSHostingView(rootView: BarSurface(bar: bar, configure: {}, dismiss: {}, resize: { _ in }))
         host.layoutSubtreeIfNeeded()
         precondition(host.fittingSize == NSSize(width: 420, height: 96))
+        bar.microphone()
+        precondition(bar.choosingAgent && bar.notice.isEmpty && !bar.busy)
+        let quickChooser = NSHostingView(rootView: AgentChooser(bar: bar, manage: {}))
+        quickChooser.layoutSubtreeIfNeeded()
+        precondition(quickChooser.fittingSize.width == 380 && quickChooser.fittingSize.height <= 460)
+        bar.stop()
+        let first = InstalledAgent.known[0], second = InstalledAgent.known[1]
+        bar.selectVoice(.managed(first))
+        precondition(!bar.choosingAgent && settings.voiceRoute == nil)
+        for agent in [first, second] {
+            bar.choosingAgent = true
+            bar.selectVoice(.managed(agent))
+            precondition(bar.voiceRoute == .managed(agent) && !bar.choosingAgent)
+            precondition(!bar.busy && !bar.talk.active && !bar.talk.desktopAllowed && !settings.live)
+        }
+        bar.choosingAgent = true
+        bar.selectVoice(nil)
+        precondition(bar.voiceRoute == nil && !bar.busy)
+        print("Picker passed: missing destination, dismiss, select, switch and reset without mic or desktop.")
         bar.edit("输入 Sky42")
         bar.submit()
         precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")

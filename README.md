@@ -25,7 +25,7 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-**Start a voice conversation.** Choose **Connect agent** in the floating bar, select Codex or Claude Code and pick an idle conversation. Tap the mic and speak. Pauses send text automatically. Say “stop” or tap the mic to end. Desktop control requires a separate session grant. [Permissions and session details](docs/session-link.md) · [Release notes](CHANGELOG.md)
+**Start a voice conversation.** Click **Choose agent or session** on the floating bar. Choose **New chat** beside an agent, or **Choose session** beside Codex or Claude Code to resume an idle conversation. Tap the mic and speak. Pauses send text automatically. Say “stop” or tap the mic to end. Desktop control requires a separate session grant. [Permissions and session details](docs/session-link.md) · [Release notes](CHANGELOG.md)
 
 The floating bar follows your Mac’s language. Change it in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. The app localizes the bar, voice drafts, menus and practice workspace in eight languages, including both Chinese scripts. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
 

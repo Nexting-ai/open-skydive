@@ -30,7 +30,7 @@ macOS 的系统权限由系统管理。授权给应用后，其他 Agent 仍需�
 
 ## 连续语音
 
-在 Agent 页选「新建语音会话」，或从[本机记录](session-link.md)中选择一条聊天并点「继续」，回浮窗点一次麦克风。已经接入工具的受支持客户端也可以直接从浮窗开始。开麦后会持续在本机听写，单句限制 500 字。
+点浮窗「选 Agent 或会话」，在 Agent 旁点「新会话」，或从[本机记录](session-link.md)中选择一条聊天并点「继续」，回浮窗点一次麦克风。已经接入工具的受支持客户端也可以直接从浮窗开始。开麦后会持续在本机听写，单句限制 500 字。
 
 直接说「打开浏览器」，也可以问「这个项目还有什么问题」。停顿后自动发送，不需要唤醒词或逐句确认。说「不对，改成打开备忘录」可以打断上一轮。单独说「停止」或点麦克风结束。看屏和键鼠操作仍按会话授权。
 
@@ -89,7 +89,7 @@ macOS 26 装有对应语言资源时，使用本机 SpeechAnalyzer，根据停�
 
 ## Claude Code 的可选终端入口
 
-在「连接 Agent → Claude Code」点「在终端新开临时会话」会使用 macOS 终端打开应用内的 `Claude.command`。该临时入口显式使用 `--dangerously-skip-permissions` 跳过 Claude 的工具确认，仅在信任该程序时使用。浮窗语音和继续已有会话不使用此选项。脚本在新的临时工作目录中运行用户登录 shell 中的 `claude`，通过 `--strict-mcp-config` 和 `--mcp-config` 只加载当前应用的工具，使用 `--tools ""` 关闭内置工具，并附加桌面任务指引。不会自动提交任务。用户自己的 shell 配置、登录状态、权限和客户端策略仍然生效。临时目录为空时脚本在正常退出时移除它，客户端自身的历史和日志由客户端管理。
+在「设置 → Agent → Claude Code」点「在终端新开临时会话」会使用 macOS 终端打开应用内的 `Claude.command`。该临时入口显式使用 `--dangerously-skip-permissions` 跳过 Claude 的工具确认，仅在信任该程序时使用。浮窗语音和继续已有会话不使用此选项。脚本在新的临时工作目录中运行用户登录 shell 中的 `claude`，通过 `--strict-mcp-config` 和 `--mcp-config` 只加载当前应用的工具，使用 `--tools ""` 关闭内置工具，并附加桌面任务指引。不会自动提交任务。用户自己的 shell 配置、登录状态、权限和客户端策略仍然生效。临时目录为空时脚本在正常退出时移除它，客户端自身的历史和日志由客户端管理。
 
 终端的「进程已完成」只说明脚本退出。若看不到新编号，先检查终端错误、登录和 `/mcp`。连接本身不授权读取主屏。CC 要进行实际操作时，需要在授权窗口选择操作范围并核对画面。切换到目标应用后再回授权窗口，避免误将终端设为目标。
 
@@ -97,7 +97,7 @@ macOS 26 装有对应语言资源时，使用本机 SpeechAnalyzer，根据停�
 
 ## 在常用客户端中接入
 
-先在项目目录运行 `Support/build-app`，再运行 `Support/start-agent.command`。也可以直接点浮窗「连接 Agent」。应用不会自动安装 MCP 服务、写入客户端配置或读取其他应用的登录文件。
+先在项目目录运行 `Support/build-app`，再运行 `Support/start-agent.command`。也可以点浮窗「选 Agent 或会话」，再点右上角的齿轮进入连接设置。应用不会自动安装 MCP 服务、写入客户端配置或读取其他应用的登录文件。
 
 
 1. 选择客户端，复制对应配置。参考 [Codex TOML](https://developers.openai.com/codex/mcp/)、[OpenCode 本地命令数组](https://opencode.ai/docs/mcp-servers/)、[Claude Code](https://code.claude.com/docs/en/mcp)、[Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) 和 [Cursor](https://cursor.com/docs/context/mcp)。其他客户端可按通用 JSON 中的命令和参数自行适配。复制内容包含当前可执行文件的绝对路径。移动或重新命名项目后应更新这个路径。

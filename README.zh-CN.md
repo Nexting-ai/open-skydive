@@ -25,7 +25,7 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-**直接开始对话。** 点悬浮条的「连接 Agent」，选择 Codex 或 Claude Code，再选一条空闲会话。点麦克风直接说话，停顿后自动发送。说「停止」或点麦克风结束。看屏和键鼠操作需要单独允许。[会话和权限](docs/session-link.md) · [更新记录](CHANGELOG.md)
+**直接开始对话。** 点浮窗的「选 Agent 或会话」。点 Agent 旁的「新会话」，或在 Codex、Claude Code 旁点「选会话」接着聊。点麦克风直接说话，停顿后自动发送。说「停止」或点麦克风结束。看屏和键鼠操作需要单独允许。[会话和权限](docs/session-link.md) · [更新记录](CHANGELOG.md)
 
 悬浮条、语音草稿、菜单和演练区支持八种语言，中文可选简繁。在 **系统设置 → 通用 → 语言与地区 → 应用程序** 中选择语言，再重新打开 OpenSkydive。部分高级设置、连接诊断和实时协作提示仍为中文。
 

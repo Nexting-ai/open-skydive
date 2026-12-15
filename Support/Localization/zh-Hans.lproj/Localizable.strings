@@ -497,3 +497,14 @@
 "Resume local session" = "继续本机会话";
 "Resume" = "继续";
 "The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "列表只在本机读取。开麦后，文字和回复会写入原会话。请先等原任务结束。";
+"Choose agent or session" = "选 Agent 或会话";
+"New chat" = "新会话";
+"Choose first, then tap the mic to talk." = "选好后，点麦克风说话。";
+"No voice agents detected." = "未检测到支持语音的 Agent。";
+"Refresh" = "刷新";
+"Loading sessions…" = "正在读取本机会话…";
+"Search recent sessions or enter a full ID" = "搜索最近会话，或输入完整 ID 后回车";
+"No sessions available. Start a new chat or refresh." = "暂无可继续的会话，可以新建或刷新。";
+"No matching sessions." = "没有匹配的会话。";
+"Show more" = "显示更多";
+"Cannot read local sessions. Check access and refresh." = "无法读取本机会话，请检查目录权限后刷新。";

@@ -497,3 +497,14 @@
 "Resume local session" = "Retomar sesión local";
 "Resume" = "Reanudar";
 "The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "La lista se lee en este Mac. Espera a que termine la tarea original. Los mensajes y respuestas se guardan en el chat elegido.";
+"Choose agent or session" = "Elegir agente o sesión";
+"New chat" = "Nuevo chat";
+"Choose first, then tap the mic to talk." = "Elige y pulsa el micrófono para hablar.";
+"No voice agents detected." = "No hay agentes de voz disponibles.";
+"Refresh" = "Actualizar";
+"Loading sessions…" = "Cargando sesiones…";
+"Search recent sessions or enter a full ID" = "Buscar sesiones recientes o escribir el ID completo";
+"No sessions available. Start a new chat or refresh." = "Sin sesiones. Inicia un chat o actualiza.";
+"No matching sessions." = "No hay sesiones coincidentes.";
+"Show more" = "Mostrar más";
+"Cannot read local sessions. Check access and refresh." = "No se pueden leer las sesiones. Revisa los permisos y actualiza.";
