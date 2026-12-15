@@ -55,7 +55,7 @@ public final class CodexVoice {
     }
 
     public func start() -> [String: Any] {
-        request(.initialize, "initialize", ["clientInfo": ["name":"openskydive_voice","version":"0.8.2"]])
+        request(.initialize, "initialize", ["clientInfo": ["name":"openskydive_voice","version":"0.8.3"]])
     }
 
     /// Only send this dictionary when nonempty. A second turn may start

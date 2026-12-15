@@ -33,14 +33,14 @@ open .build/OpenSkydive.app
 
 ## 接入你自己的 Agent
 
-| 接入方式 | OpenSkydive 0.8.2 |
+| 接入方式 | OpenSkydive 0.8.3 |
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
 | Codex、Claude Code | 选好会话，点麦克风直接说「打开浏览器」。[连续对话](docs/agent.md#连续语音) |
 | 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
-实验分支支持[给 Codex 附上当句录音，以及向自定义 Agent 持续发送音频和画面](docs/live-agent.md)。两项默认关闭。
+实验选项支持[给 Codex 附上当句录音，以及向自定义 Agent 持续发送音频和画面](docs/live-agent.md)。两项默认关闭。
 
 ## 与 OpenAI Skydive 对比
 

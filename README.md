@@ -33,14 +33,14 @@ Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it 
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.8.2 |
+| Connection | OpenSkydive 0.8.3 |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
 | Codex and Claude Code | Choose an existing local conversation or a new voice session. |
 | Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
 
-Experimental branch · [Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
+Experimental options · [Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
 
 ## OpenSkydive vs OpenAI Skydive
 

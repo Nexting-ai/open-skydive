@@ -1,5 +1,11 @@
 # OpenSkydive releases
 
+## 0.8.3
+
+- Wake the active turn on desktop feedback and allow a voice correction to stop repeated clicks.
+- Add [optional Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
+- Preserve Dock and floating bar updates. Launch with `--background` to keep the bar hidden until requested.
+
 ## 0.8.2
 
 - Return focus to the previous app when the floating microphone still owns it. A switch to another app still blocks input intended for the original window.

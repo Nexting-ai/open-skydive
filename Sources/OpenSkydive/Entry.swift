@@ -93,7 +93,7 @@ private final class PillPanel: NSPanel {
         bar.settings.directory.start()
         if bar.settings.handoff != nil || CommandLine.arguments.contains("--permissions") || CommandLine.arguments.contains("--settings") || CommandLine.arguments.contains("--agent-settings") {
             configure()
-        } else { showBar() }
+        } else if !CommandLine.arguments.contains("--background") { showBar() }
         localStop = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53, let self, self.busy else { return event }
             self.stopAll()

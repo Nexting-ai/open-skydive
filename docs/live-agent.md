@@ -1,6 +1,6 @@
 # Audio and desktop input for agents
 
-This feature branch adds two opt-in paths. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
+OpenSkydive 0.8.3 adds two opt-in paths. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
 
 [OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as streaming desktop video and audio directly into the model during computer use. An adapter can deliver media in parallel with actions. Only an agent with a suitable inference backend can interpret those streams as they arrive.
 
