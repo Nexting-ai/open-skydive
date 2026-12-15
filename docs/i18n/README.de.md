@@ -12,13 +12,16 @@ OpenSkydive ist ein unabhängiges Projekt und nicht mit OpenAI verbunden.
 
 OpenSkydive ist eine Open-Source-Alternative zu OpenAI Skydive. Nutze lokale Befehle oder verbinde ein Bildverarbeitungsmodell deiner Wahl. Prüfe vor dem Klick das Ziel und ändere den Auftrag noch während der Eingabe.
 
+<p align="center">
+  <img src="../practice-demo.gif" width="40%" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein.">
+  &nbsp;
+  <img src="../live.png" width="40%" alt="Vorschau lokaler Befehle im Live-Modus.">
+  <br><em>Links unterbricht ein neuer Befehl die Eingabe. Rechts siehst du die Vorschau im Live-Modus.</em>
+</p>
+
 Version 0.2.0 bietet noch keinen MCP-Server und keine Kommandozeilenschnittstelle für die Desktopsteuerung durch externe Agenten. [Stand der Integrationen auf Englisch](../../README.md#bring-your-own-agent)
 
 Der Prototyp ist in Swift und SwiftUI geschrieben. Die Oberfläche ist auf vereinfachtem Chinesisch. Die Anleitung zeigt die Beschriftungen so, wie sie in der App stehen.
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-OpenAI verwendet ein Modell, die lokalen Tests erkennen eine Farbe. Die Zeiten sind nicht direkt vergleichbar und messen nicht die Leistung von OpenSkydive. [Testverfahren und Messdaten](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 [Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture)
 
@@ -39,8 +42,6 @@ Gib im ersten Tab **实时演练** (Übung) den Befehl `point to todo` ein und d
 
 Klicke auf **写长便签** (lange Notiz schreiben) und noch während der Eingabe auf **点击专注** (Fokus einschalten). Die angefangene Notiz bleibt stehen. Nur der virtuelle Schalter ändert sich. Mit **重置** setzt du die Übung zurück.
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein."></p>
-
 ## Eine Schaltfläche auf dem Hauptbildschirm finden
 
 Öffne im Projektordner ein zweites Terminal und führe `Support/test-window` aus. Die Schaltfläche **Activate** muss sichtbar bleiben.
@@ -56,6 +57,25 @@ Eine Sitzung endet nach spätestens zwei Minuten oder sechs Aktionen. Klicke auf
 Für die Vorschau ist die Bildschirmaufnahme erforderlich, für Klicks und Texteingaben zusätzlich die Freigabe unter „Bedienungshilfen“. Für Sprachbefehle brauchst du Zugriff auf das Mikrofon und die lokale Spracherkennung in deiner Systemsprache. Im Live-Modus verwenden lokale Befehle chinesische Verben. Die Texterkennung unterstützt vereinfachtes Chinesisch und Englisch.
 
 Lokale Befehle funktionieren offline. Für ein Bildverarbeitungsmodell wählst du **实时协作 → 流式视觉模型** und gibst die vollständige URL für Chat Completions, den Modellnamen und bei Bedarf ein Token ein. Prüfe vor dem Klick auf **同意发送这一张** die Zieladresse und das Bild des gesamten Hauptbildschirms. Der Dienst erhält dieses Bild, deinen Auftrag und den Aktionsverlauf, der eingegebenen Text enthalten kann. Jedes Bild und jede Aktion bestätigst du einzeln.
+
+## Reaktionszeit beim Klick auf das blaue Feld
+
+Nach jedem Treffer erscheint ein neues blaues Feld. Links erkennt ein Modell das Ziel, rechts zählt nur die Farbe. Die Zeiten sind nicht direkt vergleichbar. Keiner der Tests misst die Leistung von OpenSkydive.
+
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+| Quelle | System | Mittlere Reaktionszeit |
+| --- | --- | ---: |
+| OpenAI-Demo | ChatGPT Computer Use | 4.656 ms |
+| OpenAI-Demo | Skydive Default | 276 ms |
+| OpenAI-Demo | Skydive Fastest | 178 ms |
+| Lokaler Test | Nexting MCP | 203,20 ms |
+| Lokaler Test | Cua Driver | 117,91 ms |
+| Lokaler Test | Nexting Realtime | 26,43 ms |
+
+Die Mittelwerte am Ende des OpenAI-Videos beziehen sich auf 60 Sekunden und schließen die Entscheidungszeit des Modells ein. Die lokalen Tests liefen auf demselben Mac mit derselben Zielfolge auf einem Raster aus 16 × 16 Feldern. Nach drei Probetreffern haben wir die Zeit vom Absenden des Zeichenbefehls bis zum Eingang des richtigen Klicks im Testfenster gemittelt.
+
+Nexting MCP erkannte eine manuelle Eingabe und stoppte nach 26,47 s mit 130 Treffern. Cua Driver und Nexting Realtime erreichten in jeweils 60 s 507 bzw. 2.237 Treffer. [Testverfahren und Messdaten](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 ## Unterwegs
 

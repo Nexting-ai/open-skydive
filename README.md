@@ -8,11 +8,14 @@ An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, 
 
 Use local commands or connect your own vision model. Direct access for external agents is [planned](#bring-your-own-agent).
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a></p>
+<p align="center">
+  <img src="docs/practice-demo.gif" width="40%" alt="A new command interrupts a note and switches on Focus in the virtual desktop.">
+  &nbsp;
+  <img src="docs/live.png" width="40%" alt="Live mode shows local commands with real clicks and typing disabled.">
+  <br><em>Interrupt typing in Practice (left) or preview local commands in Live mode (right).</em>
+</p>
 
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-OpenAI uses a model to find the blue square. Local tests use color alone, so the times aren’t directly comparable. No run measures OpenSkydive. Nexting MCP stopped at 26.47 s. [Methods, original videos and data](https://ericshang98.github.io/open-skydive/blue-grid/)
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
 
 ## Quick start
 
@@ -25,7 +28,7 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-In **实时演练** (Practice), select **写长便签** (Write a long note). While it types, select **点击专注** (Click Focus). The virtual switch changes and the unfinished note stays visible. [See the demo](docs/GUIDE.md#quick-start).
+In **实时演练** (Practice), select **写长便签** (Write a long note). While it types, select **点击专注** (Click Focus). The virtual switch changes and the unfinished note stays visible.
 
 The app UI is in Simplified Chinese. Practice accepts English. Live local commands use Chinese verbs. [Try one in a disposable window](docs/GUIDE.md#try-a-local-command).
 
@@ -58,6 +61,27 @@ flowchart LR
 When you change a command, the control loop replaces the turn ID before cancelling the old task. Late replies lose permission to update the current proposal. During typing, the app checks the turn and focus for each character.
 
 [Architecture and source map](docs/ARCHITECTURE.md) · [Interruption tests](https://ericshang98.github.io/open-skydive/interruption-tests/) · [OCR measurements](https://ericshang98.github.io/open-skydive/ocr-or-vision/)
+
+## Blue square click test
+
+Click the blue square to reveal the next one. On the left, a model decides where to click. On the right, a local detector looks for blue pixels. **The times aren’t directly comparable. None of these runs measures OpenSkydive.**
+
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+| Source | System | Mean response time |
+| --- | --- | ---: |
+| OpenAI demo | ChatGPT Computer Use | 4,656 ms |
+| OpenAI demo | Skydive Default | 276 ms |
+| OpenAI demo | Skydive Fastest | 178 ms |
+| Local test | Nexting MCP | 203.20 ms |
+| Local test | Cua Driver | 117.91 ms |
+| Local test | Nexting Realtime | 26.43 ms |
+
+- [OpenAI’s video](https://player.vimeo.com/video/1255220650?h=bb4965e9e1) reports the mean over 60 seconds, including model reasoning. We used the final scores.
+- We ran each **local test** separately on the same Mac with the same target sequence on a 16 × 16 grid. After three warm-up hits, we averaged the time from submitting each draw command to receiving the correct click in the test window.
+- **Nexting MCP** stopped after 130 hits at 26.47 seconds when it detected manual input. Cua Driver and Nexting Realtime ran for 60 seconds each, recording 507 and 2,237 hits respectively.
+
+For the **first 130 targets shared by all three local runs**, the local means were 203.20 ms for Nexting MCP, 125.19 ms for Cua Driver and 25.89 ms for Nexting Realtime. [Methods and per-click data](https://ericshang98.github.io/open-skydive/blue-grid/)
 
 ## Documentation
 

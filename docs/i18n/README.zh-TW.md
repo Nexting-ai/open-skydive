@@ -12,13 +12,16 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 這個 OpenAI Skydive 開源替代方案支援本機指令，也能連接自選的視覺模型。你可以先確認按鈕位置，再批准點擊，輸入到一半也能改口。
 
+<p align="center">
+  <img src="../practice-demo.gif" width="40%" alt="輸入便條時切換指令，游標轉向虛擬的專注模式開關。">
+  &nbsp;
+  <img src="../live.png" width="40%" alt="即時協作的本機指令介面，預設只預覽。">
+  <br><em>左側示範如何中斷輸入，右側是即時協作的預覽畫面。</em>
+</p>
+
 0.2.0 版尚未提供讓外部 Agent 直接操作桌面的 MCP 伺服器或命令列介面。 [查看整合進度（英文）](../../README.md#bring-your-own-agent)
 
 這是以 Swift 和 SwiftUI 開發的原型。應用程式介面為簡體中文，以下保留畫面上的按鈕名稱，方便對照。
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-OpenAI 用模型找藍色方塊，本機實驗只辨識顏色。兩組耗時無法直接比較，六項測試都未測量 OpenSkydive 本身。 [測試方法與數據](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
 
 [架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码)
 
@@ -37,8 +40,6 @@ open .build/OpenSkydive.app
 
 在「实时演练」分頁輸入 `point to todo`，按 Return，藍色游標會指向待辦事項。再輸入 `click todo` 就能勾選。點「写长便签」，趁文字還在出現時點「点击专注」。便條會保留已輸入的文字，Mac 的專注模式不受影響。按「重置」可還原。
 
-<p align="center"><img src="../practice-demo.gif" width="310" alt="輸入便條時切換指令，游標轉向虛擬的專注模式開關。"></p>
-
 ## 在主螢幕上找按鈕
 
 在專案資料夾另開終端機，執行 `Support/test-window`。讓 **Activate** 按鈕保持可見。
@@ -54,6 +55,25 @@ open .build/OpenSkydive.app
 預覽需要螢幕錄製權限，實際操作另需輔助使用權限。語音輸入需要麥克風及語音辨識權限，且系統目前的語言須支援裝置端辨識。即時模式的本機口令使用簡體中文動詞，可辨識簡體中文及英文標籤。
 
 本機口令可以離線使用。要接上視覺模型，選「实时协作 → 流式视觉模型」，填入完整的 Chat Completions 網址、模型名稱及選用的權杖。按「同意发送这一张」前，先檢查整個主螢幕的截圖和接收網址。服務會收到這張圖、任務和本次操作紀錄，可能包含輸入過的文字。每張圖和每個動作都要分別確認。
+
+## 點擊藍色方塊的反應時間
+
+點中藍色方塊後，下一個方塊就會出現。左側由模型判斷位置，右側只辨識顏色。兩組耗時無法直接比較，六項測試都未測量 OpenSkydive 本身。
+
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+| 來源 | 測試對象 | 平均反應時間 |
+| --- | --- | ---: |
+| OpenAI 官方 | ChatGPT Computer Use | 4,656 ms |
+| OpenAI 官方 | Skydive Default | 276 ms |
+| OpenAI 官方 | Skydive Fastest | 178 ms |
+| 本機實測 | Nexting MCP | 203.20 ms |
+| 本機實測 | Cua Driver | 117.91 ms |
+| 本機實測 | Nexting Realtime | 26.43 ms |
+
+OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
+
+Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
 
 ## 離開電腦後
 

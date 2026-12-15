@@ -8,11 +8,14 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找
 
 **当前版本**支持本机口令和自选视觉模型。[外部 Agent 直接调用](#接入你自己的-agent)仍在计划中。
 
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a></p>
+<p align="center">
+  <img src="docs/practice-demo.gif" width="40%" alt="在虚拟桌面写便签时，切换任务打开专注开关。">
+  &nbsp;
+  <img src="docs/live.png" width="40%" alt="实时协作的本机口令界面，默认只预览，真实输入未开启。">
+  <br><em>左侧演练如何打断输入，右侧是实时协作的预览界面。</em>
+</p>
 
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-OpenAI 用模型找蓝块，本机实验只识别颜色。两组耗时不能直接比较，六路都没有测试 OpenSkydive 本身。Nexting MCP 在 26.47 秒时中止。[测试方法、原片与数据](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
 
 ## 快速开始
 
@@ -25,7 +28,7 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-打开「实时演练」，点「写长便签」。文字还在出现时点「点击专注」，虚拟开关会打开，未写完的句子留在便签里。[查看演练动图](docs/GUIDE.zh-CN.md#快速开始)。
+打开「实时演练」，点「写长便签」。文字还在出现时点「点击专注」，虚拟开关会打开，未写完的句子留在便签里。
 
 界面为简体中文。演练支持中英文，实时协作的本机口令使用中文动词。[用测试窗口试一次](docs/GUIDE.zh-CN.md#用自带的测试窗口试一次)。
 
@@ -58,6 +61,27 @@ flowchart LR
 你改口时，控制循环先更换本轮指令的标识，再取消旧任务。迟到的回复无法覆盖新建议。打字时，每输入一个字符都会重新检查指令标识和焦点。
 
 [架构详解与代码目录](docs/ARCHITECTURE.zh-CN.md) · [中断实验](https://ericshang98.github.io/open-skydive/zh/interruption-tests/) · [OCR 实测](https://ericshang98.github.io/open-skydive/zh/ocr-or-vision/)
+
+## 蓝块点击速度对比
+
+网格中出现蓝块，点中后下一个蓝块才会出现。左边三路由模型判断位置，右边三路只识别颜色。**两组数据不能用来计算提速倍数，六路都没有测试 OpenSkydive 本身。**
+
+https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+| 来源 | 测试对象 | 平均反应时间 |
+| --- | --- | ---: |
+| OpenAI 官方 | ChatGPT Computer Use | 4,656 ms |
+| OpenAI 官方 | Skydive Default | 276 ms |
+| OpenAI 官方 | Skydive Fastest | 178 ms |
+| 本机实测 | Nexting MCP | 203.20 ms |
+| 本机实测 | Cua Driver | 117.91 ms |
+| 本机实测 | Nexting Realtime | 26.43 ms |
+
+- **官方数据**取自 [OpenAI 原片](https://player.vimeo.com/video/1255220650?h=bb4965e9e1)片尾，列出 60 秒内的平均反应时间，包含模型判断点击位置的时间。
+- **本机实测**在同一台 Mac 上分别运行，使用相同的 16 × 16 网格和目标顺序。预热 3 次后，每次从提交蓝块绘制指令计时，直到测试窗口收到正确点击，再对所有命中取平均。
+- **Nexting MCP** 在 26.47 秒时因检测到人工接管而停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各运行 60 秒，分别命中 507 次和 2,237 次。
+
+只统计相同的**前 130 个目标**，Nexting MCP 平均耗时 203.20 ms，Cua Driver 为 125.19 ms，Nexting Realtime 为 25.89 ms。[测试方法与逐次记录](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
 
 ## 文档
 
