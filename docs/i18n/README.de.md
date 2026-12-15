@@ -57,9 +57,10 @@ Lokale Befehle funktionieren offline. Für ein Bildverarbeitungsmodell wählst d
 
 OpenAI findet das blaue Feld mit einem Modell. Die lokalen Tests erkennen nur die Farbe. Die Zeiten sind weder direkt vergleichbar noch Messwerte für OpenSkydive.
 
-<p align="center">
-  <img src="../blue-grid/blue-square.svg" width="840" alt="Acht Sekunden Zielbewegungen und mittlere Reaktionszeit pro vollständigem Testlauf">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
+  <img src="../blue-grid/blue-square.svg" alt="Mittlere Reaktionszeiten der OpenAI-Demo und der lokalen Mac-Tests">
+</picture>
 
 <details>
 <summary>Alle sechs Testläufe ansehen · 1:03</summary>
@@ -79,8 +80,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Lokaler Test | Nexting MCP | 203,20 ms |
 | Lokaler Test | Cua Driver | 117,91 ms |
 | Lokaler Test | Nexting Realtime | 26,43 ms |
-
-Jeder Treffer zeigt ein neues Feld. Die Animation rekonstruiert acht Sekunden aus dem OpenAI-Video und den lokalen Protokollen. Die Mittelwerte beziehen sich jeweils auf den gesamten Lauf.
 
 Die Mittelwerte am Ende des OpenAI-Videos beziehen sich auf 60 Sekunden und schließen die Entscheidungszeit des Modells ein. Die lokalen Tests liefen auf demselben Mac mit derselben Zielfolge auf einem Raster aus 16 × 16 Feldern. Nach drei Probetreffern haben wir die Zeit vom Absenden des Zeichenbefehls bis zum Eingang des richtigen Klicks im Testfenster gemittelt.
 

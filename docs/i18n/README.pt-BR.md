@@ -57,9 +57,10 @@ Os comandos locais funcionam offline. Para usar um modelo de visão, selecione *
 
 A OpenAI usa um modelo para localizar o quadrado azul. Os testes locais detectam apenas a cor. Os tempos não são diretamente comparáveis e não medem o desempenho do OpenSkydive.
 
-<p align="center">
-  <img src="../blue-grid/blue-square.svg" width="840" alt="Posições do quadrado durante 8 segundos e tempos médios de cada teste completo">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
+  <img src="../blue-grid/blue-square.svg" alt="Tempos médios de reação da demonstração da OpenAI e dos testes locais no Mac">
+</picture>
 
 <details>
 <summary>Assistir aos seis testes · 1:03</summary>
@@ -79,8 +80,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Teste local | Nexting MCP | 203,20 ms |
 | Teste local | Cua Driver | 117,91 ms |
 | Teste local | Nexting Realtime | 26,43 ms |
-
-Cada acerto revela um novo quadrado. A animação reproduz oito segundos de posições a partir do vídeo da OpenAI e dos registros locais. As médias consideram cada teste completo.
 
 As médias de 60 segundos no fim do vídeo da OpenAI incluem o tempo de decisão do modelo. Os testes locais usaram o mesmo Mac e a mesma sequência de alvos em uma grade de 16 × 16. Após três acertos de aquecimento, medimos o tempo médio entre o envio do comando de desenho e a chegada do clique correto à janela de teste.
 

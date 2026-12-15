@@ -55,14 +55,15 @@ open .build/OpenSkydive.app
 
 ## 點擊藍色方塊的反應時間
 
-每點中一個藍色方塊，就會出現下一個。OpenAI 用模型找出方塊，本機測試只辨識顏色。兩組平均反應時間不能直接比較，也都不代表 OpenSkydive 的速度。
+OpenAI 用模型找出藍色方塊，本機測試只辨識顏色。兩組平均反應時間不能直接比較，也都不代表 OpenSkydive 的速度。
 
-<p align="center">
-  <img src="../blue-grid/blue-square.svg" width="840" alt="藍色方塊位置重播 8 秒，數字為各項完整測試的平均反應時間">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
+  <img src="../blue-grid/blue-square.svg" alt="OpenAI 示範和本機測試的平均反應時間">
+</picture>
 
 <details>
-<summary>同步播放六項測試 · 1:03</summary>
+<summary>觀看六項測試 · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
@@ -79,8 +80,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 本機實測 | Nexting MCP | 203.20 ms |
 | 本機實測 | Cua Driver | 117.91 ms |
 | 本機實測 | Nexting Realtime | 26.43 ms |
-
-動畫根據 OpenAI 原始影片和本機紀錄重現了 8 秒內的方塊位置。平均反應時間依各項測試的完整紀錄計算。
 
 OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
 

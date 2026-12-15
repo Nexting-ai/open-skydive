@@ -57,9 +57,10 @@ Les commandes locales fonctionnent hors ligne. Pour utiliser un modèle de visio
 
 OpenAI utilise un modèle pour repérer le carré bleu. Les tests locaux se basent uniquement sur la couleur. Ces temps ne sont pas directement comparables et ne mesurent pas les performances d’OpenSkydive.
 
-<p align="center">
-  <img src="../blue-grid/blue-square.svg" width="840" alt="Positions du carré sur 8 secondes et temps de réaction moyen de chaque test complet">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
+  <img src="../blue-grid/blue-square.svg" alt="Temps de réaction moyens de la démo OpenAI et des tests locaux sur Mac">
+</picture>
 
 <details>
 <summary>Voir les six tests en parallèle · 1:03</summary>
@@ -79,8 +80,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Test local | Nexting MCP | 203,20 ms |
 | Test local | Cua Driver | 117,91 ms |
 | Test local | Nexting Realtime | 26,43 ms |
-
-Chaque clic réussi fait apparaître un nouveau carré. L’animation reproduit huit secondes de positions tirées de la vidéo d’OpenAI et des journaux locaux. Les moyennes portent sur chaque test complet.
 
 Les moyennes sur 60 secondes affichées à la fin de la vidéo d’OpenAI incluent le temps de décision du modèle. Sur le même Mac, les trois tests ont suivi la même séquence sur une grille de 16 × 16 cases. Après trois essais, nous avons mesuré le délai moyen entre l’envoi de la commande de dessin et la réception du clic correct par la fenêtre.
 

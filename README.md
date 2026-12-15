@@ -62,14 +62,15 @@ When you change a command, the control loop replaces the turn ID before cancelli
 
 ## Blue square click test
 
-Each hit reveals a new square. OpenAI uses a model to locate it. The Mac tests use color alone. The average response times aren’t directly comparable and don’t measure OpenSkydive.
+OpenAI uses a model. The Mac tests use color alone. The averages aren’t directly comparable, and neither test measures OpenSkydive.
 
-<p align="center">
-  <img src="docs/blue-grid/blue-square.svg" width="840" alt="Blue square positions over 8 seconds and mean response times for the full runs">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="docs/blue-grid/blue-square-compact.svg">
+  <img src="docs/blue-grid/blue-square.svg" alt="Mean response times for the OpenAI demo and local Mac tests">
+</picture>
 
 <details>
-<summary>Watch all six runs · 1:03</summary>
+<summary>Watch the comparison · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
@@ -86,8 +87,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Local test | Nexting MCP | 203.20 ms |
 | Local test | Cua Driver | 117.91 ms |
 | Local test | Nexting Realtime | 26.43 ms |
-
-The animation replays eight seconds of target positions from the OpenAI video and local logs. Each average covers the full run.
 
 - [OpenAI’s video](https://player.vimeo.com/video/1255220650?h=bb4965e9e1) reports the mean over 60 seconds, including model reasoning. We used the final scores.
 - We ran each **local test** separately on the same Mac with the same target sequence on a 16 × 16 grid. After three warm-up hits, we averaged the time from submitting each draw command to receiving the correct click in the test window.

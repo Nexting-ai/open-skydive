@@ -62,14 +62,15 @@ flowchart LR
 
 ## 蓝块点击速度对比
 
-每点中一个蓝块，就会出现下一个。OpenAI 用模型找蓝块，本机测试只识别颜色。两组平均反应时间不能直接比较，也都不代表 OpenSkydive 的速度。
+OpenAI 用模型找蓝块，本机测试只识别颜色。两组平均反应时间不能直接比较，也都不代表 OpenSkydive 的速度。
 
-<p align="center">
-  <img src="docs/blue-grid/blue-square.svg" width="840" alt="蓝块位置回放 8 秒，数字为各项完整测试的平均反应时间">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="docs/blue-grid/blue-square-compact.svg">
+  <img src="docs/blue-grid/blue-square.svg" alt="OpenAI 演示与本机测试的平均反应时间">
+</picture>
 
 <details>
-<summary>六路同屏回放 · 1:03</summary>
+<summary>观看六路对比 · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
@@ -86,8 +87,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 本机实测 | Nexting MCP | 203.20 ms |
 | 本机实测 | Cua Driver | 117.91 ms |
 | 本机实测 | Nexting Realtime | 26.43 ms |
-
-动图根据 OpenAI 原片和本机日志还原了 8 秒内的蓝块位置。平均反应时间按每项测试的完整记录计算。
 
 - **官方数据**取自 [OpenAI 原片](https://player.vimeo.com/video/1255220650?h=bb4965e9e1)片尾，列出 60 秒内的平均反应时间，包含模型判断点击位置的时间。
 - **本机实测**在同一台 Mac 上分别运行，使用相同的 16 × 16 网格和目标顺序。预热 3 次后，每次从提交蓝块绘制指令计时，直到测试窗口收到正确点击，再对所有命中取平均。

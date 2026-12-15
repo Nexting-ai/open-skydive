@@ -57,9 +57,10 @@ open .build/OpenSkydive.app
 
 OpenAI はモデルで青いマスを探し、Mac でのテストは色だけで判定します。両者の時間は直接比較できず、いずれも OpenSkydive 自体の測定値ではありません。
 
-<p align="center">
-  <img src="../blue-grid/blue-square.svg" width="840" alt="青いマスの位置を8秒間再生。数値は各テスト全体の平均反応時間です。">
-</p>
+<picture>
+  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
+  <img src="../blue-grid/blue-square.svg" alt="OpenAI のデモと Mac でのテストの平均反応時間">
+</picture>
 
 <details>
 <summary>6つのテストを同時に再生 · 1:03</summary>
@@ -79,8 +80,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 手元の Mac | Nexting MCP | 203.20 ms |
 | 手元の Mac | Cua Driver | 117.91 ms |
 | 手元の Mac | Nexting Realtime | 26.43 ms |
-
-青いマスをクリックすると次のマスが現れます。アニメーションは OpenAI の動画とローカルの記録から8秒間の位置を再現しています。平均値は各テストの全期間から算出しました。
 
 OpenAI の数値は公式動画の最後に表示される 60 秒間の平均で、モデルの判断時間を含みます。手元の Mac では 16 × 16 のマスに同じ順序で目標を表示しました。練習用の 3 回を除き、描画命令の送信からテストウィンドウが正しいクリックを受け取るまでの時間を平均しました。
 
