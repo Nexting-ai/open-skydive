@@ -66,7 +66,7 @@ OpenAI uses a model. The Mac tests use color alone. The averages aren’t direct
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="docs/blue-grid/blue-square-compact.svg">
-  <img src="docs/blue-grid/blue-square.svg" alt="Mean response times for the OpenAI demo and local Mac tests">
+  <img src="docs/blue-grid/blue-square.svg?v=type" alt="Mean response times for the OpenAI demo and local Mac tests">
 </picture>
 
 <details>

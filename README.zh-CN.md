@@ -66,7 +66,7 @@ OpenAI 用模型找蓝块，本机测试只识别颜色。两组平均反应时�
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="docs/blue-grid/blue-square-compact.svg">
-  <img src="docs/blue-grid/blue-square.svg" alt="OpenAI 演示与本机测试的平均反应时间">
+  <img src="docs/blue-grid/blue-square.svg?v=type" alt="OpenAI 演示与本机测试的平均反应时间">
 </picture>
 
 <details>

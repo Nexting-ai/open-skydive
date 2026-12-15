@@ -59,7 +59,7 @@ OpenAI usa un modelo para localizar el cuadrado azul. Las pruebas locales solo d
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg" alt="Tiempos medios de reacción de la demo de OpenAI y las pruebas locales en Mac">
+  <img src="../blue-grid/blue-square.svg?v=type" alt="Tiempos medios de reacción de la demo de OpenAI y las pruebas locales en Mac">
 </picture>
 
 <details>

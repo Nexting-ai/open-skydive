@@ -59,7 +59,7 @@ OpenAI はモデルで青いマスを探し、Mac でのテストは色だけで
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg" alt="OpenAI のデモと Mac でのテストの平均反応時間">
+  <img src="../blue-grid/blue-square.svg?v=type" alt="OpenAI のデモと Mac でのテストの平均反応時間">
 </picture>
 
 <details>

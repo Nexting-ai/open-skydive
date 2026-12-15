@@ -59,7 +59,7 @@ OpenAI 用模型找出藍色方塊，本機測試只辨識顏色。兩組平均�
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg" alt="OpenAI 示範和本機測試的平均反應時間">
+  <img src="../blue-grid/blue-square.svg?v=type" alt="OpenAI 示範和本機測試的平均反應時間">
 </picture>
 
 <details>

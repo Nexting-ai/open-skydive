@@ -59,7 +59,7 @@ OpenAI는 모델로 파란 칸을 찾고, Mac에서는 색상만 감지합니다
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg" alt="OpenAI 데모와 Mac 테스트의 평균 반응 시간">
+  <img src="../blue-grid/blue-square.svg?v=type" alt="OpenAI 데모와 Mac 테스트의 평균 반응 시간">
 </picture>
 
 <details>

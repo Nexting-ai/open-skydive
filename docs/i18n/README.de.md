@@ -59,7 +59,7 @@ OpenAI findet das blaue Feld mit einem Modell. Die lokalen Tests erkennen nur di
 
 <picture>
   <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg" alt="Mittlere Reaktionszeiten der OpenAI-Demo und der lokalen Mac-Tests">
+  <img src="../blue-grid/blue-square.svg?v=type" alt="Mittlere Reaktionszeiten der OpenAI-Demo und der lokalen Mac-Tests">
 </picture>
 
 <details>
