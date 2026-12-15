@@ -11,7 +11,11 @@ typealias VoiceJSON = [String: Any]
     let owner: UUID
     private var id = 2
     private(set) var session = ""
-    init(root: String, bridge: String, owner: UUID) {
+    private let offeredStream: UUID?
+    private var initialized = false
+    private(set) var audio: AgentAudioStream?
+    init(root: String, bridge: String, owner: UUID, liveMedia: Bool = false) {
+        offeredStream = liveMedia ? UUID() : nil
         self.root = root
         self.bridge = bridge
         self.owner = owner
@@ -22,11 +26,17 @@ typealias VoiceJSON = [String: Any]
         return message
     }
     func start() -> VoiceJSON {
-        request("initialize", ["protocolVersion":1,"clientCapabilities": VoiceJSON()], 1)
+        var caps = VoiceJSON()
+        if let offeredStream { caps["_meta"] = AgentMedia.offer(offeredStream) }
+        return request("initialize", ["protocolVersion":1,"clientCapabilities":caps], 1)
     }
     func submit(_ text: String) -> VoiceJSON {
         id += 1
-        return request("session/prompt", ["sessionId":session,"prompt":[["type":"text","text":text]]], id)
+        var params: VoiceJSON = ["sessionId":session,"prompt":[["type":"text","text":text]]]
+        if let audio {
+            params["_meta"] = [AgentMedia.key: ["streamId":audio.stream.uuidString, "throughSample":audio.samples] as VoiceJSON]
+        }
+        return request("session/prompt", params, id)
     }
     func interrupt() -> VoiceJSON { request("session/cancel", ["sessionId":session]) }
 
@@ -52,13 +62,24 @@ typealias VoiceJSON = [String: Any]
             return ["error":"Agent 请求失败，请检查 ACP 支持、登录和可用额度。"]
         }
         if rid == 1 {
+            guard !initialized else { return [:] }
+            if let offeredStream {
+                let caps = result["agentCapabilities"] as? VoiceJSON
+                guard AgentMedia.accepted(caps?["_meta"], stream: offeredStream) else {
+                    return ["error":L("This agent does not support live media. Select text mode.")]
+                }
+            }
+            initialized = true
             guard result["protocolVersion"] as? Int == 1 else { return ["error":"需要支持 ACP v1 的客户端。"] }
             let mcp: VoiceJSON = ["name":"openskydive", "command":bridge,
                                   "args":["--mcp","--voice-owner",owner.uuidString],"env":[]]
             return ["send":[request("session/new", ["cwd":root,"mcpServers":[mcp]], 2)]]
         }
-        if rid == 2, let sid = result["sessionId"] as? String, !sid.isEmpty {
+        if rid == 2 {
+            guard initialized, session.isEmpty, let sid = result["sessionId"] as? String,
+                  !sid.isEmpty, sid.utf8.count <= 4096 else { return ["error":"无效的 ACP 会话。"] }
             session = sid
+            if let offeredStream { audio = AgentAudioStream(stream: offeredStream, session: sid) }
             return ["ready":true]
         }
         return rid == id && !session.isEmpty ? ["result":""] : [:]
@@ -71,8 +92,26 @@ enum VoiceRoute: Equatable {
     var name: String {
         switch self { case .managed(let item, _): item.name; case .linked(let peer): peer.name }
     }
+    // Only the built-in voice adapters bind a fresh process to this mic.
+    // External push connections and arbitrary ACP executables stay separate.
+    var usesMicAccess: Bool {
+        guard case .managed(let item, _) = self else { return false }
+        return item.executable == "codex" || item.executable == "claude"
+    }
+    var sendClips: Bool {
+        guard case .managed(let item, _) = self else { return false }
+        return item.executable == "codex" && item.sendClips
+    }
+    var liveMedia: Bool {
+        guard case .managed(let item, nil) = self else { return false }
+        return item.liveMedia && item.executable.hasPrefix("/")
+    }
     var label: String {
-        switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
+        if liveMedia { return L("Live audio") }
+        if sendClips, case .managed(_, let session) = self {
+            return L("Voice clips") + (session.map { " · #" + $0.code } ?? "")
+        }
+        return switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
     }
 }
 
@@ -128,11 +167,21 @@ extension InstalledAgent {
     private(set) var desktopPending = false
     private(set) var desktopSharing = false
     var managed: Bool { if case .managed = route { return true }; return false }
+    @ObservationIgnored var control: SessionControl?
+    @ObservationIgnored private var localInput = false
+    @ObservationIgnored private var localReceipt = ""
+    @ObservationIgnored private var speechTarget: NSRunningApplication?
+    @ObservationIgnored private var queuedLocal = false
+    var selectedSession: LocalSession? {
+        if case .managed(_, let session) = route { return session }
+        return nil
+    }
     @ObservationIgnored var targetProvider: (() -> NSRunningApplication?)?
     @ObservationIgnored var launchApplication: (QuickLaunch) async throws -> String = LocalAppLauncher.open
     @ObservationIgnored private var localTask: Task<Void, Never>?
     @ObservationIgnored private var permitTask: Task<Void, Never>?
     @ObservationIgnored private var target: NSRunningApplication?
+    @ObservationIgnored private var launchFocus: NSRunningApplication?
     @ObservationIgnored private var grantedPeer: AgentPeer?
     @ObservationIgnored private var lastDecision: UUID?
     @ObservationIgnored private var localID = UUID()
@@ -153,7 +202,11 @@ extension InstalledAgent {
     @ObservationIgnored private var reader: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var outbound: Task<Void, Never>?
-    @ObservationIgnored private var next: String?
+    @ObservationIgnored private var next: String? {
+        didSet { nextClip = nil }
+    }
+    @ObservationIgnored private var nextClip: Data?
+    private(set) var sentClip = false
     @ObservationIgnored private var codex: CodexVoice?
     @ObservationIgnored private var claude: ClaudeCodeVoice?
     @ObservationIgnored private var acp: ACPVoice?
@@ -198,7 +251,7 @@ extension InstalledAgent {
         let initial: VoiceJSON
         switch client.executable {
         case "codex":
-            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID)
+            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID, requestAudio: route?.sendClips == true)
             codex = codec
             child.arguments = codec.arguments
             initial = codec.start()
@@ -211,7 +264,7 @@ extension InstalledAgent {
             child.arguments = codec.arguments
             initial = codec.initialize()
         default:
-            let codec = ACPVoice(root: dir.path, bridge: bridge, owner: owner)
+            let codec = ACPVoice(root: dir.path, bridge: bridge, owner: owner, liveMedia: route?.liveMedia == true && !demoOnly)
             acp = codec
             child.arguments = client.executable == "gemini" ? ["--acp"] : client.executable == "opencode" ? ["acp"] : []
             initial = codec.start()
@@ -259,14 +312,22 @@ extension InstalledAgent {
             self?.fail(message)
         }
     }
-    private func write(_ object: VoiceJSON) {
+    func microphone(_ pcm: Data, owner generation: UUID) {
+        guard generation == owner, ready, let audio = acp?.audio else { return }
+        audio.append(pcm) { write($0, audio: audio) }
+    }
+
+    private func write(_ object: VoiceJSON, audio: AgentAudioStream? = nil) {
         guard let input, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else {
             fail("无法写入语音会话。"); return
         }
         data.append(10)
         let line = data, generation = owner
         writer.async { [weak self] in
-            do { try input.write(contentsOf: line) }
+            do {
+                try input.write(contentsOf: line)
+                if let audio { Task { @MainActor in audio.written() } }
+            }
             catch { Task { @MainActor in self?.disconnected(generation) } }
         }
     }
@@ -307,7 +368,32 @@ extension InstalledAgent {
         drain()
     }
 
+    // An energy rise is only a brake. It never grants access or sends text.
+    func voiceActivity() {
+        guard active, selectedSession != nil || acp?.audio != nil, desktopAllowed else { return }
+        stopLocalInput()
+        if inFlight && (desktopSharing || desktopPending) {
+            change("")
+        }
+        speechTarget = targetProvider?()
+    }
+
+    private func stopLocalInput() {
+        control?.stop()
+        if queuedLocal { next = nil; queuedLocal = false }
+        if localInput {
+            localID = UUID()
+            localTask?.cancel()
+            localInput = false
+            status = L("Interrupted · Listening")
+            answer = L("Interrupted. Some input may have been sent.")
+            localReceipt = "Local input interrupted. Some input may have been issued. Verify before proceeding."
+        }
+    }
+
     func speechBegan() {
+        stopLocalInput()
+        if desktopAllowed, selectedSession != nil, speechTarget == nil { speechTarget = targetProvider?() }
         guard active, inFlight || lastPush || next != nil else { return }
         // A short non-speech sound must not erase a streaming answer.
         // While control is armed, still interrupt at the first voice activity.
@@ -318,6 +404,12 @@ extension InstalledAgent {
     func change(_ text: String) {
         guard active else { return }
         heard = text
+        if localInput || queuedLocal { stopLocalInput() }
+        if let session = selectedSession, let app = speechTarget,
+           ready, desktopAllowed, !inFlight, !revoking, !demoOnly,
+           SessionAction(text) != nil {
+            control?.prepare(session, target: app)
+        }
         localTask?.cancel()
         localID = UUID()
         next = nil
@@ -337,25 +429,84 @@ extension InstalledAgent {
         }
     }
 
-    func stable(_ text: String) {
+    func stable(_ text: String) { stable(text, clip: nil) }
+
+    func stable(_ text: String, clip: Data?) {
         guard active else { return }
+        defer { speechTarget = nil }
         guard VoiceReceiver.valid(text) else {
+            stopLocalInput()
             next = nil
             status = L("Not sent. Use shorter phrases.")
             return
         }
+        desktopMessage = ""
         checkConnection()
         guard active else { return }
         heard = text
-        if !demoOnly, let command = QuickLaunch.parse(text) {
+        if !demoOnly, selectedSession != nil, SessionAction(text) != nil {
+            guard desktopAllowed else {
+                stopLocalInput()
+                answer = L("Desktop control is off.")
+                status = L("Listening")
+                return
+            }
+            if inFlight && !interrupting { change(text) }
+            target = speechTarget ?? targetProvider?()
+            queuedLocal = true
+            next = text
+            drain()
+            return
+        }
+        stopLocalInput()
+        if !demoOnly, let command = QuickLaunch.spoken(text) {
             if inFlight && !interrupting || lastPush { change(text) }
             next = nil
             runLocal(command)
             return
         }
-        target = targetProvider?()
+        // Never replay a request made while the system permission was missing.
+        target = desktopAllowed || route?.usesMicAccess != true ? targetProvider?() : nil
+        // A launch needs a stable foreground, not a window to capture. If the
+        // mic still owns focus, bind only that launch to our own process.
+        launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
         next = text
+        if route?.sendClips == true { nextClip = clip }
         drain()
+    }
+
+    private func runInput(_ command: SessionAction) {
+        guard let session = selectedSession, let control, desktopAllowed,
+              let target, target.isActive, !target.isTerminated, process?.isRunning == true else {
+            stopLocalInput()
+            answer = L("Display or target app changed. Stopped.")
+            return
+        }
+        localID = UUID()
+        let id = localID, generation = owner
+        localInput = true
+        status = L("Running. Stop or revise anytime.")
+        answer = ""
+        localTask = Task { [weak self] in
+            guard let self, !Task.isCancelled, self.owner == generation, self.localID == id else { return }
+            defer {
+                if self.localID == id && self.owner == generation {
+                    self.localInput = false
+                    self.status = L("Listening")
+                }
+            }
+            do {
+                let count = try await control.execute(command, session: session, target: target)
+                guard self.localID == id, self.owner == generation else { return }
+                self.answer = L("Local input sent · %@. Check the result.", count)
+                let kind = if case .type = command { "text input" } else { "click" }
+                self.localReceipt = "Local " + kind + " issued " + String(count) + " time(s). Result unverified. Do not repeat."
+            } catch {
+                guard self.localID == id, self.owner == generation else { return }
+                self.answer = error.localizedDescription
+                self.localReceipt = "Local operation stopped. Check current state before proceeding."
+            }
+        }
     }
 
     private func runLocal(_ command: QuickLaunch) {
@@ -388,11 +539,19 @@ extension InstalledAgent {
             guard AXIsProcessTrusted() else { desktopMessage = MacDesktop.inputHelp; return }
             desktopAllowed = true
             desktopMessage = ""
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
-                _ = targetProvider?()?.activate()
+            // A click on our floating mic can make OpenSkydive frontmost.
+            // Restore only our own focus, never pull the user back after a switch.
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid(),
+               let previous = targetProvider?(), !previous.isHidden, !previous.isTerminated {
+                _ = previous.activate()
             }
             checkConnection()
         } else {
+            stopLocalInput()
+            speechTarget = nil
+            target = nil
+            launchFocus = nil
+            localReceipt = ""
             desktopAllowed = false
             grantedPeer = nil
             permitTask?.cancel()
@@ -417,13 +576,21 @@ extension InstalledAgent {
         if let bound = grantedPeer, bound.connectionID != peer.connectionID || bound.pid != peer.pid ||
              bound.client != peer.client || peer.identity.requiresRenewal(from: bound.identity) {
             setDesktopAllowed(false)
-            desktopMessage = "接收方已变化，请重新授权。"
+            desktopMessage = "接收方已变化，请重新开麦。"
             return
         }
         guard let ticket = peer.desktopTicket, inFlight, !interrupting, !revoking, lastDecision != ticket.id else { return }
+        let launch = route?.usesMicAccess == true ? peer.desktopGoal.flatMap(QuickLaunch.spoken) : nil
+        let destination = launch == nil ? target : launchFocus
+        if route?.usesMicAccess == true && (!desktopAllowed || destination == nil) {
+            lastDecision = ticket.id
+            directory.revoke(peer)
+            desktopMessage = desktopAllowed ? L("Display or target app changed. Stopped.") : L("Desktop control is off.")
+            return
+        }
         guard desktopAllowed else { return }
         lastDecision = ticket.id
-        guard let target, !target.isTerminated, !target.isHidden else {
+        guard let target = destination, !target.isTerminated, !target.isHidden else {
             directory.revoke(peer)
             desktopMessage = "没有可操作的前台应用。切到目标后请再说一次。"
             return
@@ -438,13 +605,13 @@ extension InstalledAgent {
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 try Task.checkCancellation()
-                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting,
-                      target.isActive, !target.isTerminated else {
+                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting else { return }
+                guard target.isActive, !target.isTerminated else {
                     throw AssistantError("前台应用已变化，本轮没有共享。")
                 }
-                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier)
+                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier, launch: launch, frames: self.acp?.audio?.stream)
             } catch {
-                if self.owner == generation && !Task.isCancelled {
+                if self.owner == generation && self.inFlight && !self.interrupting && !Task.isCancelled {
                     directory.revoke(peer)
                     self.desktopMessage = error.localizedDescription
                 }
@@ -454,7 +621,13 @@ extension InstalledAgent {
 
     private func drain() {
         guard ready, !inFlight, !revoking, let next else { return }
+        let clip = nextClip
         self.next = nil
+        if queuedLocal {
+            queuedLocal = false
+            if let command = SessionAction(next) { runInput(command) }
+            return
+        }
         submitted += 1
         answer = ""
         if case .linked = route {
@@ -466,7 +639,14 @@ extension InstalledAgent {
         directory?.awaitingDesktop = managed
         status = L("Waiting for %@", route?.name ?? "Agent")
         deadline(135, "Agent 长时间未回应，已停止。")
-        if let object = codex?.submit(next) ?? claude?.submit(next) ?? acp?.submit(next) { write(object) }
+        // Piggyback a bounded receipt on the next user turn only. No extra
+        // model call, screenshot, dictated content or cross-session history.
+        let input = localReceipt.isEmpty ? next : "[OpenSkydive: " + localReceipt + "]\n" + next
+        localReceipt = ""
+        if let object = codex?.submit(input, pcm: clip) ?? claude?.submit(input) ?? acp?.submit(input) {
+            sentClip = clip != nil && codex?.acceptsAudio == true
+            write(object)
+        }
     }
 
     private func push(_ kind: String, _ text: String) {
@@ -494,6 +674,15 @@ extension InstalledAgent {
     }
 
     func checkConnection() {
+        if desktopAllowed, route?.usesMicAccess == true {
+            if !CGPreflightScreenCaptureAccess() {
+                setDesktopAllowed(false)
+                desktopMessage = MacDesktop.screenHelp
+            } else if !AXIsProcessTrusted() {
+                setDesktopAllowed(false)
+                desktopMessage = MacDesktop.inputHelp
+            }
+        }
         serviceDesktop()
         if case .linked(let peer) = route, !matchesCurrent(peer) {
             fail("连接、模型或计费已变化，麦克风已关闭。请重新选择 Agent。")
@@ -539,6 +728,9 @@ extension InstalledAgent {
     }
 
     func stop() {
+        stopLocalInput()
+        speechTarget = nil
+        localReceipt = ""
         permitTask?.cancel()
         localTask?.cancel()
         desktopAllowed = false
@@ -547,6 +739,7 @@ extension InstalledAgent {
         desktopMessage = ""
         grantedPeer = nil
         target = nil
+        launchFocus = nil
         lastDecision = nil
         directory?.awaitingDesktop = false
         revokeOwned()
@@ -567,6 +760,7 @@ extension InstalledAgent {
             if let dir { _ = rmdir(dir.path) }
         }
         ready = false; inFlight = false; interrupting = false; lastPush = false; revoking = false
+        sentClip = false
         next = nil; claude = nil; codex = nil; acp = nil
     }
     private func fail(_ error: String) {

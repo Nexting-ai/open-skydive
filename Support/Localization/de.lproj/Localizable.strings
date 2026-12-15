@@ -448,7 +448,9 @@
 "Use an agent" = "Agent verwenden";
 "Use the supported agent in the bar" = "Unterstützten Agent der Leiste nutzen";
 "View screen, click and type as needed until mic is off" = "Bildschirm lesen, klicken und tippen, bis das Mikro aus ist";
-"Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access." = "Chatliste und Browserstart brauchen keine Aufnahme. Für Steuerung Bildschirmaufnahme und Bedienungshilfen aktivieren und in der Leiste erlauben. Mikro aus entzieht den Zugriff.";
+"Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control." = "Bei aktivem Mikrofon nutzen Codex und Claude Code Bildschirmaufnahme und Bedienungshilfen. Fehlende Rechte öffnen die Einstellungen. Mikrofon aus beendet die Steuerung.";
+"The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota." = "Bei aktivem Mikrofon kann der Agent den Hauptbildschirm sehen, klicken und tippen. Sprache wird als Text gesendet und verbraucht Kontingent.";
+"Desktop control is off." = "Computersteuerung ist aus.";
 "Virtual Focus off." = "Virtueller Fokus aus.";
 "Virtual Focus on." = "Virtueller Fokus an.";
 "Virtual desktop" = "Virtueller Schreibtisch";
@@ -497,3 +499,25 @@
 "Resume local session" = "Lokale Sitzung fortsetzen";
 "Resume" = "Fortsetzen";
 "The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "Die Liste bleibt auf diesem Mac. Warte, bis die ursprüngliche Aufgabe beendet ist. Nachrichten und Antworten erscheinen im gewählten Chat.";
+"Choose agent or session" = "Agent oder Sitzung";
+"New chat" = "Neuer Chat";
+"Choose first, then tap the mic to talk." = "Auswählen und zum Sprechen auf das Mikrofon klicken.";
+"No voice agents detected." = "Kein Sprachagent gefunden.";
+"Refresh" = "Aktualisieren";
+"Loading sessions…" = "Sitzungen werden geladen…";
+"Search recent sessions or enter a full ID" = "Sitzungen suchen oder vollständige ID eingeben";
+"No sessions available. Start a new chat or refresh." = "Keine Sitzung verfügbar. Starte einen Chat oder aktualisiere die Liste.";
+"No matching sessions." = "Keine passende Sitzung.";
+"Show more" = "Mehr anzeigen";
+"Cannot read local sessions. Check access and refresh." = "Lokale Sitzungen nicht lesbar. Prüfe die Rechte und aktualisiere die Liste.";
+
+"Local shortcuts · “Click label Help” or “Type text Hello”" = "Lokal · „Click label Help“ oder „Type text Hello“";
+"Local input sent · %@. Check the result." = "%@ lokale Eingaben gesendet. Ergebnis prüfen.";
+"No unique target. No click sent." = "Kein eindeutiges Ziel. Kein Klick gesendet.";
+"Session expired." = "Sitzung abgelaufen.";
+"Live audio" = "Live-Audio";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "Dieser Agent erhält Mikrofonton und Umgebungsgeräusche. Bei Desktopfreigabe werden auch laufend Bilder gesendet.";
+"This agent does not support live media. Select text mode." = "Dieser Agent unterstützt keine Liveübertragung. Deaktiviere Live-Audio.";
+"Voice clips" = "Sprachclips";
+"Text only" = "Nur Text";
+"Send voice clips with text when supported. Background sound may be included." = "Wenn unterstützt, Sprachclips mit Text senden. Umgebungsgeräusche können enthalten sein.";

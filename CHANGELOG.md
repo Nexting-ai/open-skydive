@@ -1,5 +1,23 @@
 # OpenSkydive releases
 
+## 0.8.2
+
+- Return focus to the previous app when the floating microphone still owns it. A switch to another app still blocks input intended for the original window.
+- Recognize spoken requests such as “帮我把 Chrome 打开”. A verified Codex or Claude Code control request to open a supported app can also end with a launch receipt, without sharing the desktop.
+- Clear old desktop errors on the next instruction and distinguish cancelled voice requests from pending approvals.
+
+## 0.8.1
+
+- Starting the mic in a new or resumed Codex or Claude Code chat enables desktop control with existing macOS permissions. OpenSkydive guides you to any missing settings and checks again automatically.
+- The agent and its model can see the full main display and interact with the active app. Use **Revoke** to keep talking without control, or stop the mic to end the session. External MCP and ACP clients still require separate approval.
+
+## 0.8.0
+
+- Select an idle local Codex or Claude Code conversation directly from the floating bar. Enable desktop control for that microphone session to use [local screen actions](docs/session-link.md#local-actions).
+- A partial transcript can start a local screen stream. Only a stable command can click a unique label, follow a colored square or type a short line. Voice activity stops pending local input before a new transcript is available.
+- Complex requests continue through the original client. A short local status accompanies the next agent turn. The local shortcut never forwards its screenshot or the text it typed.
+- This build uses local speech recognition for Agent mode. It does not stream desktop video or speech into the selected agent.
+
 ## 0.7.4
 
 This source release brings the floating bar, local conversation picker, continuous speech and localized workspace together on macOS. [Build and run](README.md#quick-start) · [中文使用指南](docs/GUIDE.zh-CN.md)

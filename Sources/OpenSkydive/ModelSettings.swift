@@ -11,6 +11,13 @@ import SwiftUI
     var showSpeech: UUID?
     var voiceRoute: VoiceRoute?
     var handoff: NextingSelection?
+
+    func chooseVoice(_ route: VoiceRoute?) {
+        brain = .agent
+        handoff = nil
+        voiceRoute = route
+    }
+
     var allowClick = true
     var allowType = true
     var scope: InputScope { .init(click: allowClick, type: allowType) }
@@ -193,6 +200,7 @@ struct ModelSettingsView: View {
     @State private var copyResult = ""
     @State private var target: InstalledAgent?
     @State private var acpPath = ""
+    @State private var liveMedia = false
     @State private var microphones: [MicDevice] = []
 
     init(settings: ModelSettings, done: @escaping () -> Void, workbench: @escaping () -> Void) {
@@ -476,9 +484,7 @@ struct ModelSettingsView: View {
     }
 
     private func chooseVoice(_ route: VoiceRoute) {
-        settings.brain = .agent
-        settings.handoff = nil
-        settings.voiceRoute = route
+        settings.chooseVoice(route)
         target = nil
         done()
     }
@@ -505,11 +511,13 @@ struct ModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("接入 ACP 语音 Agent").font(.headline)
                         TextField("受信任的 ACP 可执行文件绝对路径", text: $acpPath)
-                        Text("开麦时将运行此程序。只选择可信的本地程序，它会收到听写文字并按其自身权限运行。")
+                        Toggle(L("Live audio"), isOn: $liveMedia)
+                            .onChange(of: acpPath) { _, _ in liveMedia = false }
+                        Text(liveMedia ? L("Shares mic and background sounds with this agent. Desktop sharing also streams images.") : "开麦时将运行此程序。只选择可信的本地程序，它会收到听写文字并按其自身权限运行。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Button("设为语音 Agent") {
                             let name = URL(fileURLWithPath: acpPath).lastPathComponent
-                            chooseVoice(.managed(InstalledAgent(name: name, executable: acpPath, company: "ACP")))
+                            chooseVoice(.managed(InstalledAgent(name: name, executable: acpPath, company: "ACP", liveMedia: liveMedia)))
                         }.disabled(!acpPath.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: acpPath))
                     }.padding(.vertical, 12)
                 }
@@ -528,7 +536,9 @@ struct ModelSettingsView: View {
                             Spacer()
                             Button(L("New voice session")) { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
                         }
-                        Text("点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
+                        Text(VoiceRoute.managed(item).usesMicAccess
+                             ? L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
+                             : "点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 12)
                 }
@@ -685,7 +695,13 @@ struct ModelSettingsView: View {
         case .native:
             note("麦克风声音和环境音直接发给「\(settings.provider)」。请先确认该模型支持音频输入。", symbol: "waveform")
         case .system:
-            note("在 Mac 上识别语音，仅使用转换后的文字。", symbol: "mic")
+            if settings.brain == .agent && settings.voiceRoute?.sendClips == true {
+                note(L("Send voice clips with text when supported. Background sound may be included."), symbol: "waveform")
+            } else if settings.brain == .agent && settings.voiceRoute?.liveMedia == true {
+                note(L("Shares mic and background sounds with this agent. Desktop sharing also streams images."), symbol: "waveform")
+            } else {
+                note("在 Mac 上识别语音，仅使用转换后的文字。", symbol: "mic")
+            }
             if settings.brain == .agent {
                 if AVCaptureDevice.authorizationStatus(for: .audio) == .denied ||
                    SFSpeechRecognizer.authorizationStatus() == .denied {
@@ -789,7 +805,7 @@ struct ModelSettingsView: View {
                 }
             } else {
                 Text(L("Local sessions are available directly")).font(.system(size: 20, weight: .semibold))
-                Text(L("Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access."))
+                Text(L("Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control."))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -829,7 +845,7 @@ struct ModelSettingsView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 }.buttonStyle(.link).help(Bundle.main.bundlePath)
             } else {
-                note("当前应用已获电脑操作权限。浮窗的「本次允许」只用于当前 Agent，关麦即撤销。", symbol: "shield")
+                note("电脑操作权限已就绪。外部工具请求共享时仍需单独确认。", symbol: "shield")
             }
         }
     }
@@ -914,6 +930,10 @@ enum SystemPrivacy: String, CaseIterable {
         }
     }
 
+    @MainActor static var microphoneDenied: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .denied
+    }
+
     @MainActor var allowed: Bool {
         switch self {
         case .screen: CGPreflightScreenCaptureAccess()
@@ -928,7 +948,7 @@ enum SystemPrivacy: String, CaseIterable {
         return control && !input.allowed ? .input : nil
     }
 
-    // Only explicit user gestures call this. A system grant never grants an Agent session.
+    // Requested from a user gesture, including the start of a managed mic session.
     @MainActor func request() async {
         guard !allowed else { return }
         switch self {
@@ -949,6 +969,10 @@ enum SystemPrivacy: String, CaseIterable {
                 return
             }
         }
+        if !Task.isCancelled && !allowed { openSettings() }
+    }
+
+    @MainActor func openSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + rawValue) {
             NSWorkspace.shared.open(url)
         }
@@ -1003,9 +1027,10 @@ private struct GraphiteButton: ButtonStyle {
 }
 
 /// Opening one agent loads only its local history. The selection stays in memory.
-private struct SessionPicker: View {
+struct SessionPicker: View {
     let engine: LocalSession.Engine
     let initial: UUID?
+    var compact = false
     let choose: (LocalSession) -> Void
     @State private var request: UUID?
     @State private var rows: [LocalSession] = []
@@ -1024,42 +1049,45 @@ private struct SessionPicker: View {
             HStack {
                 Label(L("Resume local session"), systemImage: "bubble.left.and.bubble.right").font(.headline)
                 Spacer()
-                Button("刷新") {
+                Button(L("Refresh")) {
                     request = UUID()
                 }.disabled(loading)
             }
             Text(L("The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if loading {
-                ProgressView("正在读取本机记录…").controlSize(.small)
+                ProgressView(L("Loading sessions…")).controlSize(.small)
             } else if !error.isEmpty {
                 Text(error).foregroundStyle(.orange)
             } else if request != nil {
-                TextField("搜索最近 60 条，或输入完整会话 ID 后刷新", text: $filter)
+                TextField(L("Search recent sessions or enter a full ID"), text: $filter)
                     .onSubmit { request = UUID() }
                     .onChange(of: filter) { _, _ in limit = 5 }
                 if rows.isEmpty {
-                    Text("未找到可继续的本机会话。请确认客户端已有记录，或新建语音会话。").font(.callout)
+                    Text(L("No sessions available. Start a new chat or refresh.")).font(.callout)
                 } else if matches.isEmpty {
-                    Text("没有匹配的会话。").font(.callout)
+                    Text(L("No matching sessions.")).font(.callout)
                 }
                 ForEach(matches.prefix(limit)) { row in
                     Divider()
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: row.title).fontWeight(.medium).lineLimit(1)
-                            Text(verbatim: "#" + row.code + " · " + URL(fileURLWithPath: row.project).lastPathComponent
-                                 + " · " + row.modified.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }.help(row.id + "\n" + row.project)
-                        Spacer()
-                        Button(L("Resume")) { choose(row) }.accessibilityLabel(L("Resume") + " " + row.title + " " + row.code)
-                    }
+                    Button { choose(row) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: row.title).fontWeight(.medium).lineLimit(1)
+                                Text(verbatim: "#" + row.code + " · " + URL(fileURLWithPath: row.project).lastPathComponent
+                                     + " · " + row.modified.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Text(L("Resume")).foregroundStyle(Color.accentColor).fixedSize()
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(row.id + "\n" + row.project)
+                        .accessibilityLabel(L("Resume") + " " + row.title + " " + row.code)
                 }
-                if matches.count > limit { Button("显示更多") { limit += 10 } }
+                if matches.count > limit { Button(L("Show more")) { limit += 10 } }
             }
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, compact ? 2 : 12)
         .onAppear {
             guard request == nil else { return }
             filter = initial?.uuidString ?? ""
@@ -1080,7 +1108,7 @@ private struct SessionPicker: View {
             loading = false
             switch result {
             case .success(let sessions): rows = sessions
-            case .failure: error = "未能读取本机记录。请检查当前用户的客户端目录权限后刷新。"
+            case .failure: error = L("Cannot read local sessions. Check access and refresh.")
             }
         }
     }

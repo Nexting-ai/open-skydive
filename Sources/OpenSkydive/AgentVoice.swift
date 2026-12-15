@@ -112,10 +112,11 @@ struct VoiceTicket: Codable, Equatable, Sendable {
         try await sendPacket(text, to: peer, ticket: ticket)
     }
 
-    static func authorize(_ peer: AgentPeer, owner: UUID, target: Int32) async throws {
+    static func authorize(_ peer: AgentPeer, owner: UUID, target: Int32, launch: QuickLaunch? = nil, frames: UUID? = nil) async throws {
         guard peer.voiceOwner == owner, peer.connectionID != nil, let ticket = peer.desktopTicket,
               target > 1 else { throw AssistantError("本次桌面请求已失效。") }
-        try await sendPacket(peer.id.uuidString + " " + String(target), to: peer, ticket: ticket)
+        let scope = launch.map { " launch=" + $0.rawValue } ?? frames.map { " frames=" + $0.uuidString } ?? ""
+        try await sendPacket(peer.id.uuidString + " " + String(target) + scope, to: peer, ticket: ticket)
     }
 
     private static func sendPacket(_ text: String, to peer: AgentPeer, ticket: VoiceTicket) async throws {

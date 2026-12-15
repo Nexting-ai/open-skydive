@@ -30,6 +30,18 @@ import Foundation
         authorized = true
     }
 
+    /// Subscribe only inside the current grant. The server also checks the
+    /// live host and frontmost target at delivery time.
+    public func previewFrames(_ send: @escaping @MainActor (Frame) -> Void) throws {
+        guard authorized, loop.active, let pid = loop.latest?.frame.targetPID else {
+            throw AssistantError("尚未授权或已停止。")
+        }
+        loop.onSample = { [weak self] frame in
+            guard let self, self.authorized, self.loop.active, frame.targetPID == pid else { return }
+            send(frame)
+        }
+    }
+
     public func observe() throws -> (id: String, jpeg: Data) {
         guard authorized, loop.phase == .ready, let sample = loop.latest else {
             throw AssistantError("尚未授权、已停止或正在执行。")
@@ -54,11 +66,9 @@ import Foundation
         let count = loop.history.count
         let token = loop.beginModelTurn("Agent", frame: current.sample)
         try loop.modelResult(action, start: .now, token: token)
-        while loop.active && loop.phase != .ready {
-            do { try await Task.sleep(for: .milliseconds(25)) }
-            catch { loop.interrupt(); throw error }
-        }
-        guard loop.active, authorized, loop.history.count == count + 1 else {
+        try await loop.waitForAction(token)
+        try Task.checkCancellation()
+        guard loop.completedAction(token), authorized, loop.history.count == count + 1 else {
             throw AssistantError(loop.message + " 请重新检查实际结果，勿自动重试。")
         }
         return "系统已发出输入。请用新画面检查结果。"

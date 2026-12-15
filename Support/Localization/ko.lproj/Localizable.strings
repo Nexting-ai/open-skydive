@@ -448,7 +448,9 @@
 "Use an agent" = "에이전트 사용";
 "Use the supported agent in the bar" = "바의 지원 에이전트 사용";
 "View screen, click and type as needed until mic is off" = "마이크를 끌 때까지 화면 보기, 클릭 및 입력 가능";
-"Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access." = "채팅 목록과 브라우저 실행에는 화면 기록이 필요 없습니다. 제어하려면 화면 기록과 손쉬운 사용을 켠 뒤 바에서 승인하세요. 마이크를 끄면 해제됩니다.";
+"Codex and Claude Code use Screen Recording and Accessibility while the mic is on. Missing permissions open automatically. Turn off the mic to end control." = "마이크를 켜면 Codex와 Claude Code가 화면 기록 및 손쉬운 사용 권한을 사용합니다. 권한이 없으면 설정이 자동으로 열립니다. 마이크를 끄면 제어가 종료됩니다.";
+"The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota." = "마이크가 켜져 있으면 선택한 에이전트가 주 화면을 보고 클릭하고 입력할 수 있습니다. 음성은 텍스트로 전송되며 사용량에 포함됩니다.";
+"Desktop control is off." = "컴퓨터 제어가 꺼져 있습니다.";
 "Virtual Focus off." = "가상 집중 모드 꺼짐.";
 "Virtual Focus on." = "가상 집중 모드 켜짐.";
 "Virtual desktop" = "가상 데스크톱";
@@ -497,3 +499,25 @@
 "Resume local session" = "로컬 세션 재개";
 "Resume" = "계속";
 "The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "목록은 이 Mac에서만 읽습니다. 먼저 기존 작업을 마치세요. 음성 메시지와 답변은 선택한 대화에 저장됩니다.";
+"Choose agent or session" = "에이전트 또는 대화 선택";
+"New chat" = "새 대화";
+"Choose first, then tap the mic to talk." = "선택한 뒤 마이크를 눌러 말하세요.";
+"No voice agents detected." = "음성을 지원하는 에이전트가 없습니다.";
+"Refresh" = "새로고침";
+"Loading sessions…" = "세션 불러오는 중…";
+"Search recent sessions or enter a full ID" = "최근 세션 검색 또는 전체 ID 입력";
+"No sessions available. Start a new chat or refresh." = "세션이 없습니다. 새 대화를 시작하거나 새로고침하세요.";
+"No matching sessions." = "일치하는 세션이 없습니다.";
+"Show more" = "더 보기";
+"Cannot read local sessions. Check access and refresh." = "로컬 세션을 읽을 수 없습니다. 권한 확인 후 새로고침하세요.";
+
+"Local shortcuts · “Click label Help” or “Type text Hello”" = "로컬 명령 · “Click label Help” 또는 “Type text Hello”";
+"Local input sent · %@. Check the result." = "로컬 입력 %@회 전송. 결과를 확인하세요.";
+"No unique target. No click sent." = "대상을 특정할 수 없어 클릭하지 않았습니다.";
+"Session expired." = "세션이 만료되었습니다.";
+"Live audio" = "실시간 오디오";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "마이크 소리와 주변 소리를 이 에이전트에 보냅니다. 데스크톱 공유 중에는 화면도 계속 전송됩니다.";
+"This agent does not support live media. Select text mode." = "이 에이전트는 실시간 미디어를 지원하지 않습니다. 실시간 오디오를 꺼 주세요.";
+"Voice clips" = "음성 클립";
+"Text only" = "텍스트만";
+"Send voice clips with text when supported. Background sound may be included." = "지원되는 경우 텍스트와 함께 음성 클립을 보냅니다. 주변 소리가 포함될 수 있습니다.";

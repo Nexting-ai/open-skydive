@@ -23,7 +23,9 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-**Start a voice conversation.** Choose **Connect agent** in the floating bar, select Codex or Claude Code and pick an idle conversation. Tap the mic and speak. Pauses send text automatically. Say “stop” or tap the mic to end. Desktop control requires a separate session grant. [Permissions and session details](docs/session-link.md) · [Release notes](CHANGELOG.md)
+**Start a voice conversation.** Click **Choose agent or session** on the floating bar. Choose **New chat** beside an agent, or **Choose session** beside Codex or Claude Code to resume an idle conversation. Tap the mic and speak. Pauses send text automatically. Say “stop” or tap the mic to end. In a Codex or Claude Code voice session, turning on the mic also enables desktop control. The agent and its model can see the entire main display and interact with the active app. Select **Revoke** to keep talking without control. [Permissions and session details](docs/session-link.md) · [Release notes](CHANGELOG.md)
+
+**Try a local action in a resumed chat.** Bring the target app to the front. Say “Click label Help” or, with an ordinary text field focused, “Type text Hello”. Speaking again stops pending input. These shortcuts run on this Mac. Other requests use the selected agent. [How commands are routed](docs/session-link.md#local-actions)
 
 The floating bar follows your Mac’s language. Change it in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. The app localizes the bar, voice drafts, menus and practice workspace in eight languages, including both Chinese scripts. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
 
@@ -31,12 +33,14 @@ Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it 
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.7.4 |
+| Connection | OpenSkydive 0.8.2 |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
 | Codex and Claude Code | Choose an existing local conversation or a new voice session. |
 | Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
+
+Experimental branch · [Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
 
 ## OpenSkydive vs OpenAI Skydive
 

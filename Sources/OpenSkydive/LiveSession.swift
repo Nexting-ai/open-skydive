@@ -27,6 +27,7 @@ enum CaptureEncoder {
 }
 
 @MainActor @Observable final class LiveSession {
+    var stopOnTakeover = false
     let loop: LiveLoop
     private(set) var scope = InputScope(click: false, type: false)
     @ObservationIgnored private var lease: Int32 = -1
@@ -121,7 +122,7 @@ enum CaptureEncoder {
         }
         capture = Task {
             do {
-                let (stream, source) = try await DisplayFrames.open(display, screen, edge: 1600, rate: 8)
+                let (stream, source) = try await DisplayFrames.open(display, screen, edge: 1600, rate: stopOnTakeover ? 16 : 8)
                 let ocr = AsyncStream<(CGImage, LiveSample)>.makeStream(bufferingPolicy: .bufferingNewest(1))
                 let close = {
                     source.feed.continuation.finish()
@@ -199,6 +200,7 @@ enum CaptureEncoder {
 
     func userTookOver() {
         guard loop.active else { return }
+        if stopOnTakeover { loop.stop(L("Manual takeover. Input stopped.")); return }
         if let conversation { conversation.userTookOver() }
         else { loop.userTookOver() }
     }

@@ -14,6 +14,7 @@ import AssistantCore
     private var ticket: VoiceTicket?
     private var desktopTicket: VoiceTicket?
     private var activeHost: pid_t?
+    private var frameSubscription: UUID?
     private var push: AgentPush?
     private var pushTicket: VoiceTicket?
     private var pushReader: Task<Void,Never>?
@@ -199,10 +200,15 @@ import AssistantCore
             initialized = true
             push = AgentPush.negotiate(initialize: params, claudeChannelEnabled: CommandLine.arguments.dropFirst(2).first == "--claude-channel")
             var capabilities: Object = ["tools": ["listChanged": false]]
-            if let push { capabilities["experimental"] = push.experimentalCapabilities }
+            var experimental = push?.experimentalCapabilities ?? [:]
+            if voiceOwner != nil, let stream = AgentMedia.frameSubscription(params) {
+                frameSubscription = stream
+                experimental[AgentMedia.key] = AgentMedia.offer(stream)[AgentMedia.key]
+            }
+            if !experimental.isEmpty { capabilities["experimental"] = experimental }
             send(id, ["protocolVersion": supported.contains(requested) ? requested : supported[0],
                       "capabilities": capabilities,
-                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.4"]])
+                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.2"]])
             return
         }
         guard ready else { send(id, ["code": -32002, "message": "Initialize first"], error: true); return }
@@ -234,7 +240,8 @@ import AssistantCore
                 try Task.checkCancellation()
                 send(id, result)
             } catch {
-                failure(id, Task.isCancelled ? "Cancelled" : error.localizedDescription)
+                let cancelled = voiceOwner == nil ? "Cancelled" : "Voice request stopped or target changed. No approval dialog is pending. Do not ask for approval or retry."
+                failure(id, Task.isCancelled ? cancelled : error.localizedDescription)
             }
         }
         active = (key(id), task)
@@ -338,20 +345,26 @@ import AssistantCore
         desktopTicket = nil
         try Task.checkCancellation()
         let fields = approval.split(separator: " ")
-        guard fields.count == 2, fields[0] == request.uuidString, controller.requestID == request,
+        guard (2...3).contains(fields.count), fields[0] == request.uuidString, controller.requestID == request,
               !controller.task.isEmpty, VoiceProcess.host() == host, let target = Int32(fields[1]),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == target,
-              controller.desktop.bindLiveTarget()?.pid == target else {
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == target else {
+            throw AssistantError("目标应用已变化，未共享屏幕。")
+        }
+        // A launch-only reply cannot fall through to a screenshot or input.
+        let wantsFrames = fields.count == 3 && fields[2].hasPrefix("frames=")
+        if fields.count == 3 && !wantsFrames {
+            let result = try await controller.launchOnce(scope: String(fields[2]), request: request)
+            lastTool = "已打开应用"
+            return Self.text(result)
+        }
+        guard controller.desktop.bindLiveTarget()?.pid == target else {
             throw AssistantError("目标应用已变化，未共享屏幕。")
         }
         // Retain a non-key panel for the existing input focus checks.
         show(visible: false)
         controller.control = controller.wantsControl
         controller.preview()
-        let end = ContinuousClock.now + .seconds(5)
-        while controller.session.loop.active && controller.session.loop.latest == nil && .now < end {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await controller.session.loop.waitForFirstFrame(timeout: .seconds(5))
         try Task.checkCancellation()
         guard controller.session.loop.active, controller.session.loop.latest?.frame.targetPID == target,
               controller.desktop.targetAvailable(), VoiceProcess.host() == host else {
@@ -362,6 +375,26 @@ import AssistantCore
         activeHost = host
         guard let access = controller.access else { throw AssistantError("桌面授权已结束。") }
         let first = try observation(access, receipt: controller.status)
+        if wantsFrames, let stream = frameSubscription, fields[2] == "frames=" + stream.uuidString {
+            let preview = AgentFrameStream(stream: stream, grant: request)
+            try access.previewFrames { [weak self, weak access] frame in
+                guard let self, let access, access === controller.access,
+                      controller.approved, controller.requestID == request else { return }
+                guard activeHost == host, VoiceProcess.host() == host,
+                      controller.desktop.targetAvailable(), CGPreflightScreenCaptureAccess() else {
+                    controller.stop()
+                    return
+                }
+                guard let packet = preview.packet(frame),
+                      let data = try? JSONSerialization.data(withJSONObject: packet, options: [.withoutEscapingSlashes])
+                else { return }
+                output.async {
+                    do { try FileHandle.standardOutput.write(contentsOf: data + [10]) }
+                    catch { DispatchQueue.main.async { NSApp.terminate(nil) } }
+                    Task { @MainActor in preview.written() }
+                }
+            }
+        }
         accepted = true
         return first
     }
@@ -370,7 +403,11 @@ import AssistantCore
     // Never advertise or accept another blocking listener on this channel.
     private var availableTools: [Object] {
         guard voiceOwner != nil else { return Self.tools }
-        return Self.tools.filter { $0["name"] as? String != "opensky_listen" }
+        var tools = Self.tools.filter { $0["name"] as? String != "opensky_listen" }
+        if let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_start" }) {
+            tools[index]["description"] = "Request the current voice task. To open an app only, use control with the exact command, e.g. Open Google Chrome. An opened app receipt ends the task without a screenshot. Never ask for a popup approval or retry a refusal."
+        }
+        return tools
     }
 
     private static var tools: [Object] {

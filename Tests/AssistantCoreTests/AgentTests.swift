@@ -4,9 +4,11 @@ import Testing
 
 @MainActor private final class AgentDevice: LiveDevice {
     var issued: [Action] = []
+    var onIssue: (() -> Void)?
     func performLive(_ action: Action, on frame: Frame, validate: @escaping @MainActor () throws -> Void) async throws {
         try validate()
         issued.append(action)
+        onIssue?()
     }
 }
 
@@ -21,6 +23,119 @@ import Testing
         let loop = LiveLoop(device: device)
         loop.start(planner: nil, live: live, automatic: live)
         return (loop, AgentAccess(loop: loop))
+    }
+
+    @Test func livePreviewRespectsGrantAndKeepsObservationTicket() async throws {
+        let (loop, bridge) = setup()
+        loop.ingest(try sample(1))
+        #expect(throws: AssistantError.self) { try bridge.previewFrames { _ in } }
+        try bridge.grant()
+        var previews = [Data]()
+        try bridge.previewFrames { previews.append($0.jpeg) }
+        let ticket = try bridge.observe()
+        loop.ingest(try sample(1))
+        let input = Task { try await bridge.perform(id: ticket.id, action: .type("one")) }
+        for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(loop.phase == .observing)
+        loop.ingest(try sample(222))
+        _ = try await input.value
+        #expect(device.issued == [.type("one")])
+        #expect(previews == [Data([1]), Data([222])])
+        loop.stop()
+        loop.start(planner: nil, live: true, automatic: true)
+        loop.ingest(try sample(9))
+        #expect(previews.count == 2 && !bridge.authorized)
+        loop.stop()
+    }
+
+    @Test func firstFrameWaitDoesNotGrantAccess() async throws {
+        let (loop, bridge) = setup()
+        try await loop.waitForFirstFrame(timeout: .milliseconds(1))
+        #expect(loop.latest == nil && !bridge.authorized)
+        let frame = try sample(3)
+        let producer = Task { @MainActor in loop.ingest(frame) }
+        try await loop.waitForFirstFrame(timeout: .seconds(1))
+        await producer.value
+        #expect(loop.latest?.frame.jpeg == frame.frame.jpeg && !bridge.authorized)
+        #expect(throws: AssistantError.self) { try bridge.observe() }
+        loop.stop()
+    }
+
+    @Test func firstFrameFromRestartCannotCompleteOldWait() async throws {
+        let (loop, _) = setup()
+        let frame = try sample(3)
+        let restart = Task { @MainActor in
+            loop.stop()
+            loop.start(planner: nil, live: true, automatic: true)
+            loop.ingest(frame)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await loop.waitForFirstFrame(timeout: .seconds(1))
+        }
+        await restart.value
+        #expect(loop.active && loop.latest != nil)
+        loop.stop()
+    }
+
+    @Test func feedbackInterruptedByTakeoverCannotReportSuccess() async throws {
+        let (loop, bridge) = setup()
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let frame = try bridge.observe()
+        let input = Task { try await bridge.perform(id: frame.id, action: .type("one")) }
+        for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(loop.phase == .observing)
+        loop.userTookOver()
+        loop.ingest(try sample(6))
+        await #expect(throws: AssistantError.self) { try await input.value }
+        #expect(device.issued == [.type("one")])
+        #expect(loop.phase == .ready && bridge.authorized)
+        loop.stop()
+    }
+
+    @Test func cancellingFeedbackReleasesWaitAndConsumesTicket() async throws {
+        let (loop, bridge) = setup()
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let frame = try bridge.observe()
+        let input = Task { try await bridge.perform(id: frame.id, action: .type("one")) }
+        for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(loop.phase == .observing)
+        input.cancel()
+        await #expect(throws: CancellationError.self) { try await input.value }
+        #expect(loop.phase == .ready)
+        await #expect(throws: AssistantError.self) { try await bridge.perform(id: frame.id, action: .type("replay")) }
+        #expect(device.issued == [.type("one")])
+        loop.stop()
+    }
+
+    @Test func correctionCanStopTheNextMovingTargetClick() async throws {
+        let (loop, bridge) = setup()
+        loop.followsMovingTarget = true
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let first = try bridge.observe()
+        let blue = Action.click(try Position(x: 0.1, y: 0.2))
+        let next = Action.click(try Position(x: 0.8, y: 0.2))
+        // Deliver a changed frame during the first click. Submit the repeat
+        // in the same main-actor turn as feedback, before any scheduler delay.
+        device.onIssue = { [weak loop] in
+            do { loop?.ingest(try self.sample(2)) } catch { Issue.record(error) }
+        }
+        defer { device.onIssue = nil }
+        var pending: LivePhase?
+        loop.onFeedback = { [weak loop] _ in
+            guard let loop, let latest = loop.latest else { return }
+            let token = loop.beginModelTurn("repeat", frame: latest)
+            do { try loop.modelResult(next, start: .now, token: token) }
+            catch { Issue.record(error) }
+            pending = loop.phase
+            loop.stop()
+        }
+        await #expect(throws: AssistantError.self) { try await bridge.perform(id: first.id, action: blue) }
+        #expect(pending == .proposed)
+        try await Task.sleep(for: .milliseconds(90))
+        #expect(device.issued == [blue])
     }
 
     @Test func noFrameBeforeApprovalAndNoControlInPreview() async throws {

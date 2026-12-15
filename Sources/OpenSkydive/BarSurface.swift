@@ -1,10 +1,66 @@
 import AssistantCore
 import SwiftUI
 
+/// One pass per successful microphone start. Only unmet permissions can open
+/// Settings. Finishing the pass leaves no timer that can undo a later revoke.
+@MainActor @Observable final class MicAccess {
+    private(set) var started = false
+    private(set) var openedSettings = false
+    private(set) var missing: SystemPrivacy?
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        started = false
+        openedSettings = false
+        missing = nil
+    }
+
+    func start(for route: VoiceRoute, current: @escaping @MainActor () -> Bool,
+               check: @escaping @MainActor () -> SystemPrivacy? = { SystemPrivacy.missing(forControl: true) },
+               request: @escaping @MainActor (SystemPrivacy) async -> Void = { await $0.request() },
+               ready: @escaping @MainActor () -> Void) {
+        stop()
+        guard route.usesMicAccess, current() else { return }
+        started = true
+        guard let first = check() else { ready(); return }
+        openedSettings = true
+        missing = first
+        task = Task { [weak self] in
+            var prompted = Set<SystemPrivacy>()
+            while !Task.isCancelled, current(), let self {
+                let needed = check()
+                self.missing = needed
+                guard let needed else { ready(); return }
+                if prompted.insert(needed).inserted { await request(needed) }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+    }
+}
+
 @MainActor @Observable final class BarController {
+    let micAccess = MicAccess()
     let settings = ModelSettings()
     let session: LiveSession
     let talk = VoiceAgent()
+    var choosingAgent = false
+
+    // Picking a destination only changes the next voice session. Never
+    // redirect a live turn or send a pending draft to another connection.
+    func selectVoice(_ route: VoiceRoute?) {
+        guard choosingAgent, !busy, settings.brain == .agent else { return }
+        if case .linked(let peer) = route {
+            guard let token = peer.pushTicket, settings.directory.peers.contains(where: {
+                !$0.busy && $0.connectionKey == peer.connectionKey && $0.pushTicket == token
+            }) else { return }
+        }
+        settings.chooseVoice(route)
+        notice = ""
+        choosingAgent = false
+    }
+
     var voiceRoute: VoiceRoute? {
         if let selected = settings.voiceRoute { return selected }
         guard let peer = settings.directory.focus else { return nil }
@@ -16,17 +72,38 @@ import SwiftUI
 
     private func converse(_ route: VoiceRoute) {
         notice = ""
+        if SystemPrivacy.microphoneDenied {
+            notice = L("Allow OpenSkydive in System Settings → Privacy & Security → Microphone.")
+            SystemPrivacy.microphone.openSettings()
+            return
+        }
         talk.onFailure = { [weak self] error in
+            self?.micAccess.stop()
             self?.session.voice.stop()
             self?.notice = error
         }
         talk.connect(route, directory: settings.directory)
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
-        session.voice.startContinuous(language: settings.language,
+        let owner = talk.owner
+        let clips = route.sendClips ? SpeechClips() : nil
+        session.voice.startContinuous(language: settings.language, clips: clips,
+            onMedia: { [weak self] in self?.talk.microphone($0, owner: owner) },
+            onStarted: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.micAccess.start(for: route, current: { [weak self] in
+                    guard let self else { return false }
+                    return self.talk.owner == owner && self.talk.active && self.session.voice.busy
+                }, ready: { [weak self] in self?.talk.setDesktopAllowed(true) })
+            },
+            onSpeechDenied: { SystemPrivacy.speech.openSettings() },
+            onActivity: { [weak self] in self?.talk.voiceActivity() },
             onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
             onChange: { [weak self] in self?.talk.change($0) },
-            onStable: { [weak self] in self?.talk.stable($0) },
+            onStable: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.stable($0, clip: clips?.current)
+            },
             onStop: { [weak self] in self?.stop() },
             onFailure: { [weak self] reason in self?.stop(); self?.notice = reason })
     }
@@ -40,9 +117,12 @@ import SwiftUI
 
     init(desktop: MacDesktop) {
         session = LiveSession(desktop: desktop)
-        talk.targetProvider = { [weak desktop] in
-            guard let pid = desktop?.bindLiveTarget()?.pid else { return nil }
-            return NSRunningApplication(processIdentifier: pid)
+        talk.control = SessionControl(desktop: desktop)
+        talk.targetProvider = { [weak desktop, weak micAccess] in
+            guard let pid = desktop?.bindLiveTarget()?.pid, let app = NSRunningApplication(processIdentifier: pid) else { return nil }
+            // Opening the privacy pane must never select it for pending input.
+            if micAccess?.openedSettings == true && app.bundleIdentifier == "com.apple.systempreferences" { return nil }
+            return app
         }
     }
 
@@ -156,6 +236,8 @@ import SwiftUI
     }
 
     func stop() {
+        choosingAgent = false
+        micAccess.stop()
         if talk.active { talk.stop() }
         if drafting { finishDraft() }
         usage = nil
@@ -191,7 +273,7 @@ import SwiftUI
         } else if settings.brain == .agent {
             if drafting || (settings.voiceRoute == nil && settings.directory.focus?.voiceTicket != nil) { agentMic() }
             else if let voiceRoute { converse(voiceRoute) }
-            else { notice = L("Choose a session in Agents first.") }
+            else { choosingAgent = true }
         } else if !loop.active {
             begin(mic: true)
         } else if session.conversation?.state != .connecting {
@@ -333,12 +415,14 @@ struct BarSurface: View {
                         HStack(spacing: 6) {
                             Image(systemName: "waveform")
                             Text(route.name).fontWeight(.semibold)
-                            Text(route.label).foregroundStyle(.secondary)
+                            let textOnly = route.sendClips && bar.talk.submitted > 0 && !bar.talk.sentClip
+                            Text(textOnly ? L("Text only") : route.label).foregroundStyle(.secondary)
                             Spacer()
                             Text(session.voice.echoCancellation ? L("Echo cancellation on") : L("Headphones recommended"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }.lineLimit(1)
-                        Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? L("Preparing microphone…") : session.voice.hint) : bar.talk.heard)
+                        let hint = route.liveMedia && bar.talk.ready ? L("Live audio") : session.voice.hint
+                        Text(verbatim: bar.talk.heard.isEmpty ? (hint.isEmpty ? L("Preparing microphone…") : hint) : bar.talk.heard)
                             .font(.system(size: 15, weight: .medium)).lineLimit(2)
                         if !bar.talk.answer.isEmpty {
                             Divider()
@@ -388,10 +472,19 @@ struct BarSurface: View {
             if talk.desktopAllowed {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(talk.desktopSharing ? L("Sharing main display") : L("Automation allowed this session")).fontWeight(.semibold)
-                    Text(L("View screen, click and type as needed until mic is off")).font(.caption).foregroundStyle(.secondary)
+                    Text(talk.selectedSession == nil ? L("View screen, click and type as needed until mic is off")
+                         : L("Local shortcuts · “Click label Help” or “Type text Hello”"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Button(L("Revoke")) { talk.setDesktopAllowed(false) }.buttonStyle(.bordered)
+            } else if talk.route?.usesMicAccess == true {
+                if let missing = bar.micAccess.missing {
+                    Text(L("Enable %@", missing.title)).frame(maxWidth: .infinity, alignment: .leading)
+                    Button(L("Open Settings")) { missing.openSettings() }.buttonStyle(.bordered)
+                } else {
+                    Text(bar.micAccess.started ? L("Desktop control is off.") : L("Preparing microphone…"))
+                }
             } else {
                 Text(L("Allow %@ and its model to see the full main display, click and type in the active app until you turn off the mic.", talk.route?.name ?? "Agent"))
                     .font(.system(size: 12)).lineLimit(3).fixedSize(horizontal: false, vertical: true)

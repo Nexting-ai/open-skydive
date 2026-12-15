@@ -100,6 +100,7 @@ struct FloatingBar: View {
     let stop: () -> Void
     let close: () -> Void
     @State private var hovering = false
+    @State private var hoveringPicker = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var options: ModelSettings { bar.settings }
     private var directory: AgentDirectory { options.directory }
@@ -220,11 +221,11 @@ struct FloatingBar: View {
     }
 
     private var agentControl: some View {
-        Button {
-            directory.showConnections = UUID()
-            settings()
+        @Bindable var controller = bar
+        return Button {
+            bar.choosingAgent.toggle()
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 7) {
                 if let route = options.voiceRoute {
                     AgentMark(name: route.name, size: 29)
                     VStack(alignment: .leading, spacing: 3) {
@@ -250,24 +251,41 @@ struct FloatingBar: View {
                         }.font(.system(size: 11)).foregroundStyle(secondaryInk)
                     }
                 } else {
-                    Text(L("Connect agent")).font(.system(size: 15, weight: .semibold))
-                    Spacer(minLength: 0)
-                    HStack(spacing: 6) {
-                        ForEach(directory.installed.prefix(2)) { item in
-                            AgentMark(name: item.name, size: 21).accessibilityHidden(true)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text(L("Choose agent or session")).fixedSize()
+                            Spacer(minLength: 1)
+                            ForEach(directory.installed.prefix(2)) { item in
+                                AgentMark(name: item.name, size: 18).accessibilityHidden(true)
+                            }
                         }
-                    }
+                        Text(L("Choose agent or session")).lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.font(.system(size: 14, weight: .semibold))
                 }
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(secondaryInk)
-            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: 42).contentShape(Capsule())
-        }.help(L("Select an agent or inspect connections"))
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(secondaryInk)
+            }.padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, alignment: .leading).frame(height: 42)
+                .background(.primary.opacity(hoveringPicker || bar.choosingAgent ? 0.12 : 0.055), in: Capsule())
+                .contentShape(Capsule())
+        }.disabled(bar.drafting)
+        .help(L("Choose agent or session"))
+        .onHover { hoveringPicker = $0 }
         .accessibilityLabel(agentLabel)
+        .popover(isPresented: $controller.choosingAgent, arrowEdge: .bottom) {
+            AgentChooser(bar: bar) {
+                bar.choosingAgent = false
+                directory.showConnections = UUID()
+                settings()
+            }
+        }
     }
 
     private var agentLabel: String {
         if let route = options.voiceRoute { return route.name + " " + route.label }
         if let peer { return peer.name + " " + AgentPeer.localizedStatus(peer.phase) + " " + peer.code }
-        return L("Connect agent")
+        return L("Choose agent or session")
     }
 
     private func agentDetail(_ peer: AgentPeer) -> String {
@@ -311,9 +329,27 @@ struct FloatingBar: View {
                         .foregroundStyle(scheme == .dark ? Color.black : .white)
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
-        }.help(bar.talk.active ? L("End conversation") : expanded ? L("Voice input") :
-            bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) ? L("Local voice draft") : L("Continuous chat sends dictated text to the selected agent and uses its quota."))
+        }.help(microphoneHelp)
             .accessibilityLabel(listening ? L("Turn off mic") : L("Microphone"))
+    }
+
+    private var microphoneHelp: String {
+        if bar.talk.active { return L("End conversation") }
+        if expanded { return L("Voice input") }
+        if bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) {
+            return L("Local voice draft")
+        }
+        if bar.voiceRoute?.sendClips == true {
+            return L("Allow %@ and its model to see the full main display, click and type in the active app until you turn off the mic.", "Codex")
+                + " " + L("Send voice clips with text when supported. Background sound may be included.")
+        }
+        if bar.voiceRoute?.usesMicAccess == true {
+            return L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
+        }
+        if bar.voiceRoute?.liveMedia == true {
+            return L("Shares mic and background sounds with this agent. Desktop sharing also streams images.")
+        }
+        return L("Continuous chat sends dictated text to the selected agent and uses its quota.")
     }
 }
 
@@ -326,4 +362,113 @@ private struct BarDragRegion: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Grip { Grip() }
     func updateNSView(_ nsView: Grip, context: Context) {}
+}
+
+/// Only load local conversation history after the user chooses its client.
+struct AgentChooser: View {
+    let bar: BarController
+    let manage: () -> Void
+    @State private var client: InstalledAgent?
+    private var directory: AgentDirectory { bar.settings.directory }
+    private var agents: [InstalledAgent] { directory.installed.filter { $0.voiceExecutable != nil } }
+    private var connections: [AgentPeer] { directory.peers.filter { !$0.busy && $0.pushTicket != nil } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let item = client, let engine = LocalSession.Engine(executable: item.executable) {
+                HStack {
+                    Button { client = nil } label: {
+                        Image(systemName: "chevron.left").frame(width: 26, height: 26)
+                    }.buttonStyle(.plain).accessibilityLabel(L("Choose agent"))
+                    AgentMark(name: item.name, size: 24)
+                    Text(item.name).font(.headline)
+                    Spacer()
+                    newChat(item)
+                }
+                if #available(macOS 26.0, *), item.executable == "codex" {
+                    Toggle(isOn: Binding(get: { item.sendClips }, set: { client?.sendClips = $0 })) {
+                        Text(L("Send voice clips with text when supported. Background sound may be included."))
+                            .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Divider()
+                ScrollView {
+                    SessionPicker(engine: engine, initial: nil, compact: true) { session in
+                        bar.selectVoice(.managed(item, session: session))
+                    }.id(engine.rawValue).padding(.horizontal, 2)
+                }.frame(height: 320)
+            } else {
+                HStack {
+                    Text(L("Choose agent or session")).font(.headline)
+                    Spacer()
+                    Button(action: manage) {
+                        Image(systemName: "gearshape").frame(width: 26, height: 26)
+                    }.buttonStyle(.plain).help(L("Settings")).accessibilityLabel(L("Settings"))
+                }
+                if agents.isEmpty && connections.isEmpty {
+                    Text(L("No voice agents detected.")).foregroundStyle(.secondary)
+                    Button(L("Add connection"), action: manage)
+                } else {
+                    ViewThatFits(in: .vertical) {
+                        choices.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { choices }
+                    }.frame(maxHeight: 322)
+                }
+                Divider()
+                if bar.settings.voiceRoute != nil {
+                    Button(L("Use the supported agent in the bar")) { bar.selectVoice(nil) }
+                        .buttonStyle(.link)
+                } else {
+                    Label(L("Choose first, then tap the mic to talk."), systemImage: "mic")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }.padding(16).frame(width: 380)
+            .onExitCommand { bar.choosingAgent = false }
+    }
+
+    private var choices: some View {
+        VStack(spacing: 5) {
+            ForEach(agents) { item in
+                let canResume = LocalSession.Engine(executable: item.executable) != nil
+                HStack(spacing: 8) {
+                    Button {
+                        if canResume { client = item }
+                        else { bar.selectVoice(.managed(item)) }
+                    } label: {
+                        HStack(spacing: 9) {
+                            AgentMark(name: item.name, size: 26)
+                            Text(item.name).fontWeight(.medium)
+                            if bar.settings.voiceRoute?.name == item.name {
+                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                            }
+                            Spacer(minLength: 0)
+                        }.frame(height: 40).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(item.name)
+                    newChat(item)
+                    if canResume {
+                        Button(L("Choose session")) { client = item }
+                            .accessibilityLabel(item.name + " · " + L("Choose session"))
+                    }
+                }.padding(.horizontal, 9)
+                    .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 11))
+            }
+            ForEach(connections, id: \.connectionKey) { peer in
+                Button { bar.selectVoice(.linked(peer)) } label: {
+                    HStack {
+                        AgentMark(name: peer.name, size: 24)
+                        Text(peer.name).lineLimit(1)
+                        Text(peer.code).font(.caption.monospaced())
+                        Spacer()
+                        Text(L("Direct voice")).foregroundStyle(.secondary)
+                    }.padding(9).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func newChat(_ item: InstalledAgent) -> some View {
+        Button(L("New chat")) { bar.selectVoice(.managed(item)) }
+            .accessibilityLabel(item.name + " · " + L("New chat"))
+    }
 }

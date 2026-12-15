@@ -71,7 +71,12 @@ private final class AudioSink: @unchecked Sendable {
     @ObservationIgnored private var startup: Task<Void, Never>?
     @ObservationIgnored private var configurationObserver: NSObjectProtocol?
 
+    private var mediaSink: (@MainActor (Data) -> Void)?
+    private var earlyActivity: (@MainActor () -> Void)?
+
     func stop() {
+        earlyActivity = nil
+        mediaSink = nil
         generation = UUID()
         startup?.cancel()
         startup = nil
@@ -127,6 +132,11 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     func startContinuous(language: String,
+                         clips: SpeechClips? = nil,
+                         onMedia: (@MainActor (Data) -> Void)? = nil,
+                         onStarted: @escaping @MainActor () -> Void = {},
+                         onSpeechDenied: @escaping @MainActor () -> Void = {},
+                         onActivity: @escaping @MainActor () -> Void = {},
                          onSpeechBegan: @escaping @MainActor () -> Void = {},
                          onChange: @escaping @MainActor (String) -> Void,
                          onStable: @escaping @MainActor (String) -> Void,
@@ -134,6 +144,8 @@ private final class AudioSink: @unchecked Sendable {
                          onFailure: @escaping @MainActor (String) -> Void) {
         guard !busy else { onFailure("已有听写任务，请先结束。"); return }
         self.language = language
+        earlyActivity = onActivity
+        mediaSink = onMedia
         failure = onFailure
         let stopped: @MainActor () -> Void = { [weak self] in
             self?.stop()
@@ -154,19 +166,20 @@ private final class AudioSink: @unchecked Sendable {
                     }
                     let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
                     continuous = turns
-                    let stream = try await LocalTranscriber(locale: locale, turns: turns, failed: fail)
+                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
                     closeStream = { mic.stop(); stream.cancel() }
                     try await mic.start(deviceID: deviceID, echoCancellation: true, onPCM: { [weak self] pcm in
                         guard let self, self.generation == id else { return }
                         self.level = Self.meter(pcm)
-                        do { try stream.feed(pcm) }
+                        do { try stream.feed(pcm, onMedia: self.mediaSink) }
                         catch { fail(error.localizedDescription) }
                     }, onError: fail)
                     guard generation == id else { return }
                     echoCancellation = mic.echoCancellationActive
                     hint = L("Dictating locally. Say “stop” to end.")
+                    onStarted()
                 } catch {
                     if generation == id { failed(error.localizedDescription) }
                 }
@@ -176,7 +189,7 @@ private final class AudioSink: @unchecked Sendable {
             guard generation == id else { return }
             continuous = ContinuousTurns(onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
             busy = false
-            begin()
+            begin(onStarted: onStarted, onSpeechDenied: onSpeechDenied)
         }
     }
 
@@ -194,7 +207,8 @@ private final class AudioSink: @unchecked Sendable {
         report?(message)
     }
 
-    private func begin() {
+    private func begin(onStarted: @escaping @MainActor () -> Void = {},
+                       onSpeechDenied: @escaping @MainActor () -> Void = {}) {
         guard !busy else { return }
         busy = true
         prefix = text
@@ -209,6 +223,8 @@ private final class AudioSink: @unchecked Sendable {
                       Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
                     throw AssistantError(L("Open OpenSkydive.app to dictate. The command line cannot use dictation."))
                 }
+                // The local SpeechAnalyzer path never needs this permission.
+                let previouslyDenied = SFSpeechRecognizer.authorizationStatus() == .denied
                 let status = await withCheckedContinuation { continuation in
                     SFSpeechRecognizer.requestAuthorization { @Sendable status in
                         continuation.resume(returning: status)
@@ -216,6 +232,7 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 guard id == generation else { return }
                 guard status == .authorized else {
+                    if previouslyDenied { onSpeechDenied() }
                     throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Speech Recognition."))
                 }
                 guard let recognizer = SFSpeechRecognizer(locale: language.isEmpty ? .current : Locale(identifier: language)),
@@ -238,6 +255,7 @@ private final class AudioSink: @unchecked Sendable {
                 if continuous != nil {
                     // Use the same 24 kHz front end on Macs without SpeechAnalyzer.
                     var foreground = ForegroundAudio()
+                    var activity = VoiceActivity(adaptive: true)
                     let pipe = try MicPipe(format: format, onPCM: { [weak self, weak engine] data in
                         guard let self, self.generation == id else { return }
                         guard RealtimeMic.usesDevice(selected, engine: engine),
@@ -246,7 +264,12 @@ private final class AudioSink: @unchecked Sendable {
                             return
                         }
                         self.level = Self.meter(data)
-                        do { try sink.append(foreground.process(data)) }
+                        do {
+                            let pcm = try foreground.process(data)
+                            for case .began in try activity.push(pcm) { self.earlyActivity?() }
+                            try sink.append(pcm)
+                            self.mediaSink?(pcm)
+                        }
                         catch { self.failed(error.localizedDescription) }
                     }, onError: { [weak self] message in
                         guard let self, self.generation == id else { return }
@@ -277,6 +300,7 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 echoCancellation = node.isVoiceProcessingEnabled
                 hint = continuous == nil && turns == nil ? L("Dictating locally. Edit when finished.") : L("Dictating locally. Say “stop” to end.")
+                onStarted()
             } catch {
                 guard generation == id else { return }
                 failed(error.localizedDescription)
@@ -350,6 +374,9 @@ private final class AudioSink: @unchecked Sendable {
     private var foreground = ForegroundAudio()
     private var evidence = SpeechEvidence()
     private var endpoint = VoiceActivity()
+    private var activity = VoiceActivity(adaptive: true)
+    private let onActivity: @MainActor () -> Void
+    private let clips: SpeechClips?
     private var samplesSeen: Int64 = 0
     private let failed: @MainActor (String) -> Void
     private var finalizing: Task<Void, Never>?
@@ -361,7 +388,7 @@ private final class AudioSink: @unchecked Sendable {
         return await SpeechTranscriber.installedLocales.first { $0.identifier == supported.identifier }
     }
 
-    init(locale: Locale, turns: ContinuousTurns,
+    init(locale: Locale, turns: ContinuousTurns, onActivity: @escaping @MainActor () -> Void, clips: SpeechClips? = nil,
          failed: @escaping @MainActor (String) -> Void) async throws {
         let module = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -370,7 +397,9 @@ private final class AudioSink: @unchecked Sendable {
               let converter = AVAudioConverter(from: source, to: target) else {
             throw AssistantError("无法转换本机听写音频。")
         }
+        self.clips = clips
         self.converter = converter
+        self.onActivity = onActivity
         self.failed = failed
         self.module = module
         analyzer = SpeechAnalyzer(modules: [module])
@@ -385,7 +414,13 @@ private final class AudioSink: @unchecked Sendable {
                         continue
                     }
                     let phrase = String(result.text.characters)
-                    turns.receive(phrase, final: result.isFinal)
+                    if result.isFinal, let clips {
+                        clips.withFinal(start: result.range.start.seconds, duration: result.range.duration.seconds) {
+                            turns.receive(phrase, final: true)
+                        }
+                    } else {
+                        turns.receive(phrase, final: result.isFinal)
+                    }
                     if result.isFinal { turns.beginRecognition() }
                 }
             } catch {
@@ -402,8 +437,11 @@ private final class AudioSink: @unchecked Sendable {
         init(_ input: AVAudioPCMBuffer?) { self.input = input }
     }
 
-    func feed(_ pcm: Data) throws {
-        try deliver(foreground.process(pcm))
+    func feed(_ pcm: Data, onMedia: (@MainActor (Data) -> Void)? = nil) throws {
+        let filtered = try foreground.process(pcm)
+        for case .began in try activity.push(filtered) { onActivity() }
+        try deliver(filtered)
+        onMedia?(filtered)
     }
 
     private func deliver(_ pcm: Data) throws {
@@ -414,6 +452,7 @@ private final class AudioSink: @unchecked Sendable {
         audio.frameLength = frames
         pcm.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: Int(frames) * 2))
         evidence.append(pcm)
+        clips?.append(pcm)
         try convert(audio)
         samplesSeen += Int64(frames)
         for event in try endpoint.push(pcm) {
@@ -483,8 +522,9 @@ private final class AudioSink: @unchecked Sendable {
 extension Dictation {
     /// Replay clips through a single recognizer at microphone speed. No microphone,
     /// system input or desktop permissions are involved.
-    static func replay(files: [AVAudioFile], language: String,
+    static func replay(files: [AVAudioFile], language: String, clips: SpeechClips? = nil,
                        advance: @escaping @MainActor (Int) throws -> Bool,
+                       onActivity: @escaping @MainActor () -> Void = {},
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
                        onChange: @escaping @MainActor (String) -> Void,
                        onStable: @escaping @MainActor (String) -> Void,
@@ -495,7 +535,7 @@ extension Dictation {
         var stopped = false
         let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable) { stopped = true; onStop() }
         var problem: String?
-        let stream = try await LocalTranscriber(locale: locale, turns: turns) { problem = $0 }
+        let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }
         var filter = MicrophoneFilter()
         var next = ContinuousClock.now

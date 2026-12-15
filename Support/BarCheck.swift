@@ -5,6 +5,46 @@ import SwiftUI
 /// Run the actual floating view and model picker in memory, without acquiring
 /// the screen, a microphone, or a window in another application.
 @main @MainActor struct BarCheck {
+    static func checkLiveMedia() async throws {
+        let codec = ACPVoice(root: "/", bridge: "", owner: UUID(), liveMedia: true)
+        let early = codec.receive(["id":2,"result":["sessionId":"early"]])
+        precondition(early["error"] != nil && codec.audio == nil)
+        let ordinary = codec.receive(["id":1,"result":["protocolVersion":1,"agentCapabilities":["promptCapabilities":["audio":true]] as VoiceJSON] as VoiceJSON])
+        precondition(ordinary["error"] != nil && codec.audio == nil)
+        let peer = AgentDirectory()
+        let voice = VoiceAgent()
+        defer { voice.stop() }
+        func wait(_ test: () -> Bool) async throws {
+            let end = ContinuousClock.now + .seconds(6)
+            while !test() {
+                guard voice.active, ContinuousClock.now < end else { throw AssistantError("Live fixture timeout") }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        let path = URL(fileURLWithPath: "Support/mock-live-acp").path
+        let pcm = Data(repeating: 42, count: 960)
+        var previous = UUID()
+        for live in [false, true, true] {
+            let client = InstalledAgent(name: "Fixture", executable: path, company: "ACP", liveMedia: live)
+            let route = VoiceRoute.managed(client)
+            precondition(!route.usesMicAccess && route.liveMedia == live)
+            voice.connect(route, directory: peer)
+            let owner = voice.owner
+            voice.microphone(pcm, owner: owner)
+            try await wait { voice.ready }
+            voice.microphone(pcm, owner: previous)
+            voice.microphone(pcm, owner: owner)
+            voice.microphone(pcm, owner: owner)
+            voice.stable("test")
+            try await wait { voice.completed == 1 }
+            precondition(voice.answer == (live ? "960" : "0") && voice.submitted == 1)
+            voice.stop()
+            voice.microphone(pcm, owner: owner)
+            previous = owner
+        }
+        print("Live ACP passed: opt-in, session negotiation, packet order, prompt boundary, stop and stale mic.")
+    }
+
     static func checkAgentVoice(_ bar: BarController) async throws {
         let proc = Process(), input = Pipe(), output = Pipe()
         proc.executableURL = Bundle.main.executableURL
@@ -69,7 +109,17 @@ import SwiftUI
         guard let online = AgentDirectory.request(proc.processIdentifier), online.pushTicket != nil else {
             throw AssistantError("Missing opt-in voice channel")
         }
+        directory.sync([])
+        bar.choosingAgent = true
+        bar.selectVoice(.linked(online))
+        precondition(bar.choosingAgent && bar.settings.voiceRoute == nil)
         directory.sync([online])
+        bar.selectVoice(.linked(online))
+        precondition(!VoiceRoute.linked(online).usesMicAccess)
+        precondition(!bar.choosingAgent && bar.voiceRoute == .linked(online) && !bar.busy)
+        bar.choosingAgent = true
+        bar.selectVoice(nil)
+        precondition(bar.settings.voiceRoute == nil && bar.voiceRoute == .linked(online))
         let talk = bar.talk
         talk.connect(.linked(online), directory:directory)
         precondition(talk.active && talk.ready && !bar.listening)
@@ -88,6 +138,17 @@ import SwiftUI
         speech.receive("打开浏览器", final: true)
         try await Task.sleep(for: .milliseconds(60))
         precondition(talk.submitted == 0 && launches == 1 && talk.answer == "已打开 Browser")
+        talk.launchApplication = { command in
+            precondition(command == .chrome)
+            launches += 1
+            return "Google Chrome"
+        }
+        speech.beginRecognition()
+        speech.receive("帮我把 Chrome 打开")
+        precondition(launches == 1)
+        speech.receive("帮我把 Chrome 打开。", final: true)
+        try await Task.sleep(for: .milliseconds(60))
+        precondition(talk.submitted == 0 && launches == 2 && talk.answer == "已打开 Google Chrome")
         talk.change("帮我点一下")
         talk.stable("帮我点一下")
         try await Task.sleep(for:.milliseconds(240))
@@ -127,6 +188,52 @@ import SwiftUI
         try input.fileHandleForWriting.close()
         directory.sync([])
         print("Agent voice passed: scoped text, correction, no auto-recording, stale request, stop, cancellation.")
+    }
+
+    static func checkManagedLaunch() async throws {
+        if let url = LocalAppLauncher.resolve(.chrome) {
+            precondition(Bundle(url: url)?.bundleIdentifier == QuickLaunch.chrome.bundleID)
+            print("Resolved Chrome via Launch Services:", url.lastPathComponent)
+        }
+        let panel = AgentPanel()
+        let receiver = VoiceReceiver()
+        defer { panel.stop(); receiver.close() }
+        let ticket = try receiver.begin()
+        let owner = UUID()
+        try panel.request(client: "test", goal: "Open Google Chrome", control: true)
+        let peer = AgentPeer(pid: getpid(), id: panel.requestID, connectionID: panel.connectionID,
+                             client: "test", identity: AgentIdentity(), phase: "", busy: true, shared: false,
+                             control: false, activity: "", seconds: 0, voiceOwner: owner,
+                             desktopTicket: ticket, desktopGoal: panel.task)
+        do {
+            try await VoiceReceiver.authorize(peer, owner: UUID(), target: getpid(), launch: .chrome)
+            preconditionFailure("Wrong microphone owner")
+        } catch is AssistantError {}
+        let reply = Task { @MainActor in try await receiver.wait(from: getpid()) }
+        try await VoiceReceiver.authorize(peer, owner: owner, target: getpid(), launch: .chrome)
+        let fields = try await reply.value.split(separator: " ")
+        precondition(fields.count == 3 && fields[0] == panel.requestID.uuidString && Int32(fields[1]) == getpid())
+        func rejected(_ scope: String, _ id: UUID) async throws {
+            do {
+                _ = try await panel.launchOnce(scope: scope, request: id) { _ in preconditionFailure("Unexpected launch") }
+                preconditionFailure("Expected rejection")
+            } catch is AssistantError {}
+        }
+        try await rejected("launch=chrome", UUID())
+        try await rejected("launch=notes", panel.requestID)
+        let receipt = try await panel.launchOnce(scope: String(fields[2]), request: peer.id) { command in
+            precondition(command == .chrome)
+            return "Google Chrome"
+        }
+        precondition(receipt.contains("Opened Google Chrome") && panel.access == nil && !panel.session.loop.active)
+        try await rejected("launch=chrome", peer.id)
+        panel.stop()
+        try panel.request(client: "test", goal: "Open Chrome", control: false)
+        try await rejected("launch=chrome", panel.requestID)
+        panel.stop()
+        try panel.request(client: "test", goal: "Open Chrome and search", control: true)
+        try await rejected("launch=chrome", panel.requestID)
+        print("Managed launch passed: owner, socket, target, request, app, preview, compound task and replay.")
     }
 
     static func checkLaunchAccess() async throws {
@@ -169,6 +276,61 @@ import SwiftUI
         print("Local launch passed: confirmation, stale request, denial, failure, control scope, no desktop grant.")
     }
 
+    static func checkMicAccess() async throws {
+        let access = MicAccess()
+        let codex = VoiceRoute.managed(InstalledAgent.known.first { $0.executable == "codex" }!)
+        let claude = VoiceRoute.managed(InstalledAgent.known.first { $0.executable == "claude" }!)
+        var allowed = 0
+        var prompts: [SystemPrivacy] = []
+        var missing: SystemPrivacy?
+        var current = true
+        func start(_ route: VoiceRoute) {
+            access.start(for: route, current: { current }, check: { missing },
+                         request: { prompts.append($0) }, ready: { allowed += 1 })
+        }
+        func wait(_ condition: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(3)
+            while !condition() {
+                guard ContinuousClock.now < limit else { throw AssistantError("Permission test timed out") }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+        }
+        start(.managed(.init(name: "Codex", executable: "/tmp/other", company: "ACP")))
+        precondition(!access.started && allowed == 0)
+        start(codex)
+        start(claude)
+        precondition(allowed == 2 && prompts.isEmpty && access.missing == nil)
+        missing = .screen
+        start(claude)
+        try await wait { prompts == [.screen] }
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(prompts == [.screen] && access.missing == .screen && allowed == 2)
+        missing = .input
+        try await wait { prompts == [.screen, .input] }
+        missing = nil
+        try await wait { allowed == 3 }
+        precondition(access.missing == nil)
+        // A manual revoke after success must not be undone by another poll.
+        allowed = 0
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(allowed == 0)
+        missing = .input
+        start(codex)
+        try await wait { prompts.count == 3 }
+        current = false
+        missing = nil
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(allowed == 0)
+        current = true
+        missing = .screen
+        start(claude)
+        access.stop()
+        missing = nil
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(allowed == 0 && prompts.count == 3 && !access.started && access.missing == nil)
+        print("Mic access passed: both adapters, external isolation, sequential prompts, no repeats, recovery, revoke, stale owner and stop.")
+    }
+
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == "--mcp" { AgentServer.run(); return }
         _ = NSApplication.shared
@@ -193,14 +355,36 @@ import SwiftUI
             catch { print("FAIL", error.localizedDescription); exit(1) }
             return
         }
+        try await checkLiveMedia()
+        try await checkMicAccess()
         let settings = bar.settings
         precondition(settings.brain == .agent && settings.voice == .system && !settings.live)
         let host = NSHostingView(rootView: BarSurface(bar: bar, configure: {}, dismiss: {}, resize: { _ in }))
         host.layoutSubtreeIfNeeded()
         precondition(host.fittingSize == NSSize(width: 420, height: 96))
+        bar.microphone()
+        precondition(bar.choosingAgent && bar.notice.isEmpty && !bar.busy)
+        let quickChooser = NSHostingView(rootView: AgentChooser(bar: bar, manage: {}))
+        quickChooser.layoutSubtreeIfNeeded()
+        precondition(quickChooser.fittingSize.width == 380 && quickChooser.fittingSize.height <= 460)
+        bar.stop()
+        let first = InstalledAgent.known[0], second = InstalledAgent.known[1]
+        bar.selectVoice(.managed(first))
+        precondition(!bar.choosingAgent && settings.voiceRoute == nil)
+        for agent in [first, second] {
+            bar.choosingAgent = true
+            bar.selectVoice(.managed(agent))
+            precondition(bar.voiceRoute == .managed(agent) && !bar.choosingAgent)
+            precondition(!bar.busy && !bar.talk.active && !bar.talk.desktopAllowed && !settings.live)
+        }
+        bar.choosingAgent = true
+        bar.selectVoice(nil)
+        precondition(bar.voiceRoute == nil && !bar.busy)
+        print("Picker passed: missing destination, dismiss, select, switch and reset without mic or desktop.")
         bar.edit("输入 Sky42")
         bar.submit()
         precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")
+        try await checkManagedLaunch()
         try await checkLaunchAccess()
         try await checkAgentVoice(bar)
         let lab = Playground()

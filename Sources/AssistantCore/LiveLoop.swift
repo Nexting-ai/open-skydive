@@ -50,7 +50,9 @@ public enum LivePhase: Equatable, Sendable {
 /// Only this controller can turn a frozen observation into a one-shot model request
 /// or an approved input. Screen updates never grant either permission.
 @Observable @MainActor public final class LiveLoop {
-    public private(set) var phase = LivePhase.off
+    public private(set) var phase = LivePhase.off {
+        didSet { if phase == .ready { signal(.action) } }
+    }
     public private(set) var message = L("Not started")
     public private(set) var goal = ""
     public private(set) var draft = ""
@@ -70,6 +72,7 @@ public enum LivePhase: Equatable, Sendable {
     public var active: Bool { phase != .off }
     @ObservationIgnored var onInvalidate: (() -> Void)?
     @ObservationIgnored var onFeedback: ((Action) -> Void)?
+    @ObservationIgnored var onSample: ((Frame) -> Void)?
     @ObservationIgnored var onDisconnect: (() -> Void)?
     @ObservationIgnored public var targetAvailable: (() -> Bool)?
     @ObservationIgnored private var handsBusyUntil: ContinuousClock.Instant?
@@ -85,6 +88,10 @@ public enum LivePhase: Equatable, Sendable {
     @ObservationIgnored private var pendingConfirmation = false
     @ObservationIgnored private var actionStarted: ContinuousClock.Instant?
     @ObservationIgnored private var emitted = 0
+    // Local moving-target commands already check that the next location
+    // changed. Probe sooner, retaining the normal timeout for static screens.
+    @ObservationIgnored var followsMovingTarget = false
+    @ObservationIgnored private var repeatAfter: ContinuousClock.Instant?
 
     public init(device: any LiveDevice) { self.device = device }
 
@@ -97,6 +104,7 @@ public enum LivePhase: Equatable, Sendable {
         self.voiceApproval = live && voiceApproval && !self.automatic
         frames = 0
         emitted = 0
+        followsMovingTarget = false
         phase = .ready
         message = L("Waiting for the main display…")
     }
@@ -147,8 +155,9 @@ public enum LivePhase: Equatable, Sendable {
             return
         }
         currentActions.append(action)
-        if let until = handsBusyUntil, until > .now {
-            message = "你正在操作，等键鼠空闲。"
+        let nextRepeat = followsMovingTarget ? repeatAfter : nil
+        if let until = [handsBusyUntil, nextRepeat].compactMap({ $0 }).max(), until > .now {
+            message = until == handsBusyUntil ? "你正在操作，等键鼠空闲。" : L("Running. Stop or revise anytime.")
             worker = Task { [weak self] in
                 do { try await Task.sleep(until: until, clock: .continuous) } catch { return }
                 guard let self, self.generation == token else { return }
@@ -157,8 +166,60 @@ public enum LivePhase: Equatable, Sendable {
         } else { approve() }
     }
 
+    // Only an event crosses this boundary. The current frame stays in the
+    // loop and the caller must still check the target, grant and frame ID.
+    private enum Event { case firstFrame, action }
+    @ObservationIgnored private var waits: [UUID: (Event, AsyncStream<Void>.Continuation)] = [:]
+
+    private func signal(_ event: Event? = nil) {
+        for (kind, continuation) in waits.values where event == nil || event == kind {
+            continuation.finish()
+        }
+    }
+
+    private func wait(_ event: Event, timeout: Duration? = nil) async throws {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        waits[id] = (event, continuation)
+        let timer = timeout.map { duration in
+            Task {
+                do { try await Task.sleep(for: duration) } catch { return }
+                continuation.finish()
+            }
+        }
+        defer {
+            timer?.cancel()
+            waits[id] = nil
+        }
+        // Finishing the stream wakes the waiter even if it hasn't suspended yet.
+        for await _ in stream {}
+        try Task.checkCancellation()
+    }
+
+    public func waitForFirstFrame(timeout: Duration) async throws {
+        try Task.checkCancellation()
+        guard active, latest == nil else { return }
+        let token = generation
+        try await wait(.firstFrame, timeout: timeout)
+        guard token == generation else { throw CancellationError() }
+    }
+
+    func waitForAction(_ token: UUID) async throws {
+        guard token == generation, active, phase != .ready else { return }
+        do { try await wait(.action) }
+        catch {
+            if generation == token && active { interrupt() }
+            throw error
+        }
+    }
+
+    func completedAction(_ token: UUID) -> Bool {
+        generation == token && phase == .ready
+    }
+
     private func invalidate() {
         generation = UUID()
+        signal()
         worker?.cancel()
         worker = nil
         frozen = nil
@@ -175,6 +236,7 @@ public enum LivePhase: Equatable, Sendable {
     public func stop(_ reason: String = L("Stopped. Sent data and input cannot be recalled.")) {
         onDisconnect?()
         onDisconnect = nil
+        onSample = nil
         invalidate()
         goal = ""
         latest = nil
@@ -195,6 +257,7 @@ public enum LivePhase: Equatable, Sendable {
         refreshAfterInput = nil
         targetAvailable = nil
         handsBusyUntil = nil
+        repeatAfter = nil
         onEnd?()
     }
 
@@ -217,6 +280,9 @@ public enum LivePhase: Equatable, Sendable {
         }
         latest = sample
         frames += 1
+        onSample?(sample.frame)
+        guard active else { return }
+        if frames == 1 { signal(.firstFrame) }
         if frames == 1 && onFeedback == nil { message = L("Display connected. Type or speak a command.") }
         if phase == .observing {
             checkFeedback()
@@ -440,6 +506,13 @@ public enum LivePhase: Equatable, Sendable {
                     }
                 }
                 guard token == self.generation else { return }
+                // Overlap visual feedback with the voice detector's three
+                // 20 ms attack frames and one block of scheduling slack.
+                // Only repeats wait. Interrupts still invalidate the pending
+                // proposal, and approve() rechecks focus and the click target.
+                if self.followsMovingTarget, case .click = proposal {
+                    self.repeatAfter = .now + .milliseconds(80)
+                }
                 self.history.append(proposal)
                 if self.emitted >= TaskLoop.maxActions {
                     self.stop(L("Step 6 sent. Session ended. Verify the result."))
@@ -454,7 +527,7 @@ public enum LivePhase: Equatable, Sendable {
                 guard self.phase == .observing else { return }
                 if self.automatic, let refresh = self.refreshAfterInput {
                     // Static displays often deliver the last frame before the key-up.
-                    try await Task.sleep(for: .milliseconds(90))
+                    try await Task.sleep(for: .milliseconds(self.followsMovingTarget ? 30 : 90))
                     guard token == self.generation, self.phase == .observing else { return }
                     try await refresh()
                 }

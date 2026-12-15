@@ -18,7 +18,7 @@ bin="$(Support/swift-local build --show-bin-path)"
 objects=("$bin/AssistantCore.o")
 if [[ ! -f "${objects[0]}" ]]; then objects=("$bin"/AssistantCore.build/*.swift.o); fi
 swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -I "$bin" "${objects[@]}" \
-  Sources/OpenSkydive/{AgentSync,AgentTerminal,VoiceAgent,AgentVoice,Dictation,RealtimeMic,MacDesktop,GuideSession}.swift \
+  Sources/OpenSkydive/{AgentSync,AgentTerminal,VoiceAgent,AgentVoice,Dictation,RealtimeMic,LiveSession,SessionControl,MacDesktop,GuideSession}.swift \
   Support/{HandsFreeCheck,VoiceTargetCheck,AcceptanceTarget}.swift -o .build/talk/HandsFreeCheck
 if [[ ${1:-} == --claude ]]; then
     # Match the menu-bar app's lack of controlling terminal. An interactive
