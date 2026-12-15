@@ -527,3 +527,5 @@
 "Using agent · %@" = "Agente atual · %@";
 "Codex · Separate task" = "Codex · Tarefa separada";
 "New task for each step" = "Uma solicitação por etapa";
+"Quick actions for Codex and Claude Code (experimental)" = "Ações rápidas para Codex e Claude Code (experimental)";
+"Uses less reasoning on the next connection. Accuracy may drop." = "Menos raciocínio na próxima conexão. A precisão pode cair.";

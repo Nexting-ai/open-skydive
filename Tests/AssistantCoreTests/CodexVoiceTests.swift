@@ -49,12 +49,15 @@ import Testing
     }
 
     @Test func speechUsesOnlyVerifiedModelOnResumedThread() throws {
-        for mode in ["audio", "unsupported", "other", "error", "default"] {
+        for mode in ["audio", "unsupported", "other", "error", "default", "quick", "quick-other", "quick-high", "quick-error"] {
             let selected = UUID()
+            let quick = mode.hasPrefix("quick")
             let codec = CodexVoice(directory: "/fixture", executable: executable, owner: owner,
-                                   resumeID: selected, requestAudio: mode != "default")
+                                   resumeID: selected, requestAudio: !quick && mode != "default", quick: quick)
             let config = try outbound(reply(codec, codec.start()), "config/read")
             let resume = try outbound(reply(codec, config, ["config": Object()]), "thread/resume")
+            let paramsJSON = try JSONSerialization.data(withJSONObject: resume)
+            #expect(String(decoding: paramsJSON, as: UTF8.self).contains("--rulers") == quick)
             let thread: Object = ["id": selected.uuidString, "status": ["type": "idle"]]
             let check = try outbound(reply(codec, resume, ["thread":thread, "approvalPolicy":"never",
                 "sandbox":["type":"readOnly","networkAccess":false] as Object,
@@ -66,10 +69,11 @@ import Testing
                 let models = try outbound(ready, "model/list")
                 #expect((models["params"] as? Object)?["modelProvider"] as? String == "fixture")
                 #expect(codec.submit("before verification").isEmpty)
-                if mode == "error" {
+                if mode.hasSuffix("error") {
                     ready = codec.receive(["id":try #require(models["id"] as? Int), "error":["code":-32601]])
                 } else {
-                    let record: Object = ["model":mode == "other" ? "wrong" : "chosen",
+                    let record: Object = ["model":mode.hasSuffix("other") ? "wrong" : "chosen",
+                                          "supportedReasoningEfforts":[["reasoningEffort":mode == "quick-high" ? "high" : "low"]],
                                           "inputModalities":mode == "unsupported" ? ["text"] : ["text","audio"]]
                     ready = try reply(codec, models, ["data":[record]])
                 }
@@ -79,6 +83,7 @@ import Testing
             #expect(request["method"] as? String == "turn/start")
             let params = try #require(request["params"] as? Object)
             #expect(params["threadId"] as? String == selected.uuidString)
+            #expect(params["effort"] as? String == (mode == "quick" ? "low" : nil))
             let input = try #require(params["input"] as? [Object])
             #expect(input.first?["text"] as? String == "test")
             if mode == "audio" {

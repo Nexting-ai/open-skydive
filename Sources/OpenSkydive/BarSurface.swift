@@ -82,7 +82,7 @@ import SwiftUI
             self?.session.voice.stop()
             self?.notice = error
         }
-        talk.connect(route, directory: settings.directory)
+        talk.connect(route, directory: settings.directory, quick: settings.quickTurns)
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
         let owner = talk.owner

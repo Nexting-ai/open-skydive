@@ -21,6 +21,12 @@ import Foundation
         precondition(!args.contains("--dangerously-skip-permissions") && !args.contains("--allowedTools"))
         let config = args[args.firstIndex(of: "--mcp-config")! + 1]
         precondition(config.contains(owner) && config.contains(path))
+        precondition(!args.contains("--effort"))
+        let quick = ClaudeCodeVoice(executable: path, mcpConfig: config, quick: true).arguments
+        precondition(quick[quick.firstIndex(of: "--effort")! + 1] == "low")
+        precondition(quick[quick.firstIndex(of: "--mcp-config")! + 1] == config)
+        let demo = ClaudeCodeVoice(executable: path, mcpConfig: config, demoOnly: true, quick: true)
+        precondition(!demo.arguments.contains("--effort"))
         let chosen = UUID()
         let resumed = ClaudeCodeVoice(executable: path, mcpConfig: config, resumeID: chosen)
         precondition(resumed.arguments[resumed.arguments.firstIndex(of: "--resume")! + 1] == chosen.uuidString.lowercased())

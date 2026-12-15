@@ -218,7 +218,7 @@ extension InstalledAgent {
     init(demoOnly: Bool = false) { self.demoOnly = demoOnly }
     private let writer = DispatchQueue(label: "org.openskydive.voice.write")
 
-    func connect(_ route: VoiceRoute, directory: AgentDirectory, bridge: String = MCPSetup.executable) {
+    func connect(_ route: VoiceRoute, directory: AgentDirectory, bridge: String = MCPSetup.executable, quick: Bool = false) {
         stop()
         self.directory = directory
         if case .linked(let peer) = route, !matchesCurrent(peer) {
@@ -234,13 +234,13 @@ extension InstalledAgent {
         case .managed(let client, let session):
             do {
                 try session?.validate(for: client.executable)
-                try launch(client, bridge: bridge, session: session)
+                try launch(client, bridge: bridge, session: session, quick: quick)
             }
             catch { fail("无法启动 " + client.name + "。" + error.localizedDescription) }
         }
     }
 
-    private func launch(_ client: InstalledAgent, bridge: String, session: LocalSession?) throws {
+    private func launch(_ client: InstalledAgent, bridge: String, session: LocalSession?, quick: Bool) throws {
         guard let program = client.voiceExecutable else { throw AssistantError("未找到可执行文件。") }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("OpenSky-" + owner.uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
@@ -251,7 +251,7 @@ extension InstalledAgent {
         let initial: VoiceJSON
         switch client.executable {
         case "codex":
-            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID, requestAudio: route?.sendClips == true)
+            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID, requestAudio: route?.sendClips == true, quick: quick)
             codex = codec
             child.arguments = codec.arguments
             initial = codec.start()
@@ -259,7 +259,7 @@ extension InstalledAgent {
             if let session { child.currentDirectoryURL = URL(fileURLWithPath: session.project, isDirectory: true) }
             let config: VoiceJSON = ["mcpServers":["openskydive":["command":bridge, "args":["--mcp","--voice-owner",owner.uuidString]]]]
             let string = String(decoding: try JSONSerialization.data(withJSONObject: config), as: UTF8.self)
-            let codec = ClaudeCodeVoice(executable: bridge, mcpConfig: string, demoOnly: demoOnly, resumeID: session?.sessionID)
+            let codec = ClaudeCodeVoice(executable: bridge, mcpConfig: string, demoOnly: demoOnly, resumeID: session?.sessionID, quick: quick)
             claude = codec
             child.arguments = codec.arguments
             initial = codec.initialize()

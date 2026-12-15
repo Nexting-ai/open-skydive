@@ -42,6 +42,8 @@ Support/build-app && open .build/OpenSkydive.app
 
 **操作有多快？** 在[真实会话后台测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results)中，支持的简单口令由本机执行，说完到点中虚拟目标约 620 毫秒。让模型看图决定点击位置需要数秒。[查看 170 毫秒目标、抢点反例和视觉反应测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency)。
 
+**试用快速操作。** 连接前，在「语音」里打开「Codex 和 Claude Code 快速操作」。这个实验选项会请求减少推理，并在发给 Codex 的图片四周加上百分比刻度。每次点哪里仍由你选的 Agent 判断。不同任务的提速幅度不同，准确率也可能下降。[查看移动目标、相似按钮和语音改口的对照测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/agent-decisions)。
+
 ## 与 OpenAI Skydive 对比
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 将连续的屏幕视频和语音直接交给模型。OpenSkydive 根据所选 Agent 的接口传递信息。只支持文字的客户端需要先听写，支持录音附件的模型也未必能边听边推理。

@@ -527,3 +527,5 @@
 "Using agent · %@" = "Using agent · %@";
 "Codex · Separate task" = "Codex · Separate task";
 "New task for each step" = "New task for each step";
+"Quick actions for Codex and Claude Code (experimental)" = "Quick actions for Codex and Claude Code (experimental)";
+"Uses less reasoning on the next connection. Accuracy may drop." = "Uses less reasoning on the next connection. Accuracy may drop.";

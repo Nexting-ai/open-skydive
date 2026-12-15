@@ -527,3 +527,5 @@
 "Using agent · %@" = "使用中のエージェント · %@";
 "Codex · Separate task" = "Codex · 個別タスク";
 "New task for each step" = "ステップごとにリクエスト";
+"Quick actions for Codex and Claude Code (experimental)" = "Codex と Claude Code の高速操作（試験機能）";
+"Uses less reasoning on the next connection. Accuracy may drop." = "次の接続から推論量を減らします。精度が下がることがあります。";

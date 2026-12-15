@@ -527,3 +527,5 @@
 "Using agent · %@" = "사용 중인 에이전트 · %@";
 "Codex · Separate task" = "Codex · 별도 작업";
 "New task for each step" = "단계별로 새 요청";
+"Quick actions for Codex and Claude Code (experimental)" = "Codex 및 Claude Code 빠른 작업(실험적)";
+"Uses less reasoning on the next connection. Accuracy may drop." = "다음 연결부터 추론량을 줄입니다. 정확도가 떨어질 수 있습니다.";

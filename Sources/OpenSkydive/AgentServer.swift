@@ -21,7 +21,7 @@ import AssistantCore
     private let pushReceiver = VoiceReceiver()
     private let voiceOwner: UUID? = {
         let args = Array(CommandLine.arguments.dropFirst())
-        guard args.count == 3, args[1] == "--voice-owner" else { return nil }
+        guard args.count == 3 || (args.count == 4 && args.last == "--rulers"), args[1] == "--voice-owner" else { return nil }
         return UUID(uuidString: args[2])
     }()
     private var lastTool = "等待调用"
@@ -325,8 +325,11 @@ import AssistantCore
             throw AssistantError("前台应用或语音会话已变化，已停止共享。")
         }
         let frame = try access.observe()
-        var content: [Object] = [["type":"text","text":"frame_id=" + frame.id],
-                                 ["type":"image","mimeType":"image/jpeg","data":frame.jpeg.base64EncodedString()]]
+        let guided = voiceOwner != nil && CommandLine.arguments.last == "--rulers"
+            ? VisualGuide.render(frame.jpeg) : nil
+        let note = guided == nil ? "" : "\n" + VisualGuide.instruction
+        var content: [Object] = [["type":"text","text":"frame_id=" + frame.id + note],
+                                 ["type":"image","mimeType":"image/jpeg","data":(guided ?? frame.jpeg).base64EncodedString()]]
         if let receipt { content.insert(["type":"text","text":receipt], at:0) }
         return ["content":content]
     }

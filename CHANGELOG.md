@@ -1,5 +1,10 @@
 # OpenSkydive releases
 
+## Unreleased
+
+- Add an optional quick action mode in Voice for managed Codex and Claude Code conversations. Codex checks for low reasoning support before requesting it. Claude Code needs a CLI and model that accept `--effort low`. Turn the option off and reconnect if the client rejects that flag.
+- Show Codex percentage rulers outside the image in quick mode. The model chooses the point on the original image. Existing focus, frame and access checks still apply. The option defaults to off at launch.
+
 ## 0.8.5
 
 - Identify the current OpenSkydive tool namespace on every Codex connection, including resumed sessions.

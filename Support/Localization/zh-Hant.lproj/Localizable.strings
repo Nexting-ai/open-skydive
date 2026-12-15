@@ -527,3 +527,5 @@
 "Using agent · %@" = "目前使用 Agent · %@";
 "Codex · Separate task" = "Codex · 獨立任務";
 "New task for each step" = "每一步單獨請求";
+"Quick actions for Codex and Claude Code (experimental)" = "Codex 和 Claude Code 快速操作（實驗）";
+"Uses less reasoning on the next connection. Accuracy may drop." = "下次連線時減少推理，準確率可能下降。";
