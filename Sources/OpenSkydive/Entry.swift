@@ -80,6 +80,7 @@ private final class PillPanel: NSPanel {
         pill.title = L("OpenSkydive · Floating bar")
         pill.backgroundColor = .clear
         pill.hasShadow = false
+        pill.animationBehavior = .none
         pill.acceptsMouseMovedEvents = true
         position(pill, initial: true)
         let host = NSHostingView(rootView: BarSurface(bar: bar, configure: { [weak self] in self?.configure() },
@@ -155,8 +156,8 @@ private final class PillPanel: NSPanel {
     @objc private func hideBar() {
         stopAll()
         bar.settings.live = false
+        dockIcon.animate(pill, opening: false)
         pill.orderOut(nil)
-        dockIcon.setBarVisible(false)
         desktop.panel = nil
     }
 
@@ -166,11 +167,11 @@ private final class PillPanel: NSPanel {
     }
 
     func applicationDidHide(_ notification: Notification) {
-        dockIcon.setBarVisible(false)
+        if let pill { dockIcon.settle(pill, visible: false) }
     }
 
     func applicationDidUnhide(_ notification: Notification) {
-        dockIcon.setBarVisible(pill?.isVisible == true)
+        if let pill { dockIcon.settle(pill, visible: pill.isVisible) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -217,6 +218,7 @@ private final class PillPanel: NSPanel {
     }
 
     private func present(_ panel: NSPanel) {
+        let opening = panel === pill && !panel.isVisible && !panels.contains { $0.isVisible }
         if !panel.isVisible { stop() }
         for other in panels where other !== panel {
             other.orderOut(nil)
@@ -224,8 +226,12 @@ private final class PillPanel: NSPanel {
         desktop.panel = panel
         position(panel)
         NSApp.activate()
+        if opening {
+            dockIcon.animate(pill, opening: true)
+        } else {
+            dockIcon.settle(pill, visible: panel === pill)
+        }
         panel.makeKeyAndOrderFront(nil)
-        dockIcon.setBarVisible(panel === pill)
     }
 
     @objc private func showBar() {
@@ -289,6 +295,7 @@ private final class PillPanel: NSPanel {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let pill { dockIcon.settle(pill, visible: false) }
         stop()
         bar.settings.directory.stop()
         bar.settings.directory.revokeOnExit()
