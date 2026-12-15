@@ -15,6 +15,11 @@ public struct VoiceActivity: Sendable {
     private static let release = 17             // 340 ms
     private static let maxBytes = 750 * bytes   // 15 s including lookback
 
+    // Both the detector and the transcriber start at sample zero. Preserve
+    // the true onset even when one audio buffer spans several 20 ms frames.
+    private var processed = 0
+    public private(set) var latestOnset: Double?
+
     private var partial = Data()
     private var recent: [Data] = []
     private var segment = Data()
@@ -45,6 +50,7 @@ public struct VoiceActivity: Sendable {
             if partial.count == Self.bytes {
                 let frame = partial
                 partial = Data()
+                processed += Self.samples
                 consume(frame, into: &events)
             }
         }
@@ -77,6 +83,7 @@ public struct VoiceActivity: Sendable {
             for part in recent { segment.append(part) }
             recent.removeAll(keepingCapacity: true)
             loud = 0
+            latestOnset = Double(processed - Self.attack * Self.samples) / 24_000
             events.append(.began)
             return
         }

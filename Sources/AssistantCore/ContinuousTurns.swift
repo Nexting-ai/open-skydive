@@ -10,6 +10,7 @@ import Foundation
     private var began = false
     private let onChange: @MainActor (String) -> Void
     private let onStable: @MainActor (String) -> Void
+    private let onEarlierFinal: (@MainActor (String) -> Void)?
     private let onStop: @MainActor () -> Void
     private var timer: Task<Void, Never>?
     private var previous = ""
@@ -20,12 +21,14 @@ import Foundation
     public init(delay: Duration = .milliseconds(420), requireFinal: Bool = false,
                 onSpeechBegan: @escaping @MainActor () -> Void = {},
                 onChange: @escaping @MainActor (String) -> Void,
+                onEarlierFinal: (@MainActor (String) -> Void)? = nil,
                 onStable: @escaping @MainActor (String) -> Void,
                 onStop: @escaping @MainActor () -> Void) {
         self.requireFinal = requireFinal
         self.delay = delay
         self.onSpeechBegan = onSpeechBegan
         self.onChange = onChange
+        self.onEarlierFinal = onEarlierFinal
         self.onStable = onStable
         self.onStop = onStop
     }
@@ -44,7 +47,7 @@ import Foundation
         beginRecognition()
     }
 
-    public func receive(_ transcript: String, final: Bool = false) {
+    public func receive(_ transcript: String, final: Bool = false, newerActivity: Bool = false) {
         guard !closed else { return }
         let full = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         if full != previous {
@@ -76,7 +79,7 @@ import Foundation
                 }
             }
         }
-        if final { commit() }
+        if final { commit(newerActivity: newerActivity) }
     }
 
     private func clearPending() {
@@ -85,12 +88,13 @@ import Foundation
         pending = nil
     }
 
-    private func commit() {
+    private func commit(newerActivity: Bool = false) {
         guard !closed, let phrase = pending else { return }
         clearPending()
         began = false
         committed = previous
-        onStable(phrase)
+        if newerActivity, let onEarlierFinal { onEarlierFinal(phrase) }
+        else { onStable(phrase) }
     }
 
     // Ignore formatting changes when locating already delivered speech, but

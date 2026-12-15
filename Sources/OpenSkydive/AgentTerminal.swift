@@ -8,8 +8,15 @@ final class ClaudeCodeVoice {
     let arguments: [String]
     private var initializing: String?
     private var interrupting: String?
-    private var promptID: String?
+    // Claude can fold multiple stream-json user messages into one result, or
+    // consume a prefix now and the rest in a later turn. Never resend on doubt.
+    private static let maxReceiptIDs = 64
+    private var pendingIDs: [String] = []
+    private var speechCount = 0
+    private var needsReceipt = false
+    private var speechEnabled = false
     private var hasDeltas = false
+    private var currentOutput = false
 
     private let demoOnly: Bool
     private let resumeID: UUID?
@@ -26,9 +33,11 @@ final class ClaudeCodeVoice {
         // Neither the transcript nor the executable path is shell source.
         let persistence = resumeID.map { ["--resume", $0.uuidString.lowercased()] } ?? ["--no-session-persistence"]
         let responsive = quick && !demoOnly
+        speechEnabled = responsive && resumeID != nil
         let guidance = responsive ? """
 
         Live desktop control: start immediately when requested. Skip narration between actions.
+        Additional spoken messages may arrive during a task. Keep unrelated requests and apply corrections only to what changed. Never repeat an action already completed.
         Inspect each new picture yourself and use the center of the requested target, measured from the top left.
         If the message includes a live frame_id and picture, the desktop is already open.
         Skip opensky_start in this case and call opensky_act directly. Stop on stale or uncertain targets.
@@ -81,9 +90,32 @@ final class ClaudeCodeVoice {
     }
 
     func submit(_ text: String, jpeg: Data? = nil) -> Message {
-        let id = UUID().uuidString.lowercased()
-        promptID = id
+        guard pendingIDs.isEmpty, interrupting == nil else { return [:] }
         hasDeltas = false
+        currentOutput = !needsReceipt
+        speechCount = 0
+        return userMessage(text, jpeg: jpeg)
+    }
+
+    var waitingToSteerSpeech: Bool {
+        speechEnabled && !confirmed && !pendingIDs.isEmpty && interrupting == nil
+    }
+
+    var canSteerSpeech: Bool {
+        speechEnabled && confirmed && !pendingIDs.isEmpty && interrupting == nil
+            && speechCount + 1 < Self.maxReceiptIDs
+    }
+
+    func steerSpeech(_ text: String) -> Message? {
+        guard canSteerSpeech, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        speechCount += 1
+        needsReceipt = true
+        return userMessage(text, jpeg: nil)
+    }
+
+    private func userMessage(_ text: String, jpeg: Data?) -> Message {
+        let id = UUID().uuidString.lowercased()
+        pendingIDs.append(id)
         var content: Any = text
         if !demoOnly, let jpeg {
             let source = ["type":"base64","media_type":"image/jpeg","data":jpeg.base64EncodedString()]
@@ -97,7 +129,7 @@ final class ClaudeCodeVoice {
     func interrupt() -> Message {
         let key = UUID().uuidString
         interrupting = key
-        promptID = nil
+        pendingIDs.removeAll()
         return ["type": "control_request", "request_id": key, "request": ["subtype": "interrupt"]]
     }
 
@@ -112,7 +144,7 @@ final class ClaudeCodeVoice {
         var answer: Message = ["request_id": id]
         if let request = event["request"] as? Message, request["subtype"] as? String == "can_use_tool" {
             answer["subtype"] = "success"
-            if resumeID == nil || confirmed, promptID != nil, interrupting == nil,
+            if resumeID == nil || confirmed, !pendingIDs.isEmpty, interrupting == nil,
                let tool = request["tool_name"] as? String, Self.tools.contains(tool),
                !demoOnly || tool == "mcp__openskydive__opensky_demo",
                let input = request["input"] as? Message {
@@ -145,7 +177,7 @@ final class ClaudeCodeVoice {
         }
         switch message["type"] as? String {
         case "user":
-            guard demoOnly, promptID != nil, interrupting == nil,
+            guard demoOnly, !pendingIDs.isEmpty, interrupting == nil,
                   let body = message["message"] as? Message, let parts = body["content"] as? [Message] else { return [:] }
             for part in parts where part["type"] as? String == "tool_result" && part["is_error"] as? Bool != true {
                 let lines = (part["content"] as? [Message])?.compactMap { $0["text"] as? String } ?? [part["content"] as? String ?? ""]
@@ -166,30 +198,66 @@ final class ClaudeCodeVoice {
             interrupting = nil
             return ["interrupted": true]
         case "stream_event":
-            guard promptID != nil, interrupting == nil,
+            guard acceptsOutput(message),
                   let event = message["event"] as? Message, event["type"] as? String == "content_block_delta",
                   let delta = event["delta"] as? Message, delta["type"] as? String == "text_delta",
                   let text = delta["text"] as? String else { return [:] }
             hasDeltas = true
             return ["delta": text]
         case "assistant":
-            guard promptID != nil, interrupting == nil, !hasDeltas,
+            guard acceptsOutput(message), !hasDeltas,
                   let response = message["message"] as? Message,
                   let content = response["content"] as? [Message] else { return [:] }
             let text = content.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined()
             return text.isEmpty ? [:] : ["delta": text]
         case "result":
-            guard let promptID, interrupting == nil else { return [:] }
-            if let ids = message["user_message_uuids"] as? [String], !ids.contains(promptID) { return [:] }
-            if let id = message["user_message_uuid"] as? String, id != promptID { return [:] }
-            self.promptID = nil
-            let result = message["result"] as? String ?? ""
-            if message["is_error"] as? Bool == true || message["subtype"] as? String != "success" {
-                return ["error": result.isEmpty ? "Claude Code 未完成本次请求，请检查登录和网络。" : String(result.prefix(250))]
-            }
-            return ["result": result]
+            return receiveResult(message)
         default:
             return [:]
         }
+    }
+
+    // The singular field can identify the first prompt even when later
+    // updates were consumed. The ordered list is the authoritative receipt.
+    // No fields means legacy output. A malformed receipt must not look legacy.
+    private static func inputIDs(_ message: Message) -> [String]? {
+        let single = (message["user_message_uuid"] as? String)?.lowercased()
+        if message["user_message_uuid"] != nil && single == nil { return nil }
+        guard message["user_message_uuids"] != nil else { return single.map { [$0] } ?? [] }
+        guard let raw = message["user_message_uuids"] as? [String], !raw.isEmpty else { return nil }
+        let ids = raw.map { $0.lowercased() }
+        if let single, !ids.contains(single) { return nil }
+        return ids
+    }
+
+    // The first frame can carry a turn ID even when later text deltas do not.
+    // After overlapping inputs, withhold unbound output until a matching frame or result.
+    private func acceptsOutput(_ message: Message) -> Bool {
+        guard !pendingIDs.isEmpty, interrupting == nil, speechCount == 0 else { return false }
+        if message["user_message_uuid"] != nil || message["user_message_uuids"] != nil {
+            currentOutput = Self.inputIDs(message) == pendingIDs
+        }
+        return currentOutput
+    }
+
+    private func receiveResult(_ message: Message) -> Message {
+        guard !pendingIDs.isEmpty, interrupting == nil else { return [:] }
+        let result = message["result"] as? String ?? ""
+        let failed = message["is_error"] as? Bool == true || message["subtype"] as? String != "success"
+        let receipt = Self.inputIDs(message)
+        if let ids = receipt, !ids.isEmpty && !ids.contains(where: pendingIDs.contains) { return [:] }
+        guard let ids = receipt, pendingIDs.starts(with: ids),
+              !ids.isEmpty || failed || !needsReceipt else {
+            pendingIDs.removeAll()
+            return ["error": "无法确认 Claude Code 已接收哪些语音指令，请核对原会话。"]
+        }
+        if failed {
+            pendingIDs.removeAll()
+            return ["error": result.isEmpty ? "Claude Code 未完成本次请求，请检查登录和网络。" : String(result.prefix(250))]
+        }
+        pendingIDs.removeFirst(ids.isEmpty ? 1 : ids.count)
+        guard pendingIDs.isEmpty else { return [:] }
+        if speechCount == 0 { return ["result": result] }
+        return ["result": result, "speechSteered": true, "speechCount": speechCount]
     }
 }

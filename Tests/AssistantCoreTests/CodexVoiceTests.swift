@@ -97,7 +97,15 @@ import Testing
                 #expect(update["method"] as? String == "turn/steer")
                 #expect((update["params"] as? Object)?["expectedTurnId"] as? String == "current")
                 #expect(codec.steer("queued", jpeg: Data([2])) == nil)
+                #expect(codec.waitingToSteerSpeech && !codec.canSteerSpeech)
+                #expect(codec.steerSpeech("add a detail") == nil)
+                #expect(try reply(codec, update, ["turnId":"current"])["steered"] as? Bool == true)
+                let speech = try #require(codec.steerSpeech("add a detail"))
+                #expect(codec.steer("frame", jpeg: Data([2])) == nil)
+                #expect(try reply(codec, speech, ["turnId":"current"])["speechSteered"] as? Bool == true)
+                let late = try #require(codec.steer("again", jpeg: Data([2])))
                 _ = codec.interrupt()
+                #expect(try reply(codec, late, ["turnId":"current"]).isEmpty)
                 #expect(try reply(codec, update, ["turnId":"current"]).isEmpty)
                 #expect(codec.steer("late", jpeg: Data([3])) == nil)
             } else if mode == "audio" {
@@ -202,6 +210,100 @@ import Testing
         let event = codec.receive(completion("turn-2", status:"failed"))
         #expect(event["error"] is String)
         #expect(event["result"] == nil)
+    }
+
+    private func message(_ id: String, _ text: String, phase: String = "final_answer", started: Bool = false) -> Object {
+        let item = ["id":id, "type":"agentMessage", "text":text, "phase":phase]
+        return ["method":started ? "item/started" : "item/completed",
+                "params":["threadId":"t1","turnId":"turn-1","item":item] as Object]
+    }
+
+    @Test func steersTwiceWithoutScreenOrNewTurnAndWaitsForLastAnswer() throws {
+        let codec = try started()
+        #expect(!codec.acceptsScreen && !codec.canSteerSpeech && !codec.waitingToSteerSpeech)
+        #expect(codec.steerSpeech("idle") == nil)
+        let start = codec.submit("勾选每日新闻")
+        #expect(!codec.canSteerSpeech && codec.waitingToSteerSpeech)
+        #expect(codec.steerSpeech("early") == nil)
+        _ = try reply(codec, start, ["turn":["id":"turn-1"]])
+        #expect(codec.canSteerSpeech && !codec.waitingToSteerSpeech)
+        #expect(codec.steerSpeech("  \n") == nil)
+        _ = codec.receive(message("original", "每日新闻"))
+        let speech = try #require(codec.steerSpeech("再加上天气预报"))
+        #expect(JSONSerialization.isValidJSONObject(speech))
+        #expect(speech["method"] as? String == "turn/steer")
+        let params = try #require(speech["params"] as? Object)
+        #expect(Set(params.keys) == ["threadId", "expectedTurnId", "input"])
+        #expect(params["threadId"] as? String == "t1")
+        #expect(params["expectedTurnId"] as? String == "turn-1")
+        #expect(params["input"] as? [[String:String]] == [["type":"text","text":"再加上天气预报"]])
+        #expect(!codec.canSteerSpeech && codec.waitingToSteerSpeech)
+        #expect(codec.steerSpeech("busy") == nil)
+        #expect(codec.receive(["id":-1, "result":["turnId":"turn-1"]]).isEmpty)
+        #expect(codec.waitingToSteerSpeech)
+        #expect(try reply(codec, speech, ["turnId":"turn-1"])["speechSteered"] as? Bool == true)
+        #expect(codec.canSteerSpeech)
+        let correction = try #require(codec.steerSpeech("把天气预报换成电影推荐"))
+        #expect(try reply(codec, speech, ["turnId":"turn-1"]).isEmpty)
+        #expect(codec.waitingToSteerSpeech)
+        #expect(try reply(codec, correction, ["threadId":"t1","turnId":"turn-1"])["speechSteered"] as? Bool == true)
+        #expect(codec.receive(delta("旧内容")).isEmpty)
+        #expect(codec.receive(message("prior", "每日新闻、天气预报")).isEmpty)
+        #expect(codec.receive(message("revised", "每日新闻、电影推荐")).isEmpty)
+        #expect(codec.receive(completion("turn-1"))["result"] as? String == "每日新闻、电影推荐")
+        #expect(!codec.canSteerSpeech && !codec.waitingToSteerSpeech)
+    }
+
+    @Test func malformedOrMisroutedSpeechReceiptsNeverTriggerRetry() throws {
+        for wrong in [Object(), ["turnId":"other"], ["threadId":"other","turnId":"turn-1"]] {
+            let codec = try started()
+            _ = try reply(codec, codec.submit("first"), ["turn":["id":"turn-1"]])
+            let request = try #require(codec.steerSpeech("second"))
+            let event = try reply(codec, request, wrong)
+            #expect(event["speechUnconfirmed"] as? Bool == true)
+            #expect(event["speechSteered"] == nil && event["speechRejected"] == nil && event["send"] == nil)
+            #expect(!codec.canSteerSpeech && !codec.waitingToSteerSpeech)
+            #expect(codec.receive(message("stale", "ignore")).isEmpty)
+            #expect(codec.receive(completion("turn-1"))["result"] as? String == "")
+        }
+    }
+
+    @Test func rejectedCancelledAndUnacknowledgedSpeechRemainScopedToOriginalTurn() throws {
+        for outcome in ["rejected", "cancelled", "completed"] {
+            let codec = try started()
+            _ = try reply(codec, codec.submit("first"), ["turn":["id":"turn-1"]])
+            let request = try #require(codec.steerSpeech("second"))
+            if outcome == "rejected" {
+                let event = codec.receive(["id":try #require(request["id"] as? Int), "error":["code":-32602]])
+                #expect(event["speechRejected"] as? Bool == true && event["send"] == nil)
+            } else if outcome == "cancelled" {
+                _ = try #require(codec.interrupt())
+                #expect(try reply(codec, request, ["turnId":"turn-1"]).isEmpty)
+            }
+            #expect(!codec.canSteerSpeech)
+            #expect(codec.receive(completion("turn-1", thread:"wrong")).isEmpty)
+            let terminal = codec.receive(completion("turn-1"))
+            #expect(terminal["result"] as? String == "")
+            #expect((terminal["speechUnconfirmed"] as? Bool == true) == (outcome == "completed"))
+            _ = try reply(codec, codec.submit("new"), ["turn":["id":"turn-2"]])
+            #expect(try reply(codec, request, ["turnId":"turn-1"]).isEmpty)
+            #expect(codec.receive(delta("clean", turn:"turn-2"))["delta"] as? String == "clean")
+            #expect(codec.receive(completion("turn-2"))["result"] as? String == "clean")
+        }
+    }
+
+    @Test func noOldDraftOrCommentaryAsFinalAfterSpeech() throws {
+        let codec = try started()
+        _ = try reply(codec, codec.submit("first"), ["turn":["id":"turn-1"]])
+        _ = codec.receive(message("a", "previous answer"))
+        _ = codec.receive(message("b", "", started: true))
+        let request = try #require(codec.steerSpeech("replace"))
+        _ = try reply(codec, request, ["turnId":"turn-1"])
+        #expect(codec.receive(message("b", "already being generated")).isEmpty)
+        #expect(codec.receive(message("c", "checking", phase:"commentary")).isEmpty)
+        #expect(codec.receive(delta("draft")).isEmpty)
+        let terminal = codec.receive(completion("turn-1"))
+        #expect(terminal["result"] as? String == "" && terminal["speechUnconfirmed"] as? Bool == true)
     }
 
     private func completion(_ turn: String, status: String = "completed", thread: String = "t1") -> Object {

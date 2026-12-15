@@ -24,8 +24,22 @@ struct AgentPeer: Codable, Sendable, Equatable, Identifiable {
     var pushTicket: VoiceTicket? = nil
     var voiceOwner: UUID? = nil
     var desktopTicket: VoiceTicket? = nil
+    var desktopRevision: UUID? = nil
     var liveTicket: VoiceTicket? = nil
     var desktopGoal: String? = nil
+
+    // A quick bridge holds the initial desktop grant open too. Its first
+    // request predates any speech update, so bind that grant to the request ID.
+    static func liveDesktopScope(request: UUID, revision: UUID?, live: Bool, goal: String) -> UUID? {
+        guard live, QuickLaunch.spoken(goal) == nil else { return nil }
+        return revision ?? request
+    }
+
+    var liveDesktopScope: UUID? {
+        guard desktopTicket != nil, let desktopGoal else { return nil }
+        return Self.liveDesktopScope(request: id, revision: desktopRevision, live: liveTicket != nil, goal: desktopGoal)
+    }
+
     var name: String { InstalledAgent.display(client) }
     // Existing bridges send these stable status values. Translate only for display.
     static func localizedStatus(_ status: String) -> String {

@@ -5,7 +5,8 @@ import Foundation
 /// microphone consent. Never log incoming config/read or agent payloads.
 public final class CodexVoice {
     private typealias Object = [String: Any]
-    private enum Request { case initialize, config, thread, tools, models, start, steer, cancel }
+    private enum Request { case initialize, config, thread, tools, models, start, steer, speech, cancel }
+    private enum SpeechUpdate { case none, pending, accepted, rejected, unconfirmed }
     private let directory: String
     private let resumeID: UUID?
     private let requestAudio: Bool
@@ -28,6 +29,9 @@ public final class CodexVoice {
     private var cancelling = false
     private var partial = ""
     private var answer = ""
+    private var speech: SpeechUpdate = .none
+    private var currentMessage: String?
+    private var supersededMessage: String?
 
     public init(directory: String, executable: String, owner: UUID, demoOnly: Bool = false, resumeID: UUID? = nil, requestAudio: Bool = false, quick: Bool = false) {
         self.quick = quick && !demoOnly
@@ -90,11 +94,35 @@ public final class CodexVoice {
         ["type":"image", "url":"data:image/jpeg;base64," + jpeg.base64EncodedString()]
     }
 
+    /// The caller may queue a final transcript while the turn ID or a previous
+    /// steer is outstanding. Text and screen updates share one in-flight slot.
+    public var waitingToSteerSpeech: Bool {
+        ready && running && !cancelling &&
+            (turn == nil || pending.values.contains(.steer) || speech == .pending)
+    }
+
+    public var canSteerSpeech: Bool {
+        ready && running && !cancelling && turn != nil &&
+            !pending.values.contains(.steer) && (speech == .none || speech == .accepted)
+    }
+
+    /// Append to this turn only. A receipt confirms routing, not comprehension.
+    /// Hold replies until completion because Codex can produce several answers
+    /// within the same turn, including a stale answer after a successful steer.
+    public func steerSpeech(_ text: String) -> [String: Any]? {
+        guard canSteerSpeech, let turn, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        speech = .pending
+        supersededMessage = currentMessage
+        partial = ""
+        answer = ""
+        return request(.speech, "turn/steer", ["threadId":thread, "expectedTurnId":turn,
+                                               "input":[["type":"text","text":text]]])
+    }
+
     /// Never start a new turn for a screen update. A race with completion
     /// must discard the update instead of attaching it to the next request.
     public func steer(_ text: String, jpeg: Data) -> [String: Any]? {
-        guard acceptsScreen, running, let turn, !cancelling,
-              !pending.values.contains(.steer), !jpeg.isEmpty, jpeg.count <= 2_097_152 else { return nil }
+        guard acceptsScreen, canSteerSpeech, let turn, !jpeg.isEmpty, jpeg.count <= 2_097_152 else { return nil }
         let input: [Object] = [["type":"text","text":text], Self.image(jpeg)]
         return request(.steer, "turn/steer", ["threadId":thread, "expectedTurnId":turn, "input":input])
     }
@@ -116,7 +144,10 @@ public final class CodexVoice {
         cancelling = false
         partial = ""
         answer = ""
-        pending = pending.filter { $0.value != .start && $0.value != .cancel && $0.value != .steer }
+        speech = .none
+        currentMessage = nil
+        supersededMessage = nil
+        pending = pending.filter { ![.start, .cancel, .steer, .speech].contains($0.value) }
     }
 
     private func fail(_ message: String) -> Object {
@@ -231,7 +262,8 @@ public final class CodexVoice {
             ready = true
             return ["ready": true]
         case .start:
-            guard running, let details = value["turn"] as? Object, let id = details["id"] as? String,
+            guard running, value["threadId"] == nil || value["threadId"] as? String == thread,
+                  let details = value["turn"] as? Object, let id = details["id"] as? String,
                   !id.isEmpty else { return fail("无法确认 Codex 任务编号。") }
             turn = id
             if cancelling { return ["send": [cancel(id)]] }
@@ -239,6 +271,15 @@ public final class CodexVoice {
         case .steer:
             guard !cancelling, let turn, value["turnId"] as? String == turn else { return [:] }
             return ["steered": true]
+        case .speech:
+            guard !cancelling, let turn, speech == .pending else { return [:] }
+            guard value["turnId"] as? String == turn,
+                  value["threadId"] == nil || value["threadId"] as? String == thread else {
+                speech = .unconfirmed
+                return ["speechUnconfirmed": true]
+            }
+            speech = .accepted
+            return ["speechSteered": true]
         case .cancel:
             return [:]
         }
@@ -251,6 +292,15 @@ public final class CodexVoice {
             return ["send": [["id": id, "error": error] as Object]]
         }
         if let id = message["id"] as? Int, let kind = pending.removeValue(forKey: id) {
+            if kind == .speech {
+                guard !cancelling else { return [:] }
+                if let error = message["error"] as? Object, error["code"] is Int, message["result"] == nil {
+                    speech = .rejected
+                    return ["speechRejected": true]
+                }
+                // A malformed or mismatched receipt cannot justify a retry.
+                return handle(.speech, message["error"] == nil ? (message["result"] as? Object ?? [:]) : [:])
+            }
             if kind == .steer, message["error"] != nil { return [:] }
             if kind == .models, message["error"] != nil { return handle(.models, [:]) }
             guard message["error"] == nil, let value = message["result"] as? Object else {
@@ -263,8 +313,12 @@ public final class CodexVoice {
         if method == "turn/completed", let details = params["turn"] as? Object, details["id"] as? String == turn {
             let status = details["status"] as? String
             defer { resetTurn() }
-            if cancelling || status == "interrupted" { return ["result": ""] }
-            guard status == "completed" else { return fail("Codex 任务失败，请检查登录和模型权限。") }
+            if cancelling { return ["result": ""] }
+            guard status == "completed" || status == "interrupted" else { return fail("Codex 任务失败，请检查登录和模型权限。") }
+            if speech == .pending || (speech == .accepted && (status == "interrupted" || answer.isEmpty)) {
+                return ["speechUnconfirmed": true, "result": ""]
+            }
+            if status == "interrupted" || speech == .rejected || speech == .unconfirmed { return ["result": ""] }
             return ["result": answer.isEmpty ? partial : answer]
         }
         guard !cancelling, params["turnId"] as? String == turn else { return [:] }
@@ -276,12 +330,23 @@ public final class CodexVoice {
             return ["demoCompleted":true]
         }
         if method == "item/agentMessage/delta", let text = params["delta"] as? String {
+            currentMessage = params["itemId"] as? String
+            guard speech == .none else { return [:] }
             partial = String((partial + text).suffix(8192))
             return ["delta": text]
         }
-        if method == "item/completed", let item = params["item"] as? Object,
-           item["type"] as? String == "agentMessage", let text = item["text"] as? String {
-            answer = String(text.prefix(8192))
+        if let item = params["item"] as? Object, item["type"] as? String == "agentMessage" {
+            let id = item["id"] as? String
+            if method == "item/started" {
+                currentMessage = id
+                if speech == .accepted { answer = "" }
+            }
+            if method == "item/completed", let text = item["text"] as? String {
+                currentMessage = nil
+                guard speech == .none || (speech == .accepted && item["phase"] as? String != "commentary" &&
+                      (id == nil || id != supersededMessage)) else { return [:] }
+                answer = String(text.prefix(8192))
+            }
         }
         return [:]
     }

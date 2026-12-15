@@ -116,6 +116,110 @@ import Foundation
         precondition(transport.receive(end)["result"] as? String == "完成")
         permission(act, expect: "deny")
         precondition(ack(transport.interrupt(), success: false)["error"] is String)
-        print("Claude voice protocol verified with fixtures: argv isolation, controls, scoped permissions, streaming, interruption, stale result.")
+
+        func activeChat() -> ClaudeCodeVoice {
+            ClaudeCodeVoice(executable: path, mcpConfig: config, resumeID: chosen, quick: true)
+        }
+        let session: Object = ["type": "system", "subtype": "init", "session_id": chosen.uuidString]
+        func completed(_ ids: [String], trigger: String? = nil, result: String = "完成") -> Object {
+            var msg: Object = ["type": "result", "subtype": "success", "result": result,
+                               "session_id": chosen.uuidString, "user_message_uuids": ids]
+            msg["user_message_uuid"] = trigger
+            return msg
+        }
+
+        // No stream injection into demos, ordinary chat, an unconfirmed resume or an idle process.
+        precondition(stream.steerSpeech("new chat") == nil && resumed.steerSpeech("slow") == nil)
+        let legacy: Object = ["type": "result", "subtype": "success", "result": "已完成"]
+        precondition(resumed.receive(legacy)["result"] as? String == "已完成")
+        let demoChat = ClaudeCodeVoice(executable: path, mcpConfig: config, demoOnly: true, resumeID: chosen, quick: true)
+        _ = demoChat.submit("go")
+        _ = demoChat.receive(session)
+        precondition(demoChat.steerSpeech("test") == nil)
+        let chat = activeChat()
+        let original = chat.submit("勾选每日新闻", jpeg: Data([1,2,3]))["uuid"] as! String
+        precondition(chat.waitingToSteerSpeech && !chat.canSteerSpeech && chat.steerSpeech("尚未确认") == nil)
+        _ = chat.receive(session)
+        precondition(!chat.waitingToSteerSpeech && chat.canSteerSpeech && chat.steerSpeech(" \n ") == nil)
+        precondition(chat.submit("不能另起一轮").isEmpty)
+        let extraWords = "再加上天气预报"
+        let addition = chat.steerSpeech(extraWords)!
+        let secondID = addition["uuid"] as! String
+        let changeID = chat.steerSpeech("不对，把天气预报换成电影推荐")!["uuid"] as! String
+        let batch = [original, secondID, changeID]
+        precondition(Set(batch).count == 3 && batch.allSatisfy { UUID(uuidString: $0) != nil })
+        precondition(JSONSerialization.isValidJSONObject(addition))
+        precondition(addition["type"] as? String == "user" && addition["session_id"] as? String == chosen.uuidString.lowercased())
+        precondition((addition["message"] as? Object)?["content"] as? String == extraWords)
+        permission(act, expect: "allow", using: chat)
+        permission("Bash", expect: "deny", using: chat)
+        precondition(chat.receive(delta).isEmpty && chat.receive(assistant).isEmpty)
+        precondition(chat.receive(completed([UUID().uuidString])).isEmpty)
+        let answer = chat.receive(completed(batch, trigger: original.uppercased(), result: "每日新闻、电影推荐"))
+        precondition(answer["result"] as? String == "每日新闻、电影推荐" && answer["speechCount"] as? Int == 2)
+        precondition(answer["speechSteered"] as? Bool == true && chat.steerSpeech("结束后") == nil)
+        permission(act, expect: "deny", using: chat)
+
+        // A result for a prefix must not be displayed. Do not resend the remaining messages.
+        let a = chat.submit("第一项")["uuid"] as! String
+        let b = chat.steerSpeech("第二项")!["uuid"] as! String
+        let c = chat.steerSpeech("改成第三项")!["uuid"] as! String
+        precondition(chat.receive(completed(batch)).isEmpty)
+        precondition(chat.receive(completed([a,b], trigger: b)).isEmpty)
+        precondition(chat.receive(completed([a,b], trigger: b)).isEmpty)
+        precondition(chat.receive(delta).isEmpty)
+        precondition(chat.receive(completed([c], trigger: c))["speechCount"] as? Int == 2)
+
+        var single = legacy
+        single["user_message_uuid"] = chat.submit("初始")["uuid"]
+        let nextID = chat.steerSpeech("追加")!["uuid"]
+        precondition(chat.receive(single).isEmpty)
+        single["user_message_uuid"] = nextID
+        precondition(chat.receive(single)["speechCount"] as? Int == 1)
+
+        // An interrupt can leave old messages on the wire. Their results cannot close a fresh prompt.
+        let d = chat.submit("旧任务")["uuid"] as! String
+        let e = chat.steerSpeech("旧补充")!["uuid"] as! String
+        let request = chat.interrupt()
+        precondition(!chat.canSteerSpeech && chat.submit("还没停止").isEmpty)
+        permission(act, expect: "deny", using: chat)
+        let ack: Object = ["request_id": request["request_id"]!, "subtype": "success"]
+        precondition(chat.receive(["type": "control_response", "response": ack])["interrupted"] as? Bool == true)
+        let fresh = chat.submit("新任务")["uuid"] as! String
+        precondition(chat.receive(completed([d,e])).isEmpty)
+        precondition(chat.receive(delta).isEmpty && chat.receive(assistant).isEmpty)
+        var started: Object = ["type": "stream_event", "event": ["type": "message_start"], "user_message_uuid": d]
+        precondition(chat.receive(started).isEmpty && chat.receive(delta).isEmpty)
+        started["user_message_uuid"] = fresh
+        precondition(chat.receive(started).isEmpty && chat.receive(delta)["delta"] as? String == "已收到")
+        precondition(chat.receive(completed([fresh]))["result"] as? String == "完成")
+
+        for kind in ["missing", "malformed", "empty", "incomplete", "conflicting", "foreign", "duplicate", "reversed", "error"] {
+            let test = activeChat()
+            _ = test.receive(session)
+            let firstID = test.submit("初始")["uuid"] as! String
+            let lastID = test.steerSpeech("改口")!["uuid"] as! String
+            var message = completed([firstID, lastID], trigger: firstID)
+            switch kind {
+            case "missing":
+                message["user_message_uuids"] = nil
+                message["user_message_uuid"] = nil
+            case "malformed": message["user_message_uuids"] = [firstID, NSNull()] as [Any]
+            case "empty": message["user_message_uuids"] = [String]()
+            case "incomplete": message["user_message_uuids"] = [lastID]
+            case "conflicting": message["user_message_uuid"] = UUID().uuidString
+            case "foreign": message["session_id"] = UUID().uuidString
+            case "duplicate": message["user_message_uuids"] = [firstID, firstID]
+            case "reversed": message["user_message_uuids"] = [lastID, firstID]
+            default: message["is_error"] = true
+            }
+            precondition(test.receive(message)["error"] != nil, kind)
+        }
+        let bounded = activeChat()
+        _ = bounded.receive(session)
+        _ = bounded.submit("initial")
+        for _ in 1...63 { precondition(bounded.steerSpeech("more") != nil) }
+        precondition(!bounded.canSteerSpeech && bounded.steerSpeech("overflow") == nil)
+        print("Claude voice protocol verified with fixtures: argv isolation, controls, scoped permissions, streaming, interruption, stale result, merged and split speech receipts.")
     }
 }

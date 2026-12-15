@@ -97,15 +97,35 @@ import SwiftUI
                 }, ready: { [weak self] in self?.talk.setDesktopAllowed(true) })
             },
             onSpeechDenied: { SystemPrivacy.speech.openSettings() },
-            onActivity: { [weak self] in self?.talk.voiceActivity() },
-            onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
-            onChange: { [weak self] in self?.talk.change($0) },
+            onActivity: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.voiceActivity()
+            },
+            onSpeechBegan: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.speechBegan()
+            },
+            onChange: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.change($0)
+            },
+            onEarlierFinal: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.stable($0, clip: clips?.current, final: true, newerActivity: true)
+            },
             onStable: { [weak self] in
                 guard let self, self.talk.owner == owner else { return }
                 self.talk.stable($0, clip: clips?.current, final: self.session.voice.finalTranscriptsOnly)
             },
-            onStop: { [weak self] in self?.stop() },
-            onFailure: { [weak self] reason in self?.stop(); self?.notice = reason })
+            onStop: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.stop()
+            },
+            onFailure: { [weak self] reason in
+                guard let self, self.talk.owner == owner else { return }
+                self.stop()
+                self.notice = reason
+            })
     }
     var text = ""
     var usage: Int?

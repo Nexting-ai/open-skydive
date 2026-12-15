@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep listening in a resumed Codex or Claude Code chat while a request is running. Quick actions can deliver additions and corrections as finalized text with on-device transcription on macOS 26+. Stop the old desktop channel on voice activity and require a fresh, matching request before any further input.
+- Keep partial recognition separate from queued instructions. Verify client receipts, suppress superseded replies and stop on uncertain delivery without replaying a request.
+
 - Let a resumed Codex or Claude Code conversation index checkboxes during a verified action. Exact follow-up voice commands can use those controls for up to 45 seconds after rechecking the window, grant, identity and state.
 - Discover local bridge metadata when ready and wake on socket activity. The microphone session keeps one client process. Each authorized desktop request still opens a fresh, revocable channel.
 

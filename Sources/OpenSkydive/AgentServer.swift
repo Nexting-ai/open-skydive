@@ -13,6 +13,8 @@ import AssistantCore
     private var inbox: VoiceReceiver?
     private var ticket: VoiceTicket?
     private var desktopTicket: VoiceTicket?
+    private var desktopRevision: UUID?
+    private var desktopLease: Task<Void, Never>?
     private let liveReceiver = VoiceReceiver()
     private var liveTicket: VoiceTicket?
     private var liveListener: Task<Void, Never>?
@@ -55,7 +57,8 @@ import AssistantCore
                          phase: self.ticket == nil ? mode : "等待语音", busy: !current.task.isEmpty || self.ticket != nil, shared: sharing, control: control,
                          activity: self.lastTool, seconds: current.session.seconds,
                          voiceTicket: self.ticket, supportsVoice: true, pushTicket: self.pushTicket, voiceOwner: self.voiceOwner,
-                         desktopTicket: self.desktopTicket, liveTicket: self.liveTicket, desktopGoal: self.desktopTicket == nil ? nil : current.task)
+                         desktopTicket: self.desktopTicket, desktopRevision: self.desktopTicket == nil ? nil : self.desktopRevision,
+                         liveTicket: self.liveTicket, desktopGoal: self.desktopTicket == nil ? nil : current.task)
     }, revoke: { [weak self] in
         self?.active?.task.cancel()
         if self?.channel?.open == true { self?.clearFollowUps() }
@@ -83,7 +86,10 @@ import AssistantCore
             if event.keyCode == 53 { self?.controller.stop(); return nil }
             return event
         }
-        controller.dismiss = { [weak self] in self?.window?.orderOut(nil) }
+        controller.dismiss = { [weak self] in
+            self?.releaseDesktopLease()
+            self?.window?.orderOut(nil)
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             var buffer = Data()
             var block = [UInt8](repeating: 0, count: 16384)
@@ -313,9 +319,11 @@ import AssistantCore
             return Self.text("User-approved transcript (not authorization for desktop access): " + text)
         case "opensky_start":
             guard channel == nil else { throw AssistantError("Live session already open. Use the attached frame.") }
+            let revision = try Self.speechRevision(in: args, live: voiceOwner != nil && liveTicket != nil)
             guard let goal = args["task"] as? String, !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   goal.count <= 180, goal.rangeOfCharacter(from: .controlCharacters) == nil,
-                  let mode = args["mode"] as? String, ["preview","control"].contains(mode), args.count == 2 else {
+                  let mode = args["mode"] as? String, ["preview","control"].contains(mode),
+                  args.count == (revision == nil ? 2 : 3) else {
                 throw AssistantError("Supply a task and preview or control mode.")
             }
             try controller.request(client: client, goal: goal, control: mode == "control", allowLocalLaunch: voiceOwner == nil)
@@ -324,7 +332,7 @@ import AssistantCore
                     controller.stop()
                     throw AssistantError("语音窗口已退出，无法申请共享。")
                 }
-                return try await managedStart(host)
+                return try await managedStart(host, revision: revision)
             }
             show()
             let local = controller.localLaunch != nil
@@ -393,6 +401,7 @@ import AssistantCore
                 guard let self, self.channel === connection else { throw CancellationError() }
                 try self.checkLiveTurn()
             }
+            guard channel === connection else { throw CancellationError() }
             try checkLiveTurn()
             // Never report a failed action just because a fresh frame was unavailable.
             if activeHost != nil, controller.desktop.targetAvailable(),
@@ -423,6 +432,7 @@ import AssistantCore
         var content: [Object] = [["type":"text","text":"frame_id=" + frame.id + note + WindowItem.context(items)],
                                  ["type":"image","mimeType":"image/jpeg","data":(guided ?? frame.jpeg).base64EncodedString()]]
         if let receipt { content.insert(["type":"text","text":receipt], at:0) }
+        if let channel, !channel.held { throw CancellationError() }
         return ["content":content]
     }
 
@@ -440,6 +450,11 @@ import AssistantCore
               controller.desktop.targetAvailable(), VoiceProcess.host() == host else {
             throw AssistantError(controller.problem.isEmpty ? "目标或屏幕不可用，已停止。" : controller.problem)
         }
+        if let channel {
+            guard let boundWindow, CFEqual(boundWindow, try focusedWindow(target)), channel.held else {
+                throw CancellationError()
+            }
+        }
         controller.grant()
         guard controller.approved else { throw AssistantError(controller.problem) }
         activeHost = host
@@ -447,16 +462,51 @@ import AssistantCore
         return access
     }
 
-    private func managedStart(_ host: pid_t) async throws -> Object {
+    static func speechRevision(in args: Object, live: Bool) throws -> UUID? {
+        guard let supplied = args["speech_id"] else { return nil }
+        guard live, let value = supplied as? String, value.utf8.count == 36,
+              let revision = UUID(uuidString: value), let task = args["task"] as? String,
+              QuickLaunch.spoken(task) == nil else {
+            throw AssistantError("Invalid speech_id or launch-only request. Do not retry.")
+        }
+        return revision
+    }
+
+    private func managedStart(_ host: pid_t, revision: UUID?) async throws -> Object {
         let receiver = VoiceReceiver()
         let request = controller.requestID
         var accepted = false
         defer {
             desktopTicket = nil
+            desktopRevision = nil
             receiver.close()
             if !accepted { controller.stop() }
         }
-        desktopTicket = try receiver.begin()
+        let ticket = try receiver.begin()
+        desktopTicket = ticket
+        desktopRevision = revision
+        if let scope = AgentPeer.liveDesktopScope(request: request, revision: revision,
+                                                  live: liveTicket != nil, goal: controller.task) {
+            let link = try await receiver.acceptLive(from: host, timeout: .seconds(40))
+            defer { if !accepted { link.close() } }
+            let grant = try await link.read(LiveRequest.self, timeout: .seconds(1))
+            try Task.checkCancellation()
+            guard let voiceOwner, grant.matchesDesktop(ticket: ticket, owner: voiceOwner,
+                  connection: controller.connectionID, revision: scope),
+                  controller.requestID == request, !controller.task.isEmpty, VoiceProcess.host() == host,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == grant.pid,
+                  CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), link.held else { throw CancellationError() }
+            desktopTicket = nil
+            desktopRevision = nil
+            receiver.close()
+            try bindDesktopLease(link, pid: grant.pid, request: request)
+            let access = try await openDesktop(target: grant.pid, host: host, request: request)
+            guard channel === link else { throw CancellationError() }
+            try checkLiveTurn()
+            let first = try observation(access, receipt: controller.status)
+            accepted = true
+            return first
+        }
         let approval = try await receiver.wait(from: host)
         desktopTicket = nil
         try Task.checkCancellation()
@@ -499,6 +549,45 @@ import AssistantCore
         return first
     }
 
+    // A quick desktop grant outlives opensky_start. Closing the host socket revokes
+    // it even between calls. Each input also checks the socket synchronously.
+    private func bindDesktopLease(_ link: LiveChannel, pid: pid_t, request: UUID) throws {
+        let window = try focusedWindow(pid)
+        guard channel == nil, link.held else { throw CancellationError() }
+        clearFollowUps()
+        channel = link
+        boundWindow = window
+        windowElements = WindowElements(pid: pid, window: window)
+        controller.session.stopOnTakeover = true
+        controller.session.onLiveEnd = { link.close() }
+        desktopLease = Task { [weak self] in
+            // A failed monitor must also end the grant.
+            try? await link.waitForRelease()
+            guard let self, self.channel === link, controller.requestID == request else { return }
+            active?.task.cancel()
+            controller.stop()
+        }
+    }
+
+    private func releaseDesktopLease() {
+        if desktopTicket != nil, liveTicket != nil {
+            // Escape can dismiss a request before the host connects.
+            desktopTicket = nil
+            desktopRevision = nil
+            active?.task.cancel()
+        }
+        guard let desktopLease else { return }
+        desktopLease.cancel()
+        self.desktopLease = nil
+        controller.session.onLiveEnd = nil
+        controller.session.stopOnTakeover = false
+        channel?.close()
+        channel = nil
+        boundWindow = nil
+        windowElements = nil
+        activeHost = nil
+    }
+
     // A managed microphone already delivers each turn to the client.
     // Never advertise or accept another blocking listener on this channel.
     private var availableTools: [Object] {
@@ -510,6 +599,12 @@ import AssistantCore
         var tools = Self.tools.filter { $0["name"] as? String != "opensky_listen" }
         if let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_start" }) {
             tools[index]["description"] = "Request the current voice task. To open an app only, use control with the exact command, e.g. Open Google Chrome. An opened app receipt ends the task without a screenshot. Never ask for a popup approval or retry a refusal."
+            if live, var schema = tools[index]["inputSchema"] as? Object, var props = schema["properties"] as? Object {
+                props["speech_id"] = ["type":"string","format":"uuid","minLength":36,"maxLength":36,
+                    "description":"For revised desktop tasks, copy the exact speech_id from the latest voice update. Never use for launch-only tasks."] as Object
+                schema["properties"] = props
+                tools[index]["inputSchema"] = schema
+            }
         }
         if live, let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_act" }),
            var schema = tools[index]["inputSchema"] as? Object, var props = schema["properties"] as? Object {
@@ -577,7 +672,7 @@ extension AgentServer {
                     let request = try await link.read(LiveRequest.self, timeout: .seconds(1))
                     guard request.ticket == liveTicket?.id, request.owner == owner,
                           request.connection == controller.connectionID, VoiceProcess.host() == host,
-                          active == nil, controller.task.isEmpty, request.pid > 1,
+                          active == nil, channel == nil, controller.task.isEmpty, request.pid > 1,
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == request.pid,
                           CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), link.open else { continue }
                     try await liveTurn(link, request: request, host: host)
@@ -597,12 +692,15 @@ extension AgentServer {
 
     private func checkLiveTurn() throws {
         guard let channel else { return }
-        guard channel.open, let host = activeHost, VoiceProcess.host() == host,
+        guard channel.held, let host = activeHost, VoiceProcess.host() == host,
               let pid = controller.session.loop.latest?.frame.targetPID,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               controller.approved, controller.session.loop.active, let boundWindow,
-              CFEqual(boundWindow, try focusedWindow(pid)), CGPreflightScreenCaptureAccess(),
-              AXIsProcessTrusted() else { throw CancellationError() }
+              let focused = try? focusedWindow(pid), CFEqual(boundWindow, focused),
+              CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), channel.held else {
+            if desktopLease != nil { controller.stop() }
+            throw CancellationError()
+        }
     }
 
     private func clearFollowUps() {

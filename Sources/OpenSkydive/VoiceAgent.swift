@@ -156,7 +156,8 @@ extension InstalledAgent {
 }
 
 /// One process and one chat per microphone session. Never write to a
-/// frontmost window. A replacement waits for the old turn's terminal event.
+/// frontmost window. Final speech can revise a running task in a supported
+/// conversation. A hard cancellation still waits for the terminal event.
 @MainActor @Observable final class VoiceAgent {
     private(set) var route: VoiceRoute?
     private(set) var owner = UUID()
@@ -191,6 +192,10 @@ extension InstalledAgent {
     private(set) var interrupting = false
     private(set) var acknowledgedFrames = 0
     private(set) var submitted = 0
+    private(set) var speechUpdates = 0
+    @ObservationIgnored private var speech = SpeechRevisions()
+    @ObservationIgnored private var followingSpeech = false
+    @ObservationIgnored private var nextIsFinal = false
     private(set) var completed = 0
     private(set) var interrupts = 0
     private(set) var events = 0
@@ -204,8 +209,25 @@ extension InstalledAgent {
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var outbound: Task<Void, Never>?
     @ObservationIgnored private var next: String? {
-        didSet { nextClip = nil; nextCanBind = false }
+        didSet { nextClip = nil; nextCanBind = false; nextIsFinal = false; holdNext = false }
     }
+    @ObservationIgnored private var queueExpiry: Task<Void, Never>?
+    @ObservationIgnored private var holdNext = false {
+        didSet {
+            queueExpiry?.cancel()
+            guard holdNext else { queueExpiry = nil; return }
+            // Reset on each partial. Noise without words must never leave
+            // a request armed until an unrelated utterance minutes later.
+            queueExpiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard let self, self.holdNext else { return }
+                self.next = nil
+                self.bindingScope = UUID()
+                self.status = L("Interrupted · Listening")
+            }
+        }
+    }
+    @ObservationIgnored private var preparingSpeech: String?
     @ObservationIgnored private var nextClip: Data?
     @ObservationIgnored private var nextCanBind = false
     private(set) var sentClip = false
@@ -238,6 +260,7 @@ extension InstalledAgent {
         }
         self.route = route
         acknowledgedFrames = 0
+        speechUpdates = 0
         submitted = 0; completed = 0; interrupts = 0; events = 0; demos = 0
         heard = ""; answer = ""; status = L("Connecting…") + " " + route.name
         switch route {
@@ -359,13 +382,19 @@ extension InstalledAgent {
         if event["ready"] as? Bool == true, !ready { becameReady() }
         guard inFlight else { return }
         if event["steered"] as? Bool == true && !interrupting { acknowledgedFrames += 1 }
-        if let delta = event["delta"] as? String, !interrupting {
+        if !interrupting && (event["speechUnconfirmed"] as? Bool == true || event["speechRejected"] as? Bool == true) {
+            fail("未能确认补充指令已送达，已停止本次操作。请核对结果。")
+            return
+        }
+        if let delta = event["delta"] as? String, !interrupting, !speech.listening, speech.revision == 0 {
             status = L("Replying")
             answer = String((answer + delta).suffix(1800))
         }
         if let result = event["result"] as? String ?? (event["interrupted"] as? Bool == true ? "" : nil) {
+            let listening = speech.listening
+            let unsent = followingSpeech && !interrupting ? speech.unsent : nil
             if !interrupting {
-                if !result.isEmpty { answer = String(result.suffix(1800)) }
+                if !result.isEmpty && !speech.listening && unsent == nil { answer = String(result.suffix(1800)) }
                 completed += 1
                 status = L("Listening")
             }
@@ -375,7 +404,15 @@ extension InstalledAgent {
             if managed && (desktopPending || desktopSharing) { revokeOwned() }
             inFlight = false
             interrupting = false
+            resetSpeech()
+            if let unsent {
+                next = unsent
+                nextIsFinal = true
+                holdNext = listening
+            }
             drain()
+        } else {
+            drainSpeech()
         }
     }
 
@@ -408,9 +445,73 @@ extension InstalledAgent {
         discovery = nil
     }
 
+    private func resetSpeech() {
+        followingSpeech = false
+        speech = SpeechRevisions()
+    }
+
+    // No partial words are sent to a client. Close the old action channel
+    // before waiting for recognition or any remote acknowledgement.
+    private func hearUpdate() -> Bool {
+        if nextIsFinal {
+            holdNext = true
+            return true
+        }
+        guard followingSpeech, inFlight, !interrupting else { return false }
+        if preparingFrame {
+            // Before the socket exists, no request has reached a model or a
+            // local action. Once connected, never replay an uncertain action.
+            guard liveLink == nil, let original = preparingSpeech else { return false }
+            cancelCurrent()
+            next = original
+            nextIsFinal = true
+            holdNext = true
+            return true
+        }
+        if speech.began() {
+            bindingScope = UUID()
+            answer = ""
+            status = L("Listening")
+            permitTask?.cancel()
+            let hadDesktop = liveLink != nil || desktopSharing || desktopPending || desktopAllowed
+            endFrames()
+            if hadDesktop { revokeOwned() }
+        }
+        return true
+    }
+
+    private func drainSpeech() {
+        guard followingSpeech, inFlight, !revoking, !interrupting, !preparingFrame else { return }
+        while let update = speech.first {
+            let desktop = !speech.listening && desktopAllowed && target?.isActive == true
+            let text = update.message(desktop: desktop)
+            let message: VoiceJSON?
+            if let codex {
+                if codex.waitingToSteerSpeech { return }
+                message = codex.steerSpeech(text)
+            } else if let claude {
+                // Claude announces its session identity after the first user message.
+                if claude.waitingToSteerSpeech { return }
+                message = claude.steerSpeech(text)
+            } else { return }
+            guard let message else {
+                fail("无法将补充指令送入当前会话，操作已停止。")
+                return
+            }
+            speech.sent(update)
+            speechUpdates += 1
+            status = L("Waiting for %@", route?.name ?? "Agent")
+            write(message)
+        }
+    }
+
     // An energy rise is only a brake. It never grants access or sends text.
     func voiceActivity() {
         guard active else { return }
+        // An isolated sound should not hide a text-only response. For a
+        // desktop session we must brake before the first word is recognized.
+        if !desktopAllowed && !desktopPending && !desktopSharing && liveLink == nil && virtualFrame == nil { return }
+        if hearUpdate() { return }
         if quickTurns && inFlight && (liveLink != nil || preparingFrame || virtualFrame != nil || desktopSharing || desktopPending) {
             change("")
         }
@@ -439,6 +540,7 @@ extension InstalledAgent {
         stopLocalInput()
         if desktopAllowed, selectedSession != nil, speechTarget == nil { speechTarget = targetProvider?() }
         guard active, inFlight || lastPush || next != nil else { return }
+        if hearUpdate() { return }
         // A short non-speech sound must not erase a streaming answer.
         // While control is armed, still interrupt at the first voice activity.
         if !desktopAllowed && !desktopPending && !answer.isEmpty && !lastPush { return }
@@ -449,6 +551,7 @@ extension InstalledAgent {
         guard active else { return }
         heard = text
         if localInput || queuedLocal { stopLocalInput() }
+        if hearUpdate() { return }
         if Self.needsScreen(text) { warmDiscovery() }
         else { cancelDiscovery() }
         if let session = selectedSession, let app = speechTarget,
@@ -458,6 +561,11 @@ extension InstalledAgent {
         }
         localTask?.cancel()
         localID = UUID()
+        cancelCurrent()
+    }
+
+    private func cancelCurrent() {
+        resetSpeech()
         next = nil
         if inFlight && !interrupting {
             bindingScope = UUID()
@@ -488,14 +596,14 @@ extension InstalledAgent {
 
     func stable(_ text: String) { stable(text, clip: nil) }
 
-    func stable(_ text: String, clip: Data?, final: Bool = false) {
+    func stable(_ text: String, clip: Data?, final: Bool = false, newerActivity detected: Bool = false) {
         guard active else { return }
         defer { speechTarget = nil }
         let canBind = selectedSession != nil && Self.canIndex(text, final: final)
         if !canBind { bindingScope = UUID() }
         guard VoiceReceiver.valid(text) else {
             stopLocalInput()
-            next = nil
+            cancelCurrent()
             status = L("Not sent. Use shorter phrases.")
             return
         }
@@ -503,14 +611,23 @@ extension InstalledAgent {
         checkConnection()
         guard active else { return }
         heard = text
+        let continuous = final && quickTurns && selectedSession != nil && (codex != nil || claude != nil)
+        let newerActivity = detected && continuous
+        if newerActivity && (SessionAction(text) != nil || QuickLaunch.spoken(text) != nil) {
+            // A superseded local command must neither execute nor become a model prompt.
+            stopLocalInput()
+            cancelCurrent()
+            return
+        }
         if !demoOnly, selectedSession != nil, SessionAction(text) != nil {
             guard desktopAllowed else {
                 stopLocalInput()
+                cancelCurrent()
                 answer = L("Desktop control is off.")
                 status = L("Listening")
                 return
             }
-            if inFlight && !interrupting { change(text) }
+            if inFlight && !interrupting { cancelCurrent() }
             target = speechTarget ?? targetProvider?()
             queuedLocal = true
             next = text
@@ -519,9 +636,29 @@ extension InstalledAgent {
         }
         stopLocalInput()
         if !demoOnly, let command = QuickLaunch.spoken(text) {
-            if inFlight && !interrupting || lastPush { change(text) }
+            if inFlight && !interrupting || lastPush { cancelCurrent() }
             next = nil
             runLocal(command)
+            return
+        }
+        if followingSpeech && (!continuous || !hearUpdate()) { cancelCurrent() }
+        if continuous && followingSpeech && inFlight && !interrupting {
+            do { try speech.append(text, newerActivity: newerActivity) }
+            catch { fail("本次连续语音过长，操作已停止。请核对结果。"); return }
+            drainSpeech()
+            return
+        }
+        if continuous && nextIsFinal, let previous = next {
+            // No client request has been sent yet. Preserve a short burst in
+            // order and let the client interpret updates as a single message.
+            let combined = previous + "\n" + text
+            guard combined.utf8.count <= 8192, combined.split(separator: "\n").count <= 8 else {
+                fail("等待中的语音指令过多，已停止本次会话。"); return
+            }
+            next = combined
+            nextIsFinal = true
+            holdNext = newerActivity
+            drain()
             return
         }
         // Never replay a request made while the system permission was missing.
@@ -530,7 +667,9 @@ extension InstalledAgent {
         // mic still owns focus, bind only that launch to our own process.
         launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
         next = text
-        nextCanBind = canBind
+        nextIsFinal = continuous
+        holdNext = newerActivity
+        nextCanBind = canBind && !newerActivity
         if route?.sendClips == true { nextClip = clip }
         drain()
     }
@@ -619,8 +758,12 @@ extension InstalledAgent {
             grantedPeer = nil
             permitTask?.cancel()
             desktopMessage = ""
-            if inFlight { change(heard) }
-            else { revokeOwned() }
+            if inFlight { cancelCurrent() }
+            else {
+                next = nil
+                resetSpeech()
+                revokeOwned()
+            }
         }
     }
 
@@ -644,6 +787,11 @@ extension InstalledAgent {
         }
         guard let ticket = peer.desktopTicket, inFlight, !interrupting, !revoking, lastDecision != ticket.id else { return }
         let launch = route?.usesMicAccess == true ? peer.desktopGoal.flatMap(QuickLaunch.spoken) : nil
+        guard speech.allowsDesktop(peer.desktopRevision), peer.desktopRevision == nil || launch == nil else {
+            lastDecision = ticket.id
+            directory.revoke(peer)
+            return
+        }
         let destination = launch == nil ? target : launchFocus
         if route?.usesMicAccess == true && (!desktopAllowed || destination == nil) {
             lastDecision = ticket.id
@@ -672,6 +820,24 @@ extension InstalledAgent {
                 guard target.isActive, !target.isTerminated else {
                     throw AssistantError("前台应用已变化，本轮没有共享。")
                 }
+                guard self.speech.allowsDesktop(peer.desktopRevision) else { throw CancellationError() }
+                if let scope = peer.liveDesktopScope, let connection = peer.connectionID {
+                    guard self.liveLink?.open != true else { throw CancellationError() }
+                    if let revision = peer.desktopRevision {
+                        guard self.followingSpeech, self.speech.claimDesktop(revision) else { throw CancellationError() }
+                    }
+                    let link = try VoiceReceiver.connectLive(ticket, to: peer.pid)
+                    self.liveLink = link
+                    do {
+                        try await link.write(LiveRequest(ticket: ticket.id, owner: generation, connection: connection,
+                                                        pid: target.processIdentifier, updates: false, scope: scope))
+                    } catch {
+                        link.close()
+                        if self.liveLink === link { self.liveLink = nil }
+                        throw error
+                    }
+                    return
+                }
                 try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier, launch: launch, frames: self.acp?.audio?.stream)
             } catch {
                 if self.owner == generation && self.inFlight && !self.interrupting && !Task.isCancelled {
@@ -683,8 +849,8 @@ extension InstalledAgent {
     }
 
     private func drain() {
-        guard ready, !inFlight, !revoking, let next else { return }
-        let clip = nextClip, canBind = nextCanBind
+        guard ready, !inFlight, !revoking, !holdNext, let next else { return }
+        let clip = nextClip, canBind = nextCanBind, continuous = nextIsFinal
         self.next = nil
         if queuedLocal {
             queuedLocal = false
@@ -698,6 +864,8 @@ extension InstalledAgent {
             push("instruction", next)
             return
         }
+        resetSpeech()
+        followingSpeech = continuous
         inFlight = true
         directory?.awaitingDesktop = managed
         status = L("Waiting for %@", route?.name ?? "Agent")
@@ -712,6 +880,7 @@ extension InstalledAgent {
             catch { fail("Virtual screen failed.") }
         } else if supported, desktopAllowed, let target, target.isActive,
                   Self.needsScreen(next), let directory {
+            preparingSpeech = continuous ? input : nil
             prepareFrame(input, phrase: canBind ? next : nil, clip: clip, target: target, directory: directory)
         } else {
             bindingScope = UUID()
@@ -737,6 +906,7 @@ extension InstalledAgent {
 
     private func sendTurn(_ text: String, clip: Data?, frame: LiveFrame?, prepare: Bool = false) {
         guard inFlight, !interrupting else { return }
+        preparingSpeech = nil
         let input = frame.map { frame in
             let hint = prepare && !frame.controls.isEmpty ? """
             \nContinuous voice mode: perform the requested change AND prepare an index of this group in one set_checked call.
@@ -769,6 +939,7 @@ extension InstalledAgent {
         liveLink = nil
         frameTask?.cancel()
         frameTask = nil
+        preparingSpeech = nil
         preparingFrame = false
     }
 
@@ -787,7 +958,7 @@ extension InstalledAgent {
                 await directory.refresh(scan: false)
             }
             guard current() else {
-                if !Task.isCancelled && self.owner == generation { self.change("") }
+                if !Task.isCancelled && self.owner == generation { self.cancelCurrent() }
                 return
             }
             let peers = directory.peers.filter { $0.voiceOwner == generation }
@@ -825,6 +996,7 @@ extension InstalledAgent {
                     self.watchdog?.cancel()
                     self.directory?.awaitingDesktop = false
                     self.inFlight = false
+                    self.resetSpeech()
                     self.endFrames()
                     self.revokeOwned()
                     return
@@ -840,7 +1012,7 @@ extension InstalledAgent {
                 _ = updateFrame(newer)
             } catch {
                 guard !Task.isCancelled, self.owner == generation else { return }
-                self.change("")
+                self.cancelCurrent()
                 self.desktopMessage = L("Display or target app changed. Stopped.")
             }
         }
@@ -920,11 +1092,13 @@ extension InstalledAgent {
             guard let self, self.owner == generation else { return }
             self.revoking = false
             if !confirmed { self.fail("无法确认旧操作已停止，语音连接已关闭。"); return }
+            self.drainSpeech()
             self.drain()
         }
     }
 
     func stop() {
+        resetSpeech()
         endFrames()
         cancelDiscovery()
         virtualFrame = nil

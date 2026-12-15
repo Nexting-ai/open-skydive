@@ -140,6 +140,7 @@ private final class AudioSink: @unchecked Sendable {
                          onActivity: @escaping @MainActor () -> Void = {},
                          onSpeechBegan: @escaping @MainActor () -> Void = {},
                          onChange: @escaping @MainActor (String) -> Void,
+                         onEarlierFinal: (@MainActor (String) -> Void)? = nil,
                          onStable: @escaping @MainActor (String) -> Void,
                          onStop: @escaping @MainActor () -> Void,
                          onFailure: @escaping @MainActor (String) -> Void) {
@@ -165,7 +166,7 @@ private final class AudioSink: @unchecked Sendable {
                         guard let self, self.generation == id else { return }
                         self.failed(message)
                     }
-                    let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
+                    let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onEarlierFinal: onEarlierFinal, onStable: onStable, onStop: stopped)
                     continuous = turns
                     let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips, failed: fail)
                     guard generation == id else { stream.cancel(); return }
@@ -415,12 +416,13 @@ private final class AudioSink: @unchecked Sendable {
                         continue
                     }
                     let phrase = String(result.text.characters)
+                    let newer = activity.latestOnset.map { result.range.end.seconds < $0 } ?? false
                     if result.isFinal, let clips {
                         clips.withFinal(start: result.range.start.seconds, duration: result.range.duration.seconds) {
-                            turns.receive(phrase, final: true)
+                            turns.receive(phrase, final: true, newerActivity: newer)
                         }
                     } else {
-                        turns.receive(phrase, final: result.isFinal)
+                        turns.receive(phrase, final: result.isFinal, newerActivity: newer)
                     }
                     if result.isFinal { turns.beginRecognition() }
                 }
@@ -528,13 +530,14 @@ extension Dictation {
                        onActivity: @escaping @MainActor () -> Void = {},
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
                        onChange: @escaping @MainActor (String) -> Void,
+                       onEarlierFinal: (@MainActor (String) -> Void)? = nil,
                        onStable: @escaping @MainActor (String) -> Void,
                        onStop: @escaping @MainActor () -> Void) async throws {
         guard let locale = await LocalTranscriber.installed(language) else {
             throw AssistantError("没有已安装的听写语言。")
         }
         var stopped = false
-        let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable) { stopped = true; onStop() }
+        let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onEarlierFinal: onEarlierFinal, onStable: onStable) { stopped = true; onStop() }
         var problem: String?
         let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }

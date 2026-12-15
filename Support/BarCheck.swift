@@ -238,7 +238,8 @@ import SwiftUI
         let peer = AgentPeer(pid: getpid(), id: panel.requestID, connectionID: panel.connectionID,
                              client: "test", identity: AgentIdentity(), phase: "", busy: true, shared: false,
                              control: false, activity: "", seconds: 0, voiceOwner: owner,
-                             desktopTicket: ticket, desktopGoal: panel.task)
+                             desktopTicket: ticket, liveTicket: ticket, desktopGoal: panel.task)
+        precondition(peer.liveDesktopScope == nil)
         do {
             try await VoiceReceiver.authorize(peer, owner: UUID(), target: getpid(), launch: .chrome)
             preconditionFailure("Wrong microphone owner")
@@ -371,6 +372,44 @@ import SwiftUI
         let receiver = VoiceReceiver()
         defer { receiver.close() }
         let ticket = try receiver.begin()
+        do {
+            _ = try await receiver.acceptLive(from: getpid(), timeout: .milliseconds(10))
+            preconditionFailure("Empty listener accepted a grant")
+        } catch is CancellationError {}
+        let owner = UUID(), connection = UUID(), revision = UUID()
+        var peer = AgentPeer(pid: getpid(), id: UUID(), connectionID: connection, client: "test",
+                             identity: AgentIdentity(), phase: "", busy: true, shared: false, control: false,
+                             activity: "", seconds: 0, voiceOwner: owner, desktopTicket: ticket, desktopGoal: "点击右上角")
+        precondition(peer.liveDesktopScope == nil)
+        peer.liveTicket = VoiceTicket(id: UUID(), path: ticket.path)
+        for speechID in [nil, revision] {
+            peer.desktopRevision = speechID
+            let scope = speechID ?? peer.id
+            precondition(peer.liveDesktopScope == scope)
+            let host = try VoiceReceiver.connectLive(ticket, to: peer.pid)
+            defer { host.close() }
+            let child = try await receiver.acceptLive(from: getpid(), timeout: .seconds(1))
+            defer { child.close() }
+            try await host.write(LiveRequest(ticket: ticket.id, owner: owner, connection: connection,
+                                             pid: getpid(), updates: false, scope: peer.liveDesktopScope))
+            let received = try await child.read(LiveRequest.self)
+            precondition(received.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: scope))
+            let monitor = Task { try await child.waitForRelease() }
+            await Task.yield()
+            precondition(child.held)
+            host.close()
+            precondition(!child.held)
+            try await monitor.value
+        }
+        peer.desktopRevision = nil
+        peer.desktopGoal = "Open Google Chrome"
+        precondition(peer.liveDesktopScope == nil)
+        let grant = LiveRequest(ticket: ticket.id, owner: owner, connection: connection, pid: getpid(),
+                                updates: false, scope: revision)
+        precondition(grant.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: revision))
+        precondition(!grant.matchesDesktop(ticket: ticket, owner: UUID(), connection: connection, revision: revision))
+        precondition(!grant.matchesDesktop(ticket: ticket, owner: owner, connection: UUID(), revision: revision))
+        precondition(!grant.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: UUID()))
         for turn in 0..<3 {
             let connect = Task { @MainActor in try VoiceReceiver.connectLive(ticket, to: getpid()) }
             let child = try await receiver.acceptLive(from: getpid())
@@ -386,6 +425,14 @@ import SwiftUI
             try await host.write(request)
             let incoming = try await child.read(LiveRequest.self)
             precondition(incoming.scope == request.scope && incoming.phrase == request.phrase)
+            precondition(!incoming.matchesDesktop(ticket: ticket, owner: request.owner,
+                                                  connection: request.connection, revision: request.scope!))
+            precondition(child.held)
+            if turn == 1 {
+                try await host.write(grant)
+                precondition(!child.held)
+                _ = try await child.read(LiveRequest.self)
+            }
             let original = turn == 0
                 ? LiveFrame(id: UUID(), jpeg: Data(repeating: UInt8(turn), count: 512000), rulers: false)
                 : LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: turn == 1)
@@ -396,7 +443,7 @@ import SwiftUI
             precondition(original.verifiedState == received.verifiedState && received.controls.isEmpty)
             let close = Task { @MainActor in
                 host.close()
-                precondition(!child.open)
+                precondition(!child.open && !child.held)
             }
             do {
                 _ = try await host.read(LiveFrame.self)
@@ -448,6 +495,21 @@ import SwiftUI
         for live in [false, true] {
             let tools = AgentServer.managedTools(live: live)
             precondition(JSONSerialization.isValidJSONObject(tools))
+            let start = tools.first { $0["name"] as? String == "opensky_start" }!
+            let startSchema = start["inputSchema"] as! AgentServer.Object
+            let startProps = startSchema["properties"] as! AgentServer.Object
+            precondition((startProps["speech_id"] != nil) == live)
+            let id = UUID()
+            let task: AgentServer.Object = ["task": "勾选周报", "speech_id": id.uuidString]
+            let parsed = try? AgentServer.speechRevision(in: task, live: live)
+            precondition(parsed == (live ? id : nil))
+            for bad in [["task": "打开 Chrome", "speech_id": id.uuidString],
+                        ["task": "勾选周报", "speech_id": "broken"]] {
+                do {
+                    _ = try AgentServer.speechRevision(in: bad, live: live)
+                    preconditionFailure("Accepted invalid voice update")
+                } catch is AssistantError {}
+            }
             let act = tools.first { $0["name"] as? String == "opensky_act" }!
             let schema = act["inputSchema"] as! AgentServer.Object
             let properties = schema["properties"] as! AgentServer.Object

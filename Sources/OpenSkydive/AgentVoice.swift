@@ -149,8 +149,8 @@ struct VoiceTicket: Codable, Equatable, Sendable {
     }
 
     static func authorize(_ peer: AgentPeer, owner: UUID, target: Int32, launch: QuickLaunch? = nil, frames: UUID? = nil) async throws {
-        guard peer.voiceOwner == owner, peer.connectionID != nil, let ticket = peer.desktopTicket,
-              target > 1 else { throw AssistantError("本次桌面请求已失效。") }
+        guard peer.voiceOwner == owner, peer.connectionID != nil, peer.desktopRevision == nil,
+              peer.liveDesktopScope == nil, let ticket = peer.desktopTicket, target > 1 else { throw AssistantError("本次桌面请求已失效。") }
         let scope = launch.map { " launch=" + $0.rawValue } ?? frames.map { " frames=" + $0.uuidString } ?? ""
         try await sendPacket(peer.id.uuidString + " " + String(target) + scope, to: peer, ticket: ticket)
     }
@@ -232,6 +232,11 @@ struct LiveRequest: Codable {
     let updates: Bool
     var scope: UUID? = nil
     var phrase: String? = nil
+
+    func matchesDesktop(ticket: VoiceTicket, owner: UUID, connection: UUID, revision: UUID) -> Bool {
+        self.ticket == ticket.id && self.owner == owner && self.connection == connection &&
+            scope == revision && pid > 1 && !updates && phrase == nil
+    }
 }
 
 @MainActor final class LiveChannel {
@@ -253,6 +258,21 @@ struct LiveRequest: Codable {
         var value: UInt8 = 0
         let result = recv(descriptor, &value, 1, MSG_PEEK)
         return result > 0 || (result < 0 && (errno == EAGAIN || errno == EINTR))
+    }
+
+    // The host sends exactly one request. Extra bytes must never mask EOF
+    // while the bridge is deciding whether an input can still be delivered.
+    var held: Bool {
+        guard descriptor >= 0 else { return false }
+        var value: UInt8 = 0
+        while recv(descriptor, &value, 1, MSG_PEEK) < 0 {
+            if errno != EINTR { return errno == EAGAIN }
+        }
+        return false
+    }
+
+    func waitForRelease() async throws {
+        while held { try await readiness.wait(descriptor) }
     }
 
     func write<T: Encodable>(_ value: T) async throws {
@@ -297,15 +317,17 @@ struct LiveRequest: Codable {
 }
 
 extension VoiceReceiver {
-    func acceptLive(from pid: pid_t) async throws -> LiveChannel {
+    func acceptLive(from pid: pid_t, timeout: Duration? = nil) async throws -> LiveChannel {
         guard let ticket = bound else { throw CancellationError() }
+        let deadline = timeout.map { ContinuousClock.now + $0 }
         while server >= 0 && bound == ticket {
             try Task.checkCancellation()
+            if let deadline, ContinuousClock.now >= deadline { throw CancellationError() }
             let fd = accept(server, nil, nil)
             if fd < 0 {
                 if errno == EINTR { continue }
                 guard errno == EAGAIN else { throw CancellationError() }
-                try await readiness.wait(server)
+                try await readiness.wait(server, until: deadline)
                 continue
             }
             guard Self.sameApp(fd, expected: pid) else { Darwin.close(fd); continue }
