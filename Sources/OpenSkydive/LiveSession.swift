@@ -6,7 +6,7 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 
 /// Encode and compare the same complete display sample off the main actor.
-private enum CaptureEncoder {
+enum CaptureEncoder {
     static func encode(_ image: CGImage) throws -> (Data, Scene) {
         let bytes = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else {
@@ -28,7 +28,15 @@ private enum CaptureEncoder {
 
 @MainActor @Observable final class LiveSession {
     let loop: LiveLoop
+    private(set) var scope = InputScope(click: false, type: false)
+    @ObservationIgnored private var lease: Int32 = -1
     let voice = Dictation()
+    private(set) var conversation: RealtimeConversation?
+    private(set) var micActive = false
+    private(set) var micLevel = 0.0
+    var micDeviceID = RealtimeMic.devices.first?.id ?? 0
+    @ObservationIgnored private let mic = RealtimeMic()
+    @ObservationIgnored private var micStart: Task<Void, Never>?
     var input = ""
     private(set) var targetName = ""
     private(set) var destination = ""
@@ -51,14 +59,31 @@ private enum CaptureEncoder {
         loop.onEnd = { [weak self] in self?.releaseResources() }
     }
 
-    func start(planner: ChatPlanner?, live: Bool, voiceApproval: Bool) {
+    func start(planner: ChatPlanner?, live: Bool, voiceApproval: Bool,
+               backend: RealtimeConversation.Backend? = nil, address: String = "", automatic: Bool = false,
+               transcriber: (any SpeechTranscribing)? = nil, agent: Bool = false,
+               scope: InputScope = InputScope()) {
         guard !loop.active else { return }
         guard CGPreflightScreenCaptureAccess() else { loop.stop(MacDesktop.screenHelp); return }
         if live && !AXIsProcessTrusted() { loop.stop(MacDesktop.inputHelp); return }
         let target = desktop.bindLiveTarget()
         if live && target == nil { loop.stop("请先切到目标应用，再返回助手开启协作。"); return }
+        if live {
+            guard scope.click || scope.type else { loop.stop("请至少选择一种允许的输入。"); return }
+            // A non-writing advisory lock on the same app executable spans GUI and MCP processes.
+            guard let binary = Bundle.main.executablePath else { loop.stop("无法确认程序路径。"); return }
+            let descriptor = open(binary, O_RDONLY | O_CLOEXEC)
+            guard descriptor >= 0, flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+                if descriptor >= 0 { close(descriptor) }
+                loop.stop("无法独占控制。请先结束其他正在控制电脑的会话。")
+                return
+            }
+            lease = descriptor
+        }
+        self.scope = live ? scope : InputScope(click: false, type: false)
+        desktop.scope = self.scope
         targetName = target?.name ?? "仅预览"
-        destination = planner.map { $0.endpoint.absoluteString + " · " + $0.model } ?? ""
+        destination = planner.map { $0.endpoint.absoluteString + " · " + $0.model } ?? address
         let display = CGMainDisplayID()
         let screen = CGDisplayBounds(display)
         let id = UUID()
@@ -66,16 +91,18 @@ private enum CaptureEncoder {
         captureMS = 0
         ocrMS = nil
         seconds = 120
-        loop.start(planner: planner, live: live, voiceApproval: voiceApproval)
+        loop.start(planner: planner, live: live, voiceApproval: backend == nil && voiceApproval,
+                   automatic: (backend != nil || agent) && automatic)
+        if let backend { conversation = RealtimeConversation(loop: loop, backend: backend, transcriber: transcriber) }
+        let wantsOCR = planner == nil && backend == nil && !agent
         if live {
+            loop.targetAvailable = { [weak desktop] in desktop?.targetAvailable() == true }
             let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
             handover = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
                 guard let self, self.generation == id, !self.desktop.isOwnEvent(event) else { return }
                 if event.type == .keyDown && event.keyCode == 53 {
                     self.loop.stop()
-                } else if self.loop.phase != .ready {
-                    self.loop.stop("检测到你在其他应用操作，已停止协作。")
-                }
+                } else { self.userTookOver() }
             }
             guard handover != nil else { loop.stop("无法监听用户接管，已停止协作。"); return }
         }
@@ -105,6 +132,7 @@ private enum CaptureEncoder {
                 }
                 guard id == generation else { close(); return }
                 shutdown = close
+                loop.refreshAfterInput = source.refresh
                 renewal = Task {
                     do {
                         while generation == id {
@@ -119,7 +147,7 @@ private enum CaptureEncoder {
                         if generation == id { loop.stop("画面刷新失败。\(error.localizedDescription)") }
                     }
                 }
-                if planner == nil {
+                if wantsOCR {
                     read = Task {
                         do {
                             for await (image, sample) in ocr.stream {
@@ -147,7 +175,8 @@ private enum CaptureEncoder {
                     let sample = LiveSample(frame: frame, scene: scene)
                     captureMS = Self.elapsed(item.time)
                     loop.ingest(sample)
-                    if planner == nil { ocr.continuation.yield((item.image, sample)) }
+                    conversation?.observe()
+                    if wantsOCR { ocr.continuation.yield((item.image, sample)) }
                 }
                 if generation == id { loop.stop("屏幕流已结束。") }
             } catch {
@@ -168,6 +197,47 @@ private enum CaptureEncoder {
         overlay.show([rect], screen: bounds)
     }
 
+    func userTookOver() {
+        guard loop.active else { return }
+        if let conversation { conversation.userTookOver() }
+        else { loop.userTookOver() }
+    }
+
+    func startMic() {
+        guard let conversation, conversation.state == .connected, !micActive else { return }
+        let id = generation
+        micActive = true
+        conversation.enableAudio()
+        conversation.calibrateMicrophone()
+        micStart = Task { [self] in
+            do {
+                try await mic.start(deviceID: micDeviceID, onPCM: { [weak self = self, weak relay = conversation] pcm in
+                    guard let self, self.generation == id, self.micActive else { return }
+                    let peak = pcm.withUnsafeBytes { bytes in
+                        bytes.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
+                    }
+                    self.micLevel = max(self.micLevel * 0.68, min(1, Double(peak) / 8500))
+                    relay?.audio(pcm)
+                },
+                onError: { [weak owner = self] error in
+                    guard let owner, owner.generation == id else { return }
+                    owner.loop.stop(error)
+                })
+            } catch {
+                if generation == id && !Task.isCancelled { loop.stop(error.localizedDescription) }
+            }
+        }
+    }
+
+    func stopMic() {
+        micStart?.cancel()
+        micStart = nil
+        mic.stop()
+        micActive = false
+        micLevel = 0
+        conversation?.mute()
+    }
+
     func toggleSpeech() {
         guard loop.active else { return }
         if voice.busy { voice.stop(); return }
@@ -182,7 +252,13 @@ private enum CaptureEncoder {
     }
 
     private func releaseResources() {
+        if lease >= 0 { close(lease); lease = -1 }
+        desktop.scope = InputScope()
+        scope = InputScope(click: false, type: false)
         generation = UUID()
+        conversation?.close()
+        conversation = nil
+        stopMic()
         shutdown?()
         shutdown = nil
         read?.cancel()

@@ -5,16 +5,40 @@ import Speech
 
 /// The tap runs on an audio thread. Its only client is Speech's buffer consumer.
 private final class AudioSink: @unchecked Sendable {
-    let request = SFSpeechAudioBufferRecognitionRequest()
-    func install(on node: AVAudioInputNode, format: AVAudioFormat) {
+    private let lock = NSLock()
+    private var request = SFSpeechAudioBufferRecognitionRequest()
+    func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
+        let next = SFSpeechAudioBufferRecognitionRequest()
+        next.requiresOnDeviceRecognition = true
+        next.shouldReportPartialResults = true
+        lock.withLock { request = next }
+        return next
+    }
+    func finish() { lock.withLock { request }.endAudio() }
+    func install(on node: AVAudioInputNode, format: AVAudioFormat, meter: @escaping @Sendable (Double) -> Void) {
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { [self] buffer, _ in
-            request.append(buffer)
+            lock.withLock { request }.append(buffer)
+            if let channel = buffer.floatChannelData?[0] {
+                let values = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+                let peak = values.reduce(Float.zero) { max($0, abs($1)) }
+                meter(min(1, Double(peak) * 6))
+            }
         }
     }
 }
 
 @MainActor @Observable final class Dictation {
     var text = ""
+    var language = ""
+    private(set) var level: Double = 0
+    @ObservationIgnored private var draftText: (@MainActor (String) -> Void)?
+    var deviceID: UInt32 = 0 {
+        didSet {
+            if deviceID != oldValue && busy {
+                failed("麦克风选择已改变，请重新开始听写。")
+            }
+        }
+    }
     private(set) var busy = false
     private(set) var hint = ""
     private var generation = UUID()
@@ -22,15 +46,37 @@ private final class AudioSink: @unchecked Sendable {
     private var recognizer: SFSpeechRecognizer?
     private var task: SFSpeechRecognitionTask?
     private var prefix = ""
+    @ObservationIgnored private var failure: (@MainActor (String) -> Void)?
+    @ObservationIgnored private var continuous: ContinuousTurns?
+    @ObservationIgnored private var closeStream: (@MainActor () -> Void)?
+    @ObservationIgnored private var legacySink: AudioSink?
+    @ObservationIgnored private var round = UUID()
     @ObservationIgnored private var turns: VoiceTurns?
+    @ObservationIgnored private var startup: Task<Void, Never>?
+    @ObservationIgnored private var configurationObserver: NSObjectProtocol?
 
     func stop() {
         generation = UUID()
+        startup?.cancel()
+        startup = nil
+        failure = nil
+        continuous?.cancel()
+        continuous = nil
+        closeStream?()
+        closeStream = nil
+        if let configurationObserver {
+            NotificationCenter.default.removeObserver(configurationObserver)
+            self.configurationObserver = nil
+        }
         turns?.cancel()
         turns = nil
+        draftText = nil
+        level = 0
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
         engine = nil
+        legacySink?.finish()
+        legacySink = nil
         task?.cancel()
         task = nil
         recognizer = nil
@@ -40,6 +86,14 @@ private final class AudioSink: @unchecked Sendable {
 
     func start() {
         begin()
+    }
+
+    func startDraft(language: String, onText: @escaping @MainActor (String) -> Void,
+                    onStop: @escaping @MainActor () -> Void) {
+        guard !busy else { return }
+        self.language = language
+        draftText = onText
+        startLive(onChange: { _ in }, onStable: { _ in }, onStop: onStop)
     }
 
     func startLive(onChange: @escaping @MainActor (String) -> Void,
@@ -53,15 +107,82 @@ private final class AudioSink: @unchecked Sendable {
         begin()
     }
 
+    func startContinuous(language: String,
+                         onSpeechBegan: @escaping @MainActor () -> Void = {},
+                         onChange: @escaping @MainActor (String) -> Void,
+                         onStable: @escaping @MainActor (String) -> Void,
+                         onStop: @escaping @MainActor () -> Void,
+                         onFailure: @escaping @MainActor (String) -> Void) {
+        guard !busy else { onFailure("已有听写任务，请先结束。"); return }
+        self.language = language
+        failure = onFailure
+        let stopped: @MainActor () -> Void = { [weak self] in
+            self?.stop()
+            onStop()
+        }
+        busy = true
+        hint = "正在准备本机听写…"
+        let id = generation
+        startup = Task { [self] in
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *), let locale = await LocalTranscriber.installed(language) {
+                guard generation == id else { return }
+                defer { if generation == id { startup = nil } }
+                do {
+                    let fail: @MainActor (String) -> Void = { [weak self] message in
+                        guard let self, self.generation == id else { return }
+                        self.failed(message)
+                    }
+                    let turns = ContinuousTurns(delay: .seconds(2), onChange: onChange, onStable: onStable, onStop: stopped)
+                    continuous = turns
+                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: onSpeechBegan, failed: fail)
+                    guard generation == id else { stream.cancel(); return }
+                    let mic = RealtimeMic()
+                    closeStream = { mic.stop(); stream.cancel() }
+                    try await mic.start(deviceID: deviceID, onPCM: { [weak self] pcm in
+                        guard let self, self.generation == id else { return }
+                        let peak = pcm.withUnsafeBytes { bytes in
+                            bytes.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
+                        }
+                        self.level = min(1, Double(peak) / 5500)
+                        do { try stream.feed(pcm) }
+                        catch { fail(error.localizedDescription) }
+                    }, onError: fail)
+                    guard generation == id else { return }
+                    hint = "正在本机听写，说「停止」可结束。"
+                } catch {
+                    if generation == id { failed(error.localizedDescription) }
+                }
+                return
+            }
+            #endif
+            guard generation == id else { return }
+            continuous = ContinuousTurns(onChange: onChange, onStable: onStable, onStop: stopped)
+            busy = false
+            begin()
+        }
+    }
+
+    private func failed(_ message: String) {
+        let report = failure
+        stop()
+        hint = message
+        report?(message)
+    }
+
     private func begin() {
         guard !busy else { return }
         busy = true
         prefix = text
         hint = "正在检查本机听写和麦克风权限…"
         let id = generation
-        Task {
+        let requested = deviceID
+        startup = Task { [self] in
+            defer { if generation == id { startup = nil } }
             do {
-                guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil else {
+                guard generation == id else { return }
+                guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
+                      Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
                     throw AssistantError("请从构建好的 OpenSkydive.app 启动，命令行裸程序不支持听写。")
                 }
                 let status = await withCheckedContinuation { continuation in
@@ -73,9 +194,9 @@ private final class AudioSink: @unchecked Sendable {
                 guard status == .authorized else {
                     throw AssistantError("请在「系统设置 → 隐私与安全性 → 语音识别」允许 OpenSkydive。")
                 }
-                guard let recognizer = SFSpeechRecognizer(locale: .current),
+                guard let recognizer = SFSpeechRecognizer(locale: language.isEmpty ? .current : Locale(identifier: language)),
                       recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-                    throw AssistantError("系统当前语言的本机识别不可用，请改用文字输入。")
+                    throw AssistantError("本机识别不可用，请在「语音」中更换语言或改用文字。")
                 }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
                 guard id == generation else { return }
@@ -84,45 +205,285 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 let engine = AVAudioEngine()
                 let node = engine.inputNode
+                let selected = try await RealtimeMic.bind(requested, to: node)
+                guard generation == id else { return }
                 let format = node.outputFormat(forBus: 0)
-                guard format.sampleRate > 0, format.channelCount > 0 else {
+                guard format.isStandard, format.sampleRate > 0, format.channelCount > 0 else {
                     throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
                 }
                 self.recognizer = recognizer
                 self.engine = engine
                 let sink = AudioSink()
-                sink.request.requiresOnDeviceRecognition = true
-                sink.request.shouldReportPartialResults = true
-                sink.install(on: node, format: format)
-                task = recognizer.recognitionTask(with: sink.request) { @Sendable [weak owner = self] result, error in
-                    let phrase = result?.bestTranscription.formattedString
-                    let final = result?.isFinal == true
-                    let failed = error != nil
+                legacySink = sink
+                sink.install(on: node, format: format) { [weak self] level in
                     Task { @MainActor in
-                        guard let owner, owner.generation == id else { return }
-                        if failed {
-                            owner.stop()
-                            owner.hint = "本机识别中断，请重试或使用文字输入。"
-                            return
-                        }
-                        if let phrase {
-                            if let turns = owner.turns {
-                                turns.receive(phrase, final: final)
-                            } else {
-                                owner.text = owner.prefix + phrase
-                            }
-                        }
-                        if final && owner.generation == id { owner.stop() }
+                        guard let self, self.generation == id else { return }
+                        self.level = level
                     }
                 }
+                configurationObserver = NotificationCenter.default.addObserver(
+                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+                ) { [weak owner = self] _ in
+                    Task { @MainActor in
+                        guard let owner, owner.generation == id else { return }
+                        owner.failed("音频设备发生变化，听写已停止。请检查麦克风后重试。")
+                    }
+                }
+                recognize(sink, recognizer: recognizer, selected: selected)
                 engine.prepare()
                 try engine.start()
-                hint = turns == nil ? "正在本机听写，结束后可编辑文字。" : "正在本机听写，说「停止」可结束。"
+                guard RealtimeMic.usesDevice(selected, engine: engine) else {
+                    throw AssistantError("未能启动选定的麦克风。")
+                }
+                hint = continuous == nil && turns == nil ? "正在本机听写，结束后可编辑文字。" : "正在本机听写，说「停止」可结束。"
             } catch {
                 guard generation == id else { return }
-                stop()
-                hint = error.localizedDescription
+                failed(error.localizedDescription)
+            }
+        }
+    }
+
+    // Rotate only the recognition request. The original audio engine, selected
+    // device, permission and stop lifetime span all consecutive utterances.
+    private func recognize(_ sink: AudioSink, recognizer: SFSpeechRecognizer, selected: UInt32) {
+        let id = generation
+        let pass = UUID()
+        round = pass
+        let started = ContinuousClock.now
+        task = recognizer.recognitionTask(with: sink.newRequest()) { @Sendable [weak self] result, error in
+            let phrase = result?.bestTranscription.formattedString
+            let final = result?.isFinal == true
+            let problem = error as NSError?
+            let silence = problem?.domain == "kAFAssistantErrorDomain" && problem?.code == 1110
+            Task { @MainActor in
+                guard let self, self.generation == id, self.round == pass else { return }
+                guard RealtimeMic.usesDevice(selected, engine: self.engine),
+                      AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                      SFSpeechRecognizer.authorizationStatus() == .authorized else {
+                    self.failed("麦克风或听写权限发生变化，请检查设置后重试。")
+                    return
+                }
+                if problem != nil && !(silence && self.continuous != nil && started.duration(to: .now) > .seconds(1)) {
+                    self.failed("本机识别中断，请重试或使用文字输入。")
+                    return
+                }
+                if let phrase, problem == nil {
+                    if let continuous = self.continuous {
+                        continuous.receive(phrase, final: final)
+                    } else if let turns = self.turns {
+                        turns.receive(phrase, final: final)
+                        if self.generation == id { self.draftText?(phrase) }
+                    } else {
+                        self.text = self.prefix + phrase
+                    }
+                }
+                guard self.generation == id, final || silence else { return }
+                guard let continuous = self.continuous, let sink = self.legacySink,
+                      let recognizer = self.recognizer else { self.stop(); return }
+                guard recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
+                    self.failed("本机听写已不可用，请稍后重试。")
+                    return
+                }
+                continuous.beginRecognition()
+                self.recognize(sink, recognizer: recognizer, selected: selected)
             }
         }
     }
 }
+
+#if compiler(>=6.2)
+/// RealtimeMic delivers mono 24 kHz PCM. Use the same streaming converter and
+/// recognizer for recorded test audio, and never install assets on the user's behalf.
+@available(macOS 26.0, *)
+@MainActor private final class LocalTranscriber {
+    private let module: SpeechTranscriber
+    private let analyzer: SpeechAnalyzer
+    private let converter: AVAudioConverter
+    private let stream = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingOldest(128))
+    private var reading: Task<Void, Error>?
+    private var activity = VoiceActivity()
+    private var samplesSeen: Int64 = 0
+    private let onSpeechBegan: @MainActor () -> Void
+    private let failed: @MainActor (String) -> Void
+    private var finalizing: Task<Void, Never>?
+
+    static func installed(_ language: String) async -> Locale? {
+        let requested = language.isEmpty ? Locale.current : Locale(identifier: language)
+        guard SpeechTranscriber.isAvailable,
+              let supported = await SpeechTranscriber.supportedLocale(equivalentTo: requested) else { return nil }
+        return await SpeechTranscriber.installedLocales.first { $0.identifier == supported.identifier }
+    }
+
+    init(locale: Locale, turns: ContinuousTurns, onSpeechBegan: @escaping @MainActor () -> Void,
+         failed: @escaping @MainActor (String) -> Void) async throws {
+        let module = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+        guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
+                                          channels: 1, interleaved: false),
+              let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
+              let converter = AVAudioConverter(from: source, to: target) else {
+            throw AssistantError("无法转换本机听写音频。")
+        }
+        self.converter = converter
+        self.onSpeechBegan = onSpeechBegan
+        self.failed = failed
+        self.module = module
+        analyzer = SpeechAnalyzer(modules: [module])
+        try await analyzer.start(inputSequence: stream.stream)
+        reading = Task {
+            do {
+                for try await result in module.results {
+                    try Task.checkCancellation()
+                    let phrase = String(result.text.characters)
+                    turns.receive(phrase, final: result.isFinal)
+                    if result.isFinal { turns.beginRecognition() }
+                }
+            } catch {
+                if !Task.isCancelled { failed("本机听写中断。请检查听写语言后重试。") }
+                throw error
+            }
+        }
+    }
+
+    // AVAudioConverter's pull callback is synchronous. This cursor belongs to
+    // one call and is never accessed from the tap or another conversion.
+    private final class Pull: @unchecked Sendable {
+        var input: AVAudioPCMBuffer?
+        init(_ input: AVAudioPCMBuffer?) { self.input = input }
+    }
+
+    func feed(_ pcm: Data) throws {
+        guard !pcm.isEmpty else { return }
+        let frames = AVAudioFrameCount(pcm.count / 2)
+        guard let audio = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: frames),
+              let samples = audio.int16ChannelData else { throw AssistantError("无法创建听写音频。") }
+        audio.frameLength = frames
+        pcm.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: Int(frames) * 2))
+        try convert(audio)
+        samplesSeen += Int64(frames)
+        for event in try activity.push(pcm) {
+            switch event {
+            case .began:
+                onSpeechBegan()
+            case .ended:
+                // Volatile Speech results can arrive in batches a second apart.
+                // Finalize at a measured pause, allowing 40 ms converter latency.
+                let boundary = CMTime(value: samplesSeen - 960, timescale: 24_000)
+                let previous = finalizing
+                finalizing = Task { [analyzer, failed] in
+                    await previous?.value
+                    guard !Task.isCancelled else { return }
+                    do { try await analyzer.finalize(through: boundary) }
+                    catch { if !Task.isCancelled { failed("本机听写未能完成分句，请重试。") } }
+                }
+            }
+        }
+    }
+
+    private func convert(_ audio: AVAudioPCMBuffer?) throws {
+        let source = Pull(audio)
+        let finish = audio == nil
+        // Input is 24 kHz mono, target is 16 kHz or 8 kHz mono for local speech.
+        let capacity = max(1024, audio?.frameLength ?? 0)
+        while true {
+            guard let out = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity)
+            else { throw AssistantError("无法创建语音缓冲区。") }
+            var problem: NSError?
+            let status = converter.convert(to: out, error: &problem) { _, flag in
+                guard let input = source.input else {
+                    flag.pointee = finish ? .endOfStream : .noDataNow
+                    return nil
+                }
+                source.input = nil
+                flag.pointee = .haveData
+                return input
+            }
+            if let problem { throw problem }
+            guard status != .error else { throw AssistantError("语音转换失败。") }
+            if out.frameLength > 0 {
+                guard case .enqueued = stream.continuation.yield(AnalyzerInput(buffer: out)) else {
+                    throw AssistantError("听写未能跟上音频，已停止。")
+                }
+            }
+            if status != .haveData { return }
+            guard out.frameLength > 0 else { throw AssistantError("音频转换中断。") }
+        }
+    }
+
+    func finish() async throws {
+        try convert(nil)
+        stream.continuation.finish()
+        await finalizing?.value
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
+        try await reading?.value
+    }
+
+    func cancel() {
+        finalizing?.cancel()
+        reading?.cancel()
+        stream.continuation.finish()
+        Task { [analyzer] in await analyzer.cancelAndFinishNow() }
+    }
+}
+
+@available(macOS 26.0, *)
+extension Dictation {
+    /// Replay clips through a single recognizer at microphone speed. No microphone,
+    /// system input or desktop permissions are involved.
+    static func replay(files: [AVAudioFile], language: String,
+                       advance: @escaping @MainActor (Int) throws -> Bool,
+                       onSpeechBegan: @escaping @MainActor () -> Void = {},
+                       onChange: @escaping @MainActor (String) -> Void,
+                       onStable: @escaping @MainActor (String) -> Void,
+                       onStop: @escaping @MainActor () -> Void) async throws {
+        guard let locale = await LocalTranscriber.installed(language) else {
+            throw AssistantError("没有已安装的听写语言。")
+        }
+        var stopped = false
+        let turns = ContinuousTurns(delay: .seconds(2), onChange: onChange, onStable: onStable) { stopped = true; onStop() }
+        var problem: String?
+        let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: onSpeechBegan) { problem = $0 }
+        defer { turns.cancel(); stream.cancel() }
+        var filter = MicrophoneFilter()
+        var next = ContinuousClock.now
+        for (index, file) in files.enumerated() {
+            guard !stopped else { break }
+            let format = file.processingFormat
+            let converter = try PCMConverter(inputFormat: format)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(format.sampleRate / 50))
+            else { throw AssistantError("无法读取语音样本。") }
+            while !stopped, file.framePosition < file.length {
+                try Task.checkCancellation()
+                if let problem { throw AssistantError(problem) }
+                let count = min(AVAudioFramePosition(buffer.frameCapacity), file.length - file.framePosition)
+                try file.read(into: buffer, frameCount: AVAudioFrameCount(count))
+                guard buffer.frameLength > 0 else { throw AssistantError("语音文件提前结束。") }
+                var pcm = try converter.convert(buffer)
+                filter.process(&pcm)
+                try stream.feed(pcm)
+                next += .seconds(Double(buffer.frameLength) / format.sampleRate)
+                try await Task.sleep(until: next, clock: .continuous)
+            }
+            if !stopped {
+                var pcm = try converter.finish()
+                filter.process(&pcm)
+                try stream.feed(pcm)
+                // Do not finalize or recreate the analyzer at clip boundaries.
+                // Simulate an open microphone while the agent is responding.
+                let timeout = ContinuousClock.now + .seconds(65)
+                while !stopped {
+                    if let problem { throw AssistantError(problem) }
+                    guard ContinuousClock.now < timeout else { throw AssistantError("等待下一段语音超时。") }
+                    if try advance(index) { break }
+                    var silence = Data(count: 960)
+                    filter.process(&silence)
+                    try stream.feed(silence)
+                    next += .milliseconds(20)
+                    try await Task.sleep(until: next, clock: .continuous)
+                }
+            }
+        }
+        if !stopped { try await stream.finish() }
+        if let problem { throw AssistantError(problem) }
+    }
+}
+#endif

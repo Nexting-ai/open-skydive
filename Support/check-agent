@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export HOME="$PWD/.build/local/home" CFFIXED_USER_HOME="$PWD/.build/local/home" TMPDIR="$PWD/.build/local/tmp/"
+python3 -B - <<'PY'
+import json, os, select, subprocess, time, uuid
+app = '.build/OpenSkydive.app/Contents/MacOS/OpenSkydive'
+p = subprocess.Popen([app, '--mcp'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+def send(method, params, ident=None):
+    msg = dict(jsonrpc='2.0', method=method, params=params)
+    if ident is not None: msg['id'] = ident
+    p.stdin.write(json.dumps(msg).encode() + b'\n')
+def receive():
+    assert select.select([p.stdout], [], [], 6)[0], "MCP response timeout"
+    response = json.loads(p.stdout.readline())
+    assert response['jsonrpc'] == '2.0'
+    return response
+def request(method, params, ident):
+    send(method, params, ident)
+    response = receive()
+    assert response['id'] == ident
+    return response['result']
+def call(name, args=None):
+    return request('tools/call', dict(name='opensky_'+name, arguments=args or {}), name)
+try:
+    info = request('initialize',dict(protocolVersion='2025-11-25',capabilities={},clientInfo=dict(name='OpenSkydiveCheck',version='1')),0)
+    assert info['protocolVersion']=='2025-11-25' and 'tools' in info['capabilities']
+    send('notifications/initialized',{})
+    tools = request('tools/list',{},1)['tools']
+    assert {t['name'] for t in tools} == {'opensky_'+name for name in ('demo','status','start','observe','act','stop','listen')}
+    assert {t['name'] for t in tools if t.get('annotations', {}).get('readOnlyHint')} == {'opensky_demo','opensky_status'}
+    assert call('status')['content'][0]['text']=='idle'
+    assert call('observe')['isError']
+    assert call('act',dict(action='type',frame_id='stale',text='do not emit'))['isError']
+    assert call('start',dict(mode='control',task=''))['isError']
+    assert 'Sky42' in call('demo')['content'][0]['text']
+    send('tools/call',dict(name='opensky_demo',arguments={}),5)
+    send('notifications/cancelled',dict(requestId=5,reason='fixture'))
+    assert receive()['result']['isError']
+    assert call('stop')['content'][0]['text']=='stopped'
+    p.stdin.close()
+    assert p.wait(timeout=4)==0
+    p = subprocess.Popen([app, '--mcp', '--voice-owner', str(uuid.uuid4())],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+    request('initialize',dict(protocolVersion='2025-11-25',capabilities={},clientInfo=dict(name='voice',version='1')),0)
+    send('notifications/initialized',{})
+    managed = request('tools/list',{},1)['tools']
+    assert {t['name'] for t in managed} == {t['name'] for t in tools} - {'opensky_listen'}
+    send('tools/call',dict(name='opensky_listen',arguments={}),2)
+    assert receive()['error']['code'] == -32602
+    p.stdin.close()
+    assert p.wait(timeout=4)==0
+    print("Managed voice bridge refuses blocking listen")
+    print("MCP stdio passed: initialize, tools, offline note, reject unapproved requests, cancellation, stop, EOF")
+finally:
+    if p.poll() is None:
+        p.terminate()
+        p.wait(timeout=4)
+PY

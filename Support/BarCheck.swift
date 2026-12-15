@@ -1,0 +1,214 @@
+import AppKit
+import AssistantCore
+import SwiftUI
+
+/// Run the actual floating view and model picker in memory, without acquiring
+/// the screen, a microphone, or a window in another application.
+@main @MainActor struct BarCheck {
+    static func checkAgentVoice(_ bar: BarController) async throws {
+        let proc = Process(), input = Pipe(), output = Pipe()
+        proc.executableURL = Bundle.main.executableURL
+        proc.arguments = ["--mcp"]
+        proc.standardInput = input
+        proc.standardOutput = output
+        try proc.run()
+        defer { if proc.isRunning { proc.terminate() } }
+        func send(_ line: String) throws {
+            try input.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
+        }
+        func read() throws -> String {
+            var fd = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            guard poll(&fd, 1, 5000) > 0 else { throw AssistantError("Voice MCP timeout") }
+            return String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+        }
+        func pending() async throws -> AgentPeer {
+            let deadline = ContinuousClock.now + .seconds(4)
+            while ContinuousClock.now < deadline {
+                if let peer = AgentDirectory.request(proc.processIdentifier), peer.voiceTicket != nil { return peer }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            throw AssistantError("No pending voice request")
+        }
+        try send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"codex-cli"},"capabilities":{"experimental":{"org.openskydive/voice":{"version":1}}}}}"#)
+        _ = try read()
+        try send(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+        try send(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"opensky_listen"}}"#)
+        let peer = try await pending()
+        precondition(peer.busy && !peer.shared && !peer.control && !bar.listening)
+        let directory = bar.settings.directory
+        directory.sync([peer])
+        bar.openDraft()
+        bar.editDraft("输入明天出发")
+        bar.editDraft("改成周五出发")
+        directory.sync([])
+        bar.submitDraft()
+        precondition(!bar.sending && bar.waitingPeer == nil)
+        directory.sync([peer])
+        bar.submitDraft()
+        precondition(bar.sending)
+        while bar.sending { try await Task.sleep(for: .milliseconds(15)) }
+        guard bar.feedback.contains("已送到") else { throw AssistantError(bar.feedback) }
+        let reply = try read()
+        precondition(reply.contains("改成周五出发") && !reply.contains("明天") && !bar.loop.active)
+        bar.stop()
+        try send(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"opensky_listen"}}"#)
+        let second = try await pending()
+        precondition(peer.voiceTicket != second.voiceTicket && peer.connectionID == second.connectionID)
+        do {
+            try await VoiceReceiver.deliver("stale", to: peer)
+            preconditionFailure("Stale request accepted")
+        } catch {}
+        directory.sync([second])
+        bar.openDraft()
+        bar.editDraft("cancel")
+        bar.submitDraft()
+        bar.stop()
+        try send(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}"#)
+        let cancelled = try read()
+        precondition(cancelled.contains("isError") && !bar.drafting && bar.draft.isEmpty)
+        guard let online = AgentDirectory.request(proc.processIdentifier), online.pushTicket != nil else {
+            throw AssistantError("Missing opt-in voice channel")
+        }
+        directory.sync([online])
+        let talk = bar.talk
+        talk.connect(.linked(online), directory:directory)
+        precondition(talk.active && talk.ready && !bar.listening)
+        var launches = 0
+        talk.launchApplication = { command in
+            precondition(command == .browser)
+            launches += 1
+            return "Browser"
+        }
+        talk.stable("打开浏览器")
+        try await Task.sleep(for: .milliseconds(60))
+        precondition(talk.submitted == 0 && launches == 1 && talk.answer == "已打开 Browser")
+        talk.change("帮我点一下")
+        talk.stable("帮我点一下")
+        try await Task.sleep(for:.milliseconds(240))
+        let direct = try read()
+        precondition(direct.contains("instruction") && direct.contains("帮我点一下"))
+        talk.speechBegan()
+        try await Task.sleep(for:.milliseconds(200))
+        let interrupt = try read()
+        precondition(interrupt.contains("interrupt"))
+        talk.change("改成红色")
+        talk.stable("改成红色")
+        try await Task.sleep(for:.milliseconds(200))
+        let replacement = try read()
+        precondition(replacement.contains("改成红色") && talk.submitted == 2)
+        directory.sync([])
+        talk.checkConnection()
+        precondition(!talk.active)
+        try await Task.sleep(for:.milliseconds(200))
+        let stopped = try read()
+        precondition(stopped.contains("stop"))
+        directory.sync([online])
+        talk.connect(.linked(online), directory:directory)
+        var changed = AgentIdentity()
+        changed.update(["model":"Different", "billing":"api"])
+        let other = AgentPeer(pid:online.pid,id:online.id,connectionID:online.connectionID,client:online.client,
+                              identity:changed,phase:"已连接",busy:false,shared:false,control:false,
+                              activity:"",seconds:0,pushTicket:online.pushTicket)
+        directory.sync([other])
+        talk.stable("do not forward")
+        precondition(!talk.active && talk.submitted == 0)
+        try await Task.sleep(for:.milliseconds(200))
+        let last = try read()
+        precondition(last.contains("stop") && !last.contains("do not forward"))
+        talk.connect(.linked(online), directory:directory)
+        precondition(!talk.active)
+        print("PASS direct MCP push without listen: instruction, barge-in, replacement, disconnect, model change")
+        try input.fileHandleForWriting.close()
+        directory.sync([])
+        print("Agent voice passed: scoped text, correction, no auto-recording, stale request, stop, cancellation.")
+    }
+
+    static func main() async throws {
+        if CommandLine.arguments.dropFirst().first == "--mcp" { AgentServer.run(); return }
+        _ = NSApplication.shared
+        // Exercise the same standalone vector used by the packaged app. Rendering
+        // stays in memory so an acceptance run never covers another window.
+        guard let logo = NSImage(contentsOfFile: "Assets/Claude.svg"), logo.isValid,
+              logo.setName("Claude") else { preconditionFailure("Missing Claude vector") }
+        for size: CGFloat in [22, 52] {
+            let mark = NSHostingView(rootView: AgentMark(name: "Claude Code", size: size))
+            mark.frame = CGRect(x: 0, y: 0, width: size, height: size)
+            mark.layoutSubtreeIfNeeded()
+            let image = mark.bitmapImageRepForCachingDisplay(in: mark.bounds)!
+            mark.cacheDisplay(in: mark.bounds, to: image)
+            let center = image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)!.usingColorSpace(.sRGB)!
+            precondition(center.alphaComponent > 0.9 && center.redComponent > center.blueComponent + 0.25)
+            precondition(image.colorAt(x: 1, y: 1)!.alphaComponent < 0.05)
+        }
+        precondition(!NSApp.windows.contains(where: { $0.isVisible }))
+        let bar = BarController(desktop: MacDesktop())
+        if CommandLine.arguments.dropFirst().first == "--operate-test-window" {
+            do { try await managedAccess(bar) }
+            catch { print("FAIL", error.localizedDescription); exit(1) }
+            return
+        }
+        let settings = bar.settings
+        precondition(settings.brain == .agent && settings.voice == .system && !settings.live)
+        let host = NSHostingView(rootView: BarSurface(bar: bar, configure: {}, dismiss: {}, resize: { _ in }))
+        host.layoutSubtreeIfNeeded()
+        precondition(host.fittingSize == NSSize(width: 420, height: 96))
+        bar.edit("输入 Sky42")
+        bar.submit()
+        precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")
+        try await checkAgentVoice(bar)
+        let lab = Playground()
+        lab.submit("输入 Sky42")
+        try await Task.sleep(for: .milliseconds(750))
+        precondition(lab.note == "Sky42")
+        let path = "/Users/test/a b'c/中文"
+        let config = try MCPSetup.configuration(for: path)
+        let servers = try JSONSerialization.jsonObject(with: Data(config.utf8)) as? [String: [String: [String: Any]]]
+        let bridge = servers?["mcpServers"]?["openskydive"]
+        precondition(bridge?["args"] as? [String] == ["--mcp"] && bridge?["command"] as? String == path)
+        precondition(MCPSetup.addCommand(for: path).contains(#"'/Users/test/a b'\''c/中文'"#))
+        precondition(settings.directory.targets.count == 6)
+        let toml = try MCPSetup.configuration(for: path, client: "codex")
+        precondition(toml.contains("[mcp_servers.openskydive]") && toml.contains(path))
+        let local = try MCPSetup.configuration(for: path, client: "opencode")
+        let serversOC = try JSONSerialization.jsonObject(with: Data(local.utf8)) as? [String: [String: [String: Any]]]
+        precondition(serversOC?["mcp"]?["openskydive"]?["command"] as? [String] == [path, "--mcp"])
+        for name in ["gemini", "cursor-agent", "claude"] {
+            let generated = try MCPSetup.configuration(for: path, client: name)
+            precondition(generated == config)
+        }
+        host.layoutSubtreeIfNeeded()
+        precondition(host.fittingSize.height == Studio.height)
+        bar.stop()
+        settings.brain = .cloud
+        host.layoutSubtreeIfNeeded()
+        precondition(host.fittingSize.height == Studio.height + Studio.contextHeight)
+        precondition(settings.voice == .native && !settings.endpoint.isEmpty && !settings.model.isEmpty)
+        settings.live = true
+        settings.automatic = true
+        precondition(settings.automatic)
+        settings.brain = .text
+        precondition(!settings.live && !settings.automatic && settings.voice == .system)
+        settings.voice = .transcription
+        settings.live = true
+        settings.automatic = true
+        settings.speechEndpoint = "http://127.0.0.1:7021/v1/audio/transcriptions"
+        precondition(!settings.live && !settings.automatic)
+        settings.brain = .vision
+        settings.live = true
+        settings.endpoint = "http://example.invalid/v1/chat/completions"
+        precondition(!settings.live)
+        bar.edit("测试错误提示")
+        bar.submit()
+        precondition(!bar.notice.isEmpty && !bar.loop.active && bar.session.conversation == nil)
+        host.layoutSubtreeIfNeeded()
+        precondition(host.fittingSize.height > Studio.height + Studio.contextHeight)
+        bar.stop()
+        settings.brain = .agent
+        settings.live = true
+        precondition(!settings.live && settings.voice == .system)
+        let picker = NSHostingView(rootView: ModelSettingsView(settings: settings, done: {}, workbench: {}))
+        picker.layoutSubtreeIfNeeded()
+        precondition(picker.fittingSize == NSSize(width: 624, height: 564))
+        print("Bar and settings passed: Agent picker, five clients and generic setup, offline workspace, resizing, capability changes, access reset, address rejection.")
+    }
+}

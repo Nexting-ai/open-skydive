@@ -1,0 +1,70 @@
+#!/usr/bin/python3
+"""Local fixture. Use with Support/check-bar --operate-test-window only."""
+import json
+import subprocess
+import sys
+import os
+
+def send(**message):
+    print(json.dumps(dict(jsonrpc="2.0", **message)), flush=True)
+
+def update(text):
+    change = dict(sessionUpdate="agent_message_chunk", content=dict(type="text", text=text))
+    send(method="session/update", params=dict(sessionId="lab", update=change))
+
+def bridge(method, params, request=True):
+    msg = dict(jsonrpc="2.0", method=method, params=params)
+    if request:
+        msg["id"] = 1
+    peer.stdin.write(json.dumps(msg) + "\n")
+    peer.stdin.flush()
+    if request:
+        return json.loads(peer.stdout.readline())["result"]
+
+def call(tool, **args):
+    return bridge("tools/call", dict(name="opensky_" + tool, arguments=args))
+
+def frame(result):
+    if result.get("isError"):
+        update("ERROR " + result["content"][0]["text"][:140])
+        raise ValueError("rejected")
+    content = result["content"]
+    assert any(p["type"] == "image" and p["data"] for p in content)
+    return next(p["text"][9:] for p in content if p.get("text", "").startswith("frame_id="))
+
+assert os.environ.get("HOME", "").endswith("/.build/local/home")
+for line in sys.stdin:
+    rpc = json.loads(line)
+    method, params, rid = rpc["method"], rpc["params"], rpc.get("id")
+    if method == "initialize":
+        send(id=rid, result=dict(protocolVersion=1, agentCapabilities={}))
+    elif method == "session/new":
+        server = params["mcpServers"][0]
+        assert server["command"].endswith("/.build/BarCheck")
+        peer = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        bridge("initialize", dict(protocolVersion="2025-11-25",clientInfo=dict(name="local-fixture"),capabilities={}))
+        bridge("notifications/initialized", {}, False)
+        send(id=rid, result=dict(sessionId="lab"))
+    elif method == "session/prompt":
+        text = params["prompt"][0]["text"]
+        update(str(peer.pid))
+        if text == "deny":
+            assert call("start",task="test",mode="control").get("isError")
+        else:
+            pid, action, *coords = text.split()
+            result = call("start", task="test", mode="control")
+            try:
+                ticket = frame(result)
+                assert "control" in result["content"][0]["text"]
+                if action == "click":
+                    result = call("act",frame_id=ticket,action=action,x=float(coords[0]),y=float(coords[1]))
+                else:
+                    assert action == "type"
+                    result = call("act",frame_id=ticket,action=action,text="Sky42")
+                assert frame(result) != ticket
+                assert call("act",frame_id=ticket,action="type",text="unused").get("isError")
+                update(" receipt")
+            except ValueError:
+                pass
+            call("stop")
+        send(id=rid, result=dict(stopReason="end_turn"))

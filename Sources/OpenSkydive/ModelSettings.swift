@@ -1,0 +1,963 @@
+import AVFoundation
+import Speech
+import AssistantCore
+import Observation
+import SwiftUI
+
+/// In-memory settings only. Changing a destination revokes that connection's
+/// credential and any previously selected permission to issue real input.
+@MainActor @Observable final class ModelSettings {
+    let directory = AgentDirectory()
+    var showSpeech: UUID?
+    var voiceRoute: VoiceRoute?
+    var handoff: NextingSelection?
+    var draftOnly = false
+    var allowClick = true
+    var allowType = true
+    var scope: InputScope { .init(click: allowClick, type: allowType) }
+    enum Brain: String, CaseIterable {
+        case agent, local, cloud, realtime, vision, text, codex
+
+        var title: String {
+            switch self {
+            case .agent: "在 Agent 中下指令"
+            case .codex: "Codex · ChatGPT 登录"
+            case .local: "本机多模态"
+            case .cloud: "云端多模态"
+            case .realtime: "Realtime"
+            case .vision: "视觉模型"
+            case .text: "语言模型 · 文字识别"
+            }
+        }
+
+        var receivesAudio: Bool { self == .local || self == .cloud || self == .realtime }
+    }
+
+    enum Voice: String, CaseIterable {
+        case native, transcription, system
+
+        var title: String {
+            switch self {
+            case .native: "模型直接听取"
+            case .transcription: "语音转文字服务"
+            case .system: "系统本机听写"
+            }
+        }
+    }
+
+    fileprivate struct Preset: Identifiable {
+        let name: String
+        let url: String
+        let model: String
+        var id: String { name }
+    }
+
+    private let launchPreset: Preset?
+    var brain: Brain = .agent {
+        didSet {
+            guard oldValue != brain else { return }
+            apply(presets.first)
+            if brain == .agent || (voice == .native && !supportsNative) {
+                voice = .system
+            } else if oldValue == .agent && supportsNative {
+                voice = .native
+            }
+        }
+    }
+    var voice: Voice = .system {
+        didSet {
+            guard oldValue != voice else { return }
+            speechToken = ""
+            live = false
+            if (voice == .native && !supportsNative) || (brain == .agent && voice != .system) {
+                voice = .system
+            }
+        }
+    }
+    var endpoint = "" {
+        didSet {
+            if oldValue != endpoint { token = ""; live = false }
+        }
+    }
+    var model = "" {
+        didSet { if oldValue != model { live = false } }
+    }
+    var token = "" {
+        didSet { if oldValue != token { live = false } }
+    }
+    var speechEndpoint = "https://api.openai.com/v1/audio/transcriptions" {
+        didSet {
+            if oldValue != speechEndpoint { speechToken = ""; live = false }
+        }
+    }
+    var speechModel = "gpt-4o-mini-transcribe" {
+        didSet { if oldValue != speechModel { live = false } }
+    }
+    var speechToken = "" {
+        didSet { if oldValue != speechToken { live = false } }
+    }
+    var language = "" { didSet { if oldValue != language { live = false } } }
+    var deviceID: UInt32 = 0 {
+        didSet { if oldValue != deviceID { live = false } }
+    }
+    var automatic = false {
+        didSet { if automatic && (!live || !canAutomate) { automatic = false } }
+    }
+    var live = false {
+        didSet {
+            if live && brain == .agent { live = false }
+            if !live { automatic = false }
+        }
+    }
+
+    init() {
+        let env = ProcessInfo.processInfo.environment
+        func value(_ key: String) -> String {
+            env[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        let address = value("OPENSKY_CLOUD_ENDPOINT")
+        let name = value("OPENSKY_CLOUD_MODEL")
+        let provider = value("OPENSKY_CLOUD_PROVIDER")
+        if !address.isEmpty, !name.isEmpty, !provider.isEmpty {
+            launchPreset = Preset(name: provider, url: address, model: name)
+            brain = .cloud
+            voice = .native
+            endpoint = address
+            model = name
+        } else {
+            launchPreset = nil
+        }
+    }
+
+    var supportsNative: Bool { brain.receivesAudio }
+    var canAutomate: Bool { brain != .agent }
+    var provider: String {
+        if brain == .agent { return brain.title }
+        if brain == .codex { return "Codex CLI" }
+        if let preset = presets.first(where: { $0.url == endpoint }) { return preset.name }
+        return URL(string: endpoint)?.host ?? "自定义"
+    }
+
+    fileprivate var presets: [Preset] {
+        switch brain {
+        case .agent, .codex: return []
+        case .local:
+            return [Preset(name: "llama.cpp", url: "http://127.0.0.1:18941/v1/chat/completions", model: "gemma-4-E2B")]
+        case .cloud:
+            var list = [Preset(name: "火山方舟", url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+                               model: "doubao-seed-2-0-mini-260428")]
+            if let launchPreset {
+                list.removeAll { $0.url == launchPreset.url || $0.name == launchPreset.name }
+                list.insert(launchPreset, at: 0)
+            }
+            return list
+        case .realtime:
+            return [Preset(name: "OpenAI", url: "wss://api.openai.com/v1/realtime", model: "gpt-realtime-2.1")]
+        case .vision, .text:
+            return [
+                Preset(name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4.1-mini"),
+                Preset(name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: ""),
+                Preset(name: "Ollama", url: "http://127.0.0.1:11434/v1/chat/completions", model: "")
+            ]
+        }
+    }
+
+    fileprivate var transcriptionPresets: [Preset] {
+        [
+            Preset(name: "OpenAI", url: "https://api.openai.com/v1/audio/transcriptions", model: "gpt-4o-mini-transcribe"),
+            Preset(name: "Groq", url: "https://api.groq.com/openai/v1/audio/transcriptions", model: "whisper-large-v3")
+        ]
+    }
+
+    fileprivate func apply(_ preset: Preset?, speech: Bool = false) {
+        live = false
+        if speech {
+            speechToken = ""
+            speechEndpoint = preset?.url ?? ""
+            speechModel = preset?.model ?? ""
+        } else {
+            token = ""
+            endpoint = preset?.url ?? ""
+            model = preset?.model ?? ""
+        }
+    }
+}
+
+typealias Brain = ModelSettings.Brain
+typealias Voice = ModelSettings.Voice
+
+struct ModelSettingsView: View {
+    @Bindable var settings: ModelSettings
+    let done: () -> Void
+    let workbench: () -> Void
+    @State private var page = Page.agent
+    @State private var copyResult = ""
+    @State private var target: InstalledAgent?
+    @State private var acpPath = ""
+    @State private var microphones: [MicDevice] = []
+
+    init(settings: ModelSettings, done: @escaping () -> Void, workbench: @escaping () -> Void) {
+        self.settings = settings
+        self.done = done
+        self.workbench = workbench
+        if let handoff = settings.handoff {
+            _target = State(initialValue: InstalledAgent.known.first { $0.executable == handoff.engine.executable })
+        }
+        _page = State(initialValue: settings.showSpeech != nil ? .speech : (CommandLine.arguments.contains("--agent-settings") || settings.brain == .agent ? .agent : .model))
+    }
+
+    private enum Page: String, CaseIterable {
+        case agent = "Agent", model = "模型", speech = "语音", control = "权限"
+        var symbol: String {
+            switch self {
+            case .model: "cpu"
+            case .agent: "point.3.connected.trianglepath.dotted"
+            case .speech: "waveform"
+            case .control: "hand.raised"
+            }
+        }
+    }
+
+    @State private var search = ""
+    @State private var permissionStates: [Bool] = []
+    private var directory: AgentDirectory { settings.directory }
+    private var ink: Color { Studio.graphite }
+    @Environment(\.colorScheme) private var scheme
+    private var tile: Color { scheme == .dark ? .white.opacity(0.075) : .white.opacity(0.60) }
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Text("OpenSkydive").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                Spacer()
+            }.frame(height: 42)
+            HStack(spacing: 2) {
+                ForEach(Page.allCases, id: \.self) { item in
+                    Button { page = item } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: item.symbol)
+                            Text(item.rawValue)
+                        }.font(.system(size: 13, weight: .medium)).frame(width: 106, height: 34)
+                            .foregroundStyle(page == item ? Color.primary : .secondary)
+                            .background {
+                                if page == item { Color.clear.floatingGlass(Capsule()) }
+                            }.contentShape(Capsule())
+                    }.buttonStyle(.plain).accessibilityLabel(item.rawValue)
+                }
+            }.padding(4).background(.primary.opacity(0.06), in: Capsule())
+                .padding(.bottom, 13)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch page {
+                    case .agent: agentPage
+                    case .model: modelPage
+                    case .speech: speechPage
+                    case .control: controlPage
+                    }
+                }.padding(.horizontal, 38).padding(.vertical, 12)
+            }.id(page == .agent ? (target?.name ?? "connections") : page.rawValue)
+            .onChange(of: settings.showSpeech) { _, _ in page = .speech }
+            .onChange(of: directory.showConnections) { _, _ in
+                page = .agent
+                settings.handoff = nil
+                target = nil
+                search = ""
+                copyResult = ""
+            }
+            HStack {
+                Button(action: workbench) {
+                    Label("工作区", systemImage: "rectangle.split.2x1")
+                }.buttonStyle(.plain).foregroundStyle(.secondary).help("离线演练与高级工具")
+                Spacer()
+                if !directory.busy.isEmpty {
+                    Button("撤销全部授权") { for p in directory.busy { directory.revoke(p) } }.foregroundStyle(.red)
+                }
+                Button("完成", action: done).keyboardShortcut(.defaultAction)
+                    .buttonStyle(GraphiteButton(compact: true))
+            }.padding(.horizontal, 34).frame(height: 58)
+        }.frame(width: Studio.settingsSize.width, height: Studio.settingsSize.height)
+            .background { backdrop }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .tint(ink)
+            .onAppear { microphones = RealtimeMic.devices; checkPermissions() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in checkPermissions() }
+    }
+
+    private var backdrop: some View {
+        ZStack {
+            if solid { Studio.paper }
+            else {
+                WindowMaterial()
+                LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.055 : 0.33), .clear,
+                                        .black.opacity(0.025)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }.allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var modelPage: some View {
+        Text("在悬浮窗下指令").font(.system(size: 22, weight: .semibold))
+        card {
+            row("任务模型") {
+                Picker("任务模型", selection: $settings.brain) {
+                    ForEach(Brain.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.labelsHidden().frame(maxWidth: .infinity)
+            }
+        }
+        if settings.brain == .agent {
+            VStack(spacing: 7) {
+                choice(.codex, "terminal", "Codex", "使用已登录的 ChatGPT 账户")
+                choice(.vision, "viewfinder", "视觉模型", "截图与文字指令")
+                choice(.cloud, "waveform", "云端多模态", "画面与语音")
+                choice(.realtime, "bolt.fill", "Realtime", "连续语音和画面")
+                choice(.local, "desktopcomputer", "本机多模态", "连接本机服务")
+                choice(.text, "text.alignleft", "纯文字模型", "只发送识别出的文字")
+            }
+        } else {
+            if settings.brain == .codex { codexCard }
+            else { connection(speech: false); note(modelHint, symbol: "info.circle") }
+            Button { page = .control } label: {
+                Label("设置鼠标和键盘权限", systemImage: "hand.raised")
+            }.buttonStyle(.plain).foregroundStyle(ink).fontWeight(.medium)
+            Text("配置和密钥只保留到本次退出。").foregroundStyle(.secondary).font(.caption)
+        }
+    }
+
+    private var codexCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            card {
+                row("本机 CLI") {
+                    Text(CodexPlanner.installed == nil ? "未找到 Codex" : "已找到 Codex")
+                    Spacer()
+                    Image(systemName: CodexPlanner.installed == nil ? "exclamationmark.circle" : "checkmark.circle.fill")
+                        .foregroundStyle(CodexPlanner.installed == nil ? Color.orange : ink)
+                }
+                Divider()
+                row("模型名称") {
+                    TextField("留空使用 Codex 默认模型", text: $settings.model).textFieldStyle(.plain)
+                }
+            }
+            note("请在终端用 codex login 登录 ChatGPT。每一步都会把主屏截图和指令交给 Codex。语音需先转写。", symbol: "lock")
+        }
+    }
+
+    private func matches(_ label: String) -> Bool {
+        search.isEmpty || label.localizedCaseInsensitiveContains(search)
+    }
+
+    private var agentPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let target { setup(target) }
+            else { connectionList }
+            if !directory.failure.isEmpty { Text(directory.failure).foregroundStyle(.red) }
+            if settings.brain != .agent {
+                Button("切回 Agent 浮窗") { settings.brain = .agent }
+            }
+        }
+    }
+
+    private var connectionList: some View {
+        let connections = directory.peers.filter {
+            matches($0.name + " " + $0.code + " " + $0.client + " " + $0.detail)
+        }
+        let clients = directory.targets.filter { matches($0.name + " " + $0.company + " " + $0.executable) }
+        return VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 12) {
+                Text(directory.peers.isEmpty ? "连接 Agent" : "我的连接").font(.title2.bold())
+                Spacer()
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("搜索 Agent 或编号", text: $search).textFieldStyle(.plain)
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).accessibilityLabel("清除搜索")
+                    }
+                }.padding(.horizontal, 11).frame(width: 177, height: 30).background(tile, in: Capsule())
+                Button { Task { await directory.refresh() } } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 22, height: 28)
+                }.buttonStyle(.plain).foregroundStyle(.secondary).help("重新检测").accessibilityLabel("重新检测")
+            }
+            if !connections.isEmpty {
+                card {
+                    ForEach(connections, id: \.connectionKey) { peer in
+                        if peer != connections.first { Divider() }
+                        peerRow(peer)
+                    }
+                }
+                if connections.contains(where: { $0.connectionID == nil }) {
+                    note("旧版连接仅显示进程号。下次在客户端重连后即可核对编号。", symbol: "info.circle")
+                }
+                if connections.contains(where: { $0.connectionID != nil }) {
+                    HStack {
+                        Text("编号代表工具连接，可能由多个聊天共用。")
+                        .font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        verifyButton
+                    }
+                }
+                Text("添加连接").font(.headline).padding(.top, 3)
+            } else if directory.peers.isEmpty {
+                Text("选一个 Agent 开始连续语音，或把工具接入已有聊天。")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if !clients.isEmpty {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                    ForEach(clients) { item in
+                        Button {
+                            copyResult = ""
+                            target = item
+                        } label: {
+                            HStack(spacing: 11) {
+                                if item == .other {
+                                    Image(systemName: "plus").font(.title3).frame(width: 33, height: 33)
+                                        .background(.primary.opacity(0.055), in: Circle())
+                                } else { AgentMark(name: item.name, size: 33) }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.name).font(.system(size: 14, weight: .medium))
+                                    Text(item == .other ? "通用 MCP 配置" :
+                                         directory.installed.contains(item) ? "本机已检测到" : item.company)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            }.padding(.horizontal, 15).frame(height: 73)
+                                .background(tile, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("接入" + item.name)
+                    }
+                }
+            } else if connections.isEmpty {
+                Text("没有匹配的 Agent 或连接编号。").foregroundStyle(.secondary)
+            }
+            if directory.peers.isEmpty {
+                note("尚未连接。完成配置后，浮窗会显示 Agent 名称和连接编号。", symbol: "link")
+            }
+        }
+    }
+
+    private func copy(_ value: String, label: String) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        copyResult = board.setString(value, forType: .string) ? label : "复制失败，请重试"
+    }
+
+    private var verifyButton: some View {
+        Button(copyResult == "已复制核对指令" ? copyResult : "复制核对指令") {
+            copy(MCPSetup.verify, label: "已复制核对指令")
+        }.buttonStyle(.plain).fontWeight(.medium).help(MCPSetup.verify)
+    }
+
+    private func chooseVoice(_ route: VoiceRoute) {
+        settings.brain = .agent
+        settings.draftOnly = false
+        settings.handoff = nil
+        settings.voiceRoute = route
+        target = nil
+        done()
+    }
+
+    private func setup(_ item: InstalledAgent) -> some View {
+        let peers = directory.peers.filter { item == .other || $0.name == item.name }
+        let format = item.executable == "codex" ? "TOML" : "JSON"
+        return VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 9) {
+                Button { settings.handoff = nil; target = nil; copyResult = ""; search = "" } label: {
+                    Image(systemName: "chevron.left").foregroundStyle(ink).frame(width: 28, height: 28).background(.primary.opacity(0.07), in: Circle())
+                }.buttonStyle(.plain).accessibilityLabel("返回 Agent 列表")
+                if item != .other { AgentMark(name: item.name, size: 28) }
+                Text(item.name).font(.title2.bold())
+                Spacer()
+                Text(peers.isEmpty ? "尚未检测到连接" : "\(peers.count) 个在线连接")
+                    .foregroundStyle(.secondary).font(.callout)
+            }
+            if !peers.isEmpty {
+                card { ForEach(peers, id: \.connectionKey) { peer in peerRow(peer) } }
+            }
+            if item == .other {
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("接入 ACP 语音 Agent").font(.headline)
+                        TextField("受信任的 ACP 可执行文件绝对路径", text: $acpPath)
+                        Text("开麦时将运行此程序。只选择可信的本地程序，它会收到听写文字并按其自身权限运行。")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Button("设为语音 Agent") {
+                            let name = URL(fileURLWithPath: acpPath).lastPathComponent
+                            chooseVoice(.managed(InstalledAgent(name: name, executable: acpPath, company: "ACP")))
+                        }.disabled(!acpPath.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: acpPath))
+                    }.padding(.vertical, 12)
+                }
+            } else if item.voiceExecutable != nil {
+                if let engine = LocalSession.Engine(executable: item.executable) {
+                    card {
+                        SessionPicker(engine: engine, initial: settings.handoff?.engine == engine ? settings.handoff?.sessionID : nil) { session in
+                            chooseVoice(.managed(item, session: session))
+                        }.id(engine.rawValue)
+                    }
+                }
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("连续语音", systemImage: "waveform").font(.headline)
+                            Spacer()
+                            Button("新建语音会话") { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
+                        }
+                        Text("点浮窗麦克风开启独立会话，沿用客户端登录。停顿自动发送文字，开口打断。使用客户端额度与权限，屏幕共享另行授权。")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.padding(.vertical, 12)
+                }
+            } else {
+                note("此入口提供工具连接。持续语音需支持主动消息的客户端或 ACP 程序。", symbol: "mic")
+            }
+            card {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Text("在已有客户端中接入").font(.headline)
+                        Spacer()
+                        Button(copyResult == "已复制配置" ? copyResult : "复制 " + format + " 配置") {
+                            do { copy(try MCPSetup.configuration(for: MCPSetup.executable, client: item.executable), label: "已复制配置") }
+                            catch { copyResult = "无法生成配置" }
+                        }.buttonStyle(GraphiteButton(compact: true))
+                    }
+                    Text("将配置合并到\(item.destination)，保留已有工具。重新加载 MCP 或重启客户端。")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if item == .other {
+                        Text("仅适用于支持本机 stdio 的客户端。命令为下方路径，参数为 --mcp。")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Text(verbatim: MCPSetup.executable).textSelection(.enabled).font(.caption.monospaced())
+                    }
+                    Divider()
+                    HStack {
+                        Text("在聊天中核对连接").font(.headline)
+                        Spacer()
+                        verifyButton
+                    }
+                    Text(peers.contains(where: { $0.connectionID == nil }) ?
+                         "旧版连接只能显示进程号。请在客户端重新连接后调用 opensky_status 核对编号。" :
+                         "请 Agent 调用 opensky_status。返回的编号应与此处一致，多个聊天可能共用同一编号。")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.padding(.vertical, 13)
+            }
+            if copyResult.contains("失败") || copyResult.contains("无法") { Text(copyResult).foregroundStyle(.red) }
+            if item.executable == "claude" {
+                HStack {
+                    Button("在终端新开临时会话 ↗") { directory.claude.open() }
+                        .disabled(directory.claude.opening)
+                    Spacer()
+                    Button(copyResult == "已复制全局命令" ? copyResult : "复制全局接入命令") {
+                        copy(MCPSetup.addCommand(for: MCPSetup.executable), label: "已复制全局命令")
+                    }
+                }.buttonStyle(.plain).fontWeight(.medium)
+                Text("临时终端跳过 Claude 工具确认，仅连接 OpenSkydive。看屏和键鼠仍须本机授权。全局命令会为所有项目添加工具。")
+                    .font(.callout).foregroundStyle(.secondary)
+                if !directory.claude.message.isEmpty { Text(directory.claude.message).font(.callout) }
+            }
+            note("模型和费用由客户端决定。核对编号不会读取屏幕或控制电脑。", symbol: "shield")
+        }
+    }
+
+    private func peerRow(_ peer: AgentPeer) -> some View {
+        HStack(spacing: 10) {
+            AgentMark(name: peer.name, size: 31)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(peer.name).fontWeight(.semibold).lineLimit(1)
+                    Text(verbatim: peer.code).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(peer.phase).foregroundStyle(peer.control ? Color.orange : ink).font(.caption)
+                    if peer.shared { Text("\(peer.seconds)s").monospacedDigit().font(.caption) }
+                }
+                Text(verbatim: peer.identity == AgentIdentity() ? peer.activity + " · 客户端未报告模型和用量" : peer.detail)
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer()
+            if peer.pushTicket != nil && !peer.busy {
+                Button("语音直连") { chooseVoice(.linked(peer)) }
+            }
+            if peer.busy {
+                Button("撤销") { directory.revoke(peer) }.foregroundStyle(.red)
+            } else if directory.peers.count > 1 && settings.brain == .agent {
+                if directory.focus?.connectionKey == peer.connectionKey {
+                    Text("浮窗显示").foregroundStyle(.secondary).font(.caption)
+                } else {
+                    Button("显示在浮窗") { directory.pin(peer) }.disabled(!directory.busy.isEmpty)
+                        .help("只切换显示，操作中的连接优先")
+                }
+            } else { Text("未授权").foregroundStyle(.secondary).font(.caption) }
+        }.padding(.vertical, 11).help("客户端自报 · " + peer.client + "  /  PID \(peer.pid)")
+    }
+
+    private func choice(_ brain: Brain, _ symbol: String, _ title: String, _ detail: String) -> some View {
+        Button { settings.brain = brain } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(ink).frame(width: 22)
+                Text(title).fontWeight(.medium)
+                Spacer()
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }.padding(.horizontal, 14).frame(height: 41).background(tile, in: RoundedRectangle(cornerRadius: 13))
+                .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.07))).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private var modelHint: String {
+        switch settings.brain {
+        case .agent: "使用外部 Agent。"
+        case .codex: "使用已登录的 Codex CLI。"
+        case .local: "只连接 127.0.0.1 上的多模态服务。请先启动本机模型。"
+        case .cloud: "按句发送画面和任务。直接听取时还会发送语音，连续任务可能再次发送同一句原音。"
+        case .realtime: "使用兼容 Realtime 的 WebSocket 接口。授权后发送变化的画面，直接听取时持续传送麦克风音频。"
+        case .text: "在本机提取屏幕文字，只把文字发给语言模型。支持按唯一可见文字定位，无法识别图标。"
+        case .vision: "使用支持图片和流式输出的 Chat Completions 接口。语音先转成文字。"
+        }
+    }
+
+    @ViewBuilder private var speechPage: some View {
+        card {
+            row("语音方式") {
+                if settings.brain == .agent {
+                    Text(Voice.system.title)
+                } else {
+                    Picker("语音方式", selection: $settings.voice) {
+                        ForEach(Voice.allCases.filter { $0 != .native || settings.supportsNative }, id: \.self) {
+                            Text($0.title).tag($0)
+                        }
+                    }.labelsHidden()
+                }
+            }
+            if settings.voice == .system {
+                Divider()
+                row("听写语言") {
+                    Picker("听写语言", selection: $settings.language) {
+                        Text("跟随系统").tag("")
+                        Text("普通话").tag("zh-CN")
+                        Text("粤语").tag("zh-HK")
+                        Text("English").tag("en-US")
+                    }.labelsHidden()
+                }
+            }
+            Divider()
+            row("麦克风") {
+                Picker("麦克风", selection: $settings.deviceID) {
+                    Text("自动 · 优先物理设备").tag(UInt32(0))
+                    ForEach(microphones) { mic in Text(verbatim: mic.name).tag(mic.id) }
+                    if settings.deviceID != 0 && !microphones.contains(where: { $0.id == settings.deviceID }) {
+                        Text("设备已断开").tag(settings.deviceID)
+                    }
+                }.labelsHidden()
+                Button { microphones = RealtimeMic.devices } label: {
+                    Image(systemName: "arrow.clockwise")
+                }.buttonStyle(.borderless).help("刷新设备")
+            }
+        }
+        switch settings.voice {
+        case .native:
+            note("麦克风声音和环境音直接发给「\(settings.provider)」。请先确认该模型支持音频输入。", symbol: "waveform")
+        case .system:
+            note("在 Mac 上识别语音，仅使用转换后的文字。", symbol: "mic")
+            if settings.brain == .agent {
+                if AVCaptureDevice.authorizationStatus(for: .audio) == .denied ||
+                   SFSpeechRecognizer.authorizationStatus() == .denied {
+                    Button("检查麦克风与语音识别权限") { page = .control }
+                }
+                Text("连续对话").font(.headline)
+                Text("选择语音 Agent 后，点一次麦克风开始。停顿时自动发送文字，开口打断上一轮，说「停止」或点麦克风结束。")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Text(settings.voiceRoute.map { $0.name + " · " + $0.label } ?? "跟随浮窗中的受支持 Agent")
+                    Spacer()
+                    Button("选择 Agent") { target = nil; page = .agent }
+                    if settings.voiceRoute != nil { Button("恢复跟随") { settings.voiceRoute = nil } }
+                }
+                Toggle("只在本机听写草稿，不自动发送", isOn: $settings.draftOnly)
+                note("支持的客户端可新开独立对话。语音直连会把文字送到指定连接，由客户端分配到聊天。可能产生费用。", symbol: "info.circle")
+            }
+        case .transcription:
+            connection(speech: true)
+            note("语音片段发给转写服务，文字再交给任务模型。两个服务的密钥分开填写。", symbol: "lock")
+        }
+    }
+
+    @ViewBuilder private func connection(speech: Bool) -> some View {
+        let list = speech ? settings.transcriptionPresets : settings.presets
+        let url = speech ? $settings.speechEndpoint : $settings.endpoint
+        let model = speech ? $settings.speechModel : $settings.model
+        let key = speech ? $settings.speechToken : $settings.token
+        let selected = list.first { $0.url == url.wrappedValue }
+        card {
+            row("提供商") {
+                Menu {
+                    ForEach(list) { preset in
+                        Button(preset.name) { settings.apply(preset, speech: speech) }
+                    }
+                    Divider()
+                    Button("自定义…") { settings.apply(nil, speech: speech) }
+                } label: {
+                    Text(verbatim: selected?.name ?? "自定义").lineLimit(1)
+                }.frame(maxWidth: .infinity)
+            }
+            Divider()
+            row("模型名称") {
+                TextField("填写模型 ID", text: model).textFieldStyle(.plain)
+            }
+            Divider()
+            row("完整地址") {
+                TextField(speech ? "https://…/v1/audio/transcriptions" :
+                            settings.brain == .realtime ? "wss://…/v1/realtime" : "…/v1/chat/completions",
+                          text: url, axis: .vertical)
+                    .lineLimit(1...3).font(.system(.callout, design: .monospaced)).textFieldStyle(.plain)
+            }
+            if speech || settings.brain != .local {
+                Divider()
+                row("API 密钥") {
+                    SecureField("服务要求时填写", text: key).textFieldStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func checkPermissions() {
+        permissionStates = [CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(),
+                            AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                            SFSpeechRecognizer.authorizationStatus() == .authorized]
+    }
+
+    private var controlPage: some View {
+        let disabled = settings.brain == .agent
+        let names = ["屏幕录制", "辅助功能", "麦克风", "语音识别"]
+        let symbols = ["display", "cursorarrow.click", "mic", "waveform"]
+        let tips = ["截图与实时视觉", "鼠标和键盘", "语音输入", "系统听写"]
+        return VStack(alignment: .leading, spacing: 13) {
+            if !directory.busy.isEmpty {
+                Text("外部 Agent · 单独授权").font(.headline)
+                card { ForEach(directory.busy) { peer in peerRow(peer) } }
+            }
+            if !directory.failure.isEmpty { Text(directory.failure).foregroundStyle(.red) }
+            if !disabled {
+                HStack {
+                    Text("悬浮窗 · 下一次会话").font(.headline)
+                    Spacer()
+                    Text("最长 120 秒  /  最多 6 步").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 9) {
+                    mode("只给建议", "不点击或打字", "eye", !settings.live, false) { settings.live = false }
+                    mode("逐步确认", "逐个核对动作", "hand.tap", settings.live && !settings.automatic, disabled) {
+                        settings.live = true; settings.automatic = false
+                    }
+                    mode("连续操作", "整轮授权一次", "bolt", settings.automatic, disabled) {
+                        settings.live = true; settings.automatic = true
+                    }
+                }
+                if settings.live {
+                    card {
+                        HStack {
+                            Text("允许的输入").fontWeight(.medium)
+                            Spacer()
+                            Toggle("鼠标点击", isOn: $settings.allowClick)
+                            Toggle("键盘打字", isOn: $settings.allowType)
+                        }.padding(.vertical, 11)
+                    }
+                    if !settings.allowClick && !settings.allowType {
+                        Text("未选择输入动作，只会给出建议。").font(.caption).foregroundStyle(ink)
+                    }
+                }
+            } else {
+                Text("按需授权").font(.system(size: 22, weight: .semibold))
+                Text("共享前会先请你确认。每次任务都可以单独允许点击或打字。")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Text("macOS 系统权限").font(.headline)
+                Spacer()
+                Button(action: checkPermissions) { Label("重新检查", systemImage: "arrow.clockwise") }
+                    .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+            }.padding(.top, 4)
+            card {
+                ForEach(names.indices, id: \.self) { i in
+                    if i != 0 { Divider() }
+                    HStack(spacing: 10) {
+                        Image(systemName: symbols[i]).symbolRenderingMode(.monochrome)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(ink.opacity(0.82)).frame(width: 26)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(names[i]).fontWeight(.medium)
+                            Text(tips[i]).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        let allowed = permissionStates.indices.contains(i) && permissionStates[i]
+                        if allowed {
+                            HStack(spacing: 5) {
+                                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                                Text("已允许").font(.callout)
+                            }.foregroundStyle(ink.opacity(0.77))
+                        } else {
+                            Button("去授权") { SystemPrivacy.show(i) }
+                                .buttonBorderShape(.capsule).controlSize(.regular)
+                                .accessibilityLabel("授权" + names[i])
+                        }
+                    }.frame(height: 51)
+                }
+            }
+            note("在「系统设置 → 隐私与安全性」管理权限。点停止可结束当前任务。", symbol: "shield")
+        }
+    }
+
+    private func mode(_ title: String, _ caption: String, _ symbol: String, _ selected: Bool, _ disabled: Bool,
+                      _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: symbol).foregroundStyle(ink)
+                    Spacer()
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? ink : .secondary)
+                }
+                Text(title).fontWeight(.semibold)
+                Text(caption).font(.caption).foregroundStyle(.secondary)
+            }.padding(13).frame(maxWidth: .infinity, alignment: .leading)
+                .background(selected ? ink.opacity(0.065) : tile, in: RoundedRectangle(cornerRadius: 13))
+                .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(selected ? ink : .primary.opacity(0.08), lineWidth: selected ? 1.4 : 0.7))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.8 : 1)
+    }
+
+    private func row<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Text(label).frame(width: 74, alignment: .leading)
+            content()
+        }.frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.vertical, 3)
+    }
+
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: content)
+            .padding(.horizontal, 13).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tile, in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.primary.opacity(0.09)))
+    }
+
+    private func note(_ text: String, symbol: String) -> some View {
+        Label(text, systemImage: symbol).font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct WindowMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+enum SystemPrivacy {
+    @MainActor static func show(_ index: Int) {
+        let sections = ["ScreenCapture", "Accessibility", "Microphone", "SpeechRecognition"]
+        guard sections.indices.contains(index),
+              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + sections[index]) else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+private struct GraphiteButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var compact = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: compact ? 13 : 14, weight: .medium))
+            .padding(.horizontal, compact ? 17 : 13)
+            .frame(height: compact ? 31 : 42)
+            .foregroundStyle(Studio.paper)
+            .background(Studio.graphite, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.45)
+    }
+}
+
+/// Reading the local history is opt-in. The selection is held only in memory.
+private struct SessionPicker: View {
+    let engine: LocalSession.Engine
+    let initial: UUID?
+    let choose: (LocalSession) -> Void
+    @State private var request: UUID?
+    @State private var rows: [LocalSession] = []
+    @State private var filter = ""
+    @State private var loading = false
+    @State private var error = ""
+    @State private var limit = 5
+
+    private var matches: [LocalSession] {
+        rows.filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter)
+            || $0.project.localizedCaseInsensitiveContains(filter) || $0.id.localizedCaseInsensitiveContains(filter) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Label("继续本机会话", systemImage: "bubble.left.and.bubble.right").font(.headline)
+                Spacer()
+                Button(request == nil ? "选择会话" : "刷新") {
+                    request = UUID()
+                }.disabled(loading)
+            }
+            Text("可选择在 Nexting 中看到的本机聊天。开麦后，语音文字和回复会写入原会话。请先等原任务结束，避免两处同时发言。屏幕和键鼠另行授权。")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if loading {
+                ProgressView("正在读取本机记录…").controlSize(.small)
+            } else if !error.isEmpty {
+                Text(error).foregroundStyle(.orange)
+            } else if request != nil {
+                TextField("搜索最近 60 条，或输入完整会话 ID 后刷新", text: $filter)
+                    .onSubmit { request = UUID() }
+                    .onChange(of: filter) { _, _ in limit = 5 }
+                if rows.isEmpty {
+                    Text("未找到可继续的本机会话。请确认客户端已有记录，或新建语音会话。").font(.callout)
+                } else if matches.isEmpty {
+                    Text("没有匹配的会话。").font(.callout)
+                }
+                ForEach(matches.prefix(limit)) { row in
+                    Divider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: row.title).fontWeight(.medium).lineLimit(1)
+                            Text(verbatim: "#" + row.code + " · " + URL(fileURLWithPath: row.project).lastPathComponent
+                                 + " · " + row.modified.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }.help(row.id + "\n" + row.project)
+                        Spacer()
+                        Button("继续") { choose(row) }.accessibilityLabel("继续 " + row.title + " " + row.code)
+                    }
+                }
+                if matches.count > limit { Button("显示更多") { limit += 10 } }
+            }
+        }
+        .padding(.vertical, 12)
+        .onAppear {
+            if let initial, request == nil {
+                filter = initial.uuidString
+                request = UUID()
+            }
+        }
+        .task(id: request) {
+            guard let current = request else { return }
+            loading = true
+            rows = []
+            error = ""
+            let engine = engine
+            let key = UUID(uuidString: filter.trimmingCharacters(in: .whitespacesAndNewlines))
+            let scan = Task.detached(priority: .userInitiated) {
+                try SessionCatalog.local.recent(engine, matching: key)
+            }
+            let result = await withTaskCancellationHandler { await scan.result } onCancel: { scan.cancel() }
+            guard !Task.isCancelled, current == request else { return }
+            loading = false
+            switch result {
+            case .success(let sessions): rows = sessions
+            case .failure: error = "未能读取本机记录。请检查当前用户的客户端目录权限后刷新。"
+            }
+        }
+    }
+}

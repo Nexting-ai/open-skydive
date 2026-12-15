@@ -1,0 +1,102 @@
+import Foundation
+
+/// Local energy gate for the 24 kHz mono PCM16 stream. A speech event is
+/// activity only, never a transcript, a command, or permission to send data.
+public struct VoiceActivity: Sendable {
+    public enum Event: Sendable {
+        case began
+        case ended(Data)
+    }
+
+    private static let samples = 480            // 20 ms
+    private static let bytes = samples * 2
+    private static let attack = 3               // 60 ms
+    private static let lookback = 10            // 200 ms before onset
+    private static let release = 17             // 340 ms
+    private static let maxBytes = 750 * bytes   // 15 s including lookback
+
+    private var partial = Data()
+    private var recent: [Data] = []
+    private var segment = Data()
+    private var loud = 0
+    private var quiet = 0
+    private let adaptive: Bool
+    // Start near the measured ambient median. There is no calibration delay:
+    // a command spoken immediately after enabling the microphone is eligible.
+    private var noiseRMS = 600.0
+
+    public init(adaptive: Bool = false) { self.adaptive = adaptive }
+
+    public mutating func reset() { self = VoiceActivity(adaptive: adaptive) }
+
+    /// Accept any number of whole samples. Recognition boundaries are independent
+    /// of microphone tap size, including multiple complete turns in one buffer.
+    public mutating func push(_ pcm: Data) throws -> [Event] {
+        guard pcm.count.isMultiple(of: 2) else {
+            reset()
+            throw AssistantError("麦克风音频含不完整的 16 位样本，已丢弃当前语音段。")
+        }
+        var events: [Event] = []
+        var cursor = pcm.startIndex
+        while cursor < pcm.endIndex {
+            let count = min(Self.bytes - partial.count, pcm.endIndex - cursor)
+            partial.append(pcm[cursor..<(cursor + count)])
+            cursor += count
+            if partial.count == Self.bytes {
+                let frame = partial
+                partial = Data()
+                consume(frame, into: &events)
+            }
+        }
+        return events
+    }
+
+    private mutating func consume(_ frame: Data, into events: inout [Event]) {
+        let energy = frame.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int64 in
+            var sum: Int64 = 0
+            for offset in stride(from: 0, to: Self.bytes, by: 2) {
+                let sample = Int64(Int16(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: Int16.self)))
+                sum += sample * sample
+            }
+            return sum / Int64(Self.samples)
+        }
+        let rms = Double(energy).squareRoot()
+        let onset = adaptive ? max(800, noiseRMS * 2.8) : 350
+        if segment.isEmpty {
+            recent.append(frame)
+            if recent.count > Self.lookback + Self.attack { recent.removeFirst() }
+            if adaptive && rms < onset {
+                // Follow rising room noise faster than it falls. Bound the
+                // influence of isolated peaks and freeze the estimate in speech.
+                let sample = min(rms, noiseRMS * 1.6)
+                let weight = sample > noiseRMS ? 0.12 : 0.04
+                noiseRMS = max(250, noiseRMS + weight * (sample - noiseRMS))
+            }
+            loud = rms >= onset ? loud + 1 : 0
+            guard loud >= Self.attack else { return }
+            for part in recent { segment.append(part) }
+            recent.removeAll(keepingCapacity: true)
+            loud = 0
+            events.append(.began)
+            return
+        }
+        segment.append(frame)
+        // A lower release threshold keeps soft syllables in the current phrase.
+        let release = adaptive ? max(550, noiseRMS * 2.35) : 200
+        if rms < release {
+            quiet += 1
+            loud = 0
+        } else if adaptive && loud == 0 {
+            // One isolated 20 ms transient should not trap an open turn.
+            loud = 1
+        } else {
+            quiet = 0
+        }
+        if quiet >= Self.release || segment.count >= Self.maxBytes {
+            events.append(.ended(segment))
+            segment = Data()
+            quiet = 0
+            loud = 0
+        }
+    }
+}

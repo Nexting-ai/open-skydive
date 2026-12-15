@@ -1,0 +1,104 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python3 -B - <<'PY'
+import io
+import json
+import os
+import subprocess
+import threading
+import wave
+from email import policy
+from email.parser import BytesParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+started, cancelled, redirected = threading.Event(), threading.Event(), threading.Event()
+received = set()
+
+
+class Transcriptions(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body, **headers):
+        self.send_response(status)
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path == "/redirect-target":
+            redirected.set()
+            return self.reply(400, b"")
+        if (self.path != "/v1/audio/transcriptions" or "Authorization" in self.headers
+                or "Cookie" in self.headers or self.headers.get("Accept") != "application/json"):
+            return self.reply(400, b"")
+        self.connection.settimeout(5)
+        size = int(self.headers.get("Content-Length", "0"))
+        if not 0 < size <= 4096:
+            return self.reply(400, b"")
+        raw = ("Content-Type: " + self.headers["Content-Type"] + "\r\n\r\n").encode() + self.rfile.read(size)
+        message = BytesParser(policy=policy.default).parsebytes(raw)
+        parts = list(message.iter_parts())
+        fields = {p.get_param("name", header="content-disposition"): p for p in parts}
+        if (message.get_content_type() != "multipart/form-data" or len(parts) != 3
+                or set(fields) != {"file", "model", "response_format"}
+                or fields["response_format"].get_payload() != "json"
+                or fields["file"].get_filename() != "audio.wav"
+                or fields["file"].get_content_type() != "audio/wav"):
+            return self.reply(400, b"")
+        with wave.open(io.BytesIO(fields["file"].get_payload(decode=True))) as wav:
+            if (wav.getparams()[:4] != (1, 2, 24000, 4)
+                    or wav.readframes(4) != bytes([0, 128, 255, 127, 0, 0, 42, 13])):
+                return self.reply(400, b"")
+        model = fields["model"].get_payload()
+        received.add(model)
+        if model == "redirect":
+            return self.reply(307, b"", Location="/redirect-target")
+        if model == "failed":
+            return self.reply(429, b'{"error":{"message":"private server info"}}')
+        if model == "oversized":
+            # No declared length: the client must enforce the limit while reading.
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b" " * 65537)
+            return
+        if model == "slow":
+            self.send_response(200)
+            self.send_header("Content-Length", "1024")
+            self.end_headers()
+            self.wfile.write(b"{")
+            self.wfile.flush()
+            started.set()
+            try:
+                if not self.connection.recv(1):
+                    cancelled.set()
+            except ConnectionResetError:
+                cancelled.set()
+            return
+        if model == "waiting":
+            text = "started" if started.wait(3) else "not started"
+        elif model == "check-cancelled":
+            text = "cancelled" if cancelled.wait(3) else "not cancelled"
+        elif model == "fixture":
+            text = "模拟转写"
+        else:
+            return self.reply(400, b"")
+        self.reply(200, json.dumps({"text": text}).encode(), **{"Set-Cookie": "unused=1; Path=/"})
+
+
+with ThreadingHTTPServer(("127.0.0.1", 0), Transcriptions) as server:
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        env = dict(os.environ, OPENSKY_SPEECH_LOOPBACK=str(server.server_port))
+        subprocess.run(["Support/swift-local", "test", "--filter", "speechLocalLoopback"], env=env, check=True)
+        if redirected.is_set() or not cancelled.is_set() or len(received) != 7:
+            raise RuntimeError("Not all speech transport checks ran successfully")
+    finally:
+        server.shutdown()
+        thread.join()
+PY

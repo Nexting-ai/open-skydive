@@ -1,7 +1,7 @@
 import AssistantCore
 import SwiftUI
 
-private let accent = Color(red: 0.12, green: 0.44, blue: 0.89)
+private let accent = Studio.graphite
 
 struct TaskAssistantView: View {
     let loop: TaskLoop

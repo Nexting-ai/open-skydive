@@ -39,6 +39,14 @@ private actor ControlledStream: StreamingPlanner {
     }
 }
 
+private struct AudioReplacement: OmniInference {
+    func reply(jpeg: Data, pcm: Data?, text: String?, history: [String],
+               onDelta: @escaping @Sendable (String) async -> Void) async throws -> Action {
+        if let pcm, !pcm.isEmpty { return .type("replacement") }
+        return .type("first instruction")
+    }
+}
+
 @MainActor struct LiveLoopTests {
     private func wait(_ condition: () async -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(4)
@@ -182,6 +190,31 @@ private actor ControlledStream: StreamingPlanner {
         }
     }
 
+    @Test func pcmOnsetCancelsTypingBeforeReplacementIsReady() async throws {
+        let device = TestDevice()
+        device.delay = .milliseconds(80)
+        let loop = LiveLoop(device: device)
+        loop.start(planner: nil, live: true)
+        let conversation = RealtimeConversation(loop: loop, backend: .local(AudioReplacement()))
+        loop.ingest(try sample())
+        conversation.consent(audio: true)
+        conversation.submit("first")
+        try await wait { loop.phase == .proposed }
+        loop.approve()
+        try await wait { !device.written.isEmpty }
+        conversation.audio(Data(repeating: 16, count: 3 * 960))
+        let prefix = device.written
+        #expect(conversation.speaking && loop.phase == .ready && loop.proposal == nil)
+        #expect(!prefix.isEmpty && prefix != "first instruction")
+        conversation.audio(Data(repeating: 0, count: 17 * 960))
+        try await wait { loop.phase == .proposed }
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(loop.proposal == .type("replacement"))
+        #expect(device.written == prefix && device.actions.count == 1)
+        loop.stop()
+        #expect(conversation.state == .closed && !conversation.audioEnabled)
+    }
+
     @Test func takeoverCancelsAndClearsAllFrames() async throws {
         let device = TestDevice()
         device.delay = .milliseconds(20)
@@ -196,6 +229,60 @@ private actor ControlledStream: StreamingPlanner {
         try await Task.sleep(for: .milliseconds(60))
         #expect(written == device.written)
         #expect(loop.latest == nil && loop.frozen == nil && !loop.live)
+    }
+
+    @Test func aChangedScreenCancelsAnUnfinishedModelStream() async throws {
+        let device = TestDevice(), planner = ControlledStream()
+        let loop = LiveLoop(device: device)
+        loop.start(planner: planner, live: true, voiceApproval: true)
+        loop.ingest(try sample())
+        loop.submit("查找搜索框")
+        loop.hearing("执行这一步")
+        loop.heard("执行这一步")
+        #expect(await planner.inputs.isEmpty)
+        loop.submit("查找搜索框")
+        loop.sendFrozen()
+        try await wait { await planner.pending != nil }
+        let black = try Scene([UInt8](repeating: 0, count: Scene.width * Scene.height))
+        loop.ingest(LiveSample(frame: try sample(2).frame, scene: black))
+        #expect(loop.phase == .ready && loop.draft.isEmpty)
+        await planner.finish(.type("stale"))
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(loop.proposal == nil && device.actions.isEmpty)
+        loop.stop()
+    }
+
+    @Test func voiceConfirmationRequiresExplicitOptInAndAnUnmodifiedPhrase() throws {
+        for allow in [false, true] {
+            let device = TestDevice()
+            let loop = LiveLoop(device: device)
+            loop.start(planner: nil, live: true, voiceApproval: allow)
+            loop.ingest(try sample())
+            for phrase in allow ? ["不要执行这一步", "执行这一步？"] : ["执行这一步"] {
+                loop.submit("输入 A")
+                loop.hearing(phrase)
+                loop.heard(phrase)
+                #expect(loop.phase != .executing && loop.proposal == nil)
+            }
+            loop.stop()
+        }
+    }
+
+    @Test func sixStepLimitSurvivesCorrectionsAndReleasesResourcesOnce() async throws {
+        let device = TestDevice()
+        let loop = LiveLoop(device: device)
+        var releases = 0
+        loop.onEnd = { releases += 1 }
+        loop.start(planner: nil, live: true)
+        loop.ingest(try sample())
+        for index in 0..<TaskLoop.maxActions {
+            loop.submit("输入 X")
+            loop.approve()
+            try await wait { loop.phase != .executing }
+            if index + 1 < TaskLoop.maxActions { loop.ingest(try sample(UInt8(index + 2))) }
+        }
+        #expect(device.actions.count == 6)
+        #expect(!loop.active && !loop.live && releases == 1)
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LIVE_TEST_PORT"] != nil))

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Only exercises the virtual demo tool. Uses a real ChatGPT login and quota.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ "${1:-}" != "--use-subscription" ]]; then
+    echo 'Support/check-codex --use-subscription   (uses the signed-in Codex CLI)'
+    exit 2
+fi
+export TMPDIR="$PWD/.build/local/tmp/"
+mkdir -p "$TMPDIR"
+python3 -B - <<'PY'
+import json, os, pathlib, subprocess, tempfile
+root = pathlib.Path.cwd()
+app = root / '.build/OpenSkydive.app/Contents/MacOS/OpenSkydive'
+if not app.is_file(): raise SystemExit('Run Support/build-app first')
+allowed = {'HOME','PATH','LANG','TMPDIR','USER','LOGNAME','CODEX_HOME',
+           'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY','http_proxy','https_proxy','all_proxy','no_proxy'}
+env = {k:v for k,v in os.environ.items() if k in allowed}
+args = ['codex','exec','--ignore-user-config','--skip-git-repo-check','--ephemeral','--sandbox','read-only',
+        '--disable','shell_tool','--disable','apps','--disable','plugins','--disable','hooks','--disable','multi_agent',
+        '-c','web_search="disabled"','-c','model_reasoning_effort="low"','--json',
+        '-c','mcp_servers.openskydive.command='+json.dumps(str(app)),
+        '-c','mcp_servers.openskydive.args=["--mcp"]','-c','mcp_servers.openskydive.enabled_tools=["opensky_demo"]','-']
+with tempfile.TemporaryDirectory(dir=env['TMPDIR']) as folder:
+    login = subprocess.run(['codex','login','status'],cwd=folder,env=env,capture_output=True,timeout=10)
+    if login.returncode or b'Logged in using ChatGPT' not in login.stdout+login.stderr:
+        raise SystemExit('ChatGPT login required')
+    prompt = b'Connectivity test. Invoke the openskydive opensky_demo MCP tool exactly once. Do not use other tools. Return the exact tool text as the only response. If unavailable just say unavailable.'
+    result = subprocess.run(args,cwd=folder,env=env,timeout=75,capture_output=True,input=prompt)
+    events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    items = [e['item'] for e in events if e.get('type') == 'item.completed']
+    calls = [i for i in items if i.get('type') == 'mcp_tool_call']
+    if (result.returncode != 0 or len(calls) != 1 or calls[0].get('tool') != 'opensky_demo'
+            or calls[0].get('status') != 'completed' or 'Sky42' not in str(calls[0].get('result'))
+            or not any(i.get('type') == 'agent_message' and 'Sky42' in i.get('text','') for i in items)):
+        raise SystemExit('Expected a completed opensky_demo MCP call and a verified response. Check Codex access and approvals.')
+    print('Codex → MCP → virtual note → Codex: Sky42 verified')
+PY

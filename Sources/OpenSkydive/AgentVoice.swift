@@ -1,0 +1,171 @@
+import Foundation
+import AssistantCore
+
+/// A fresh local socket and one-shot identifier per listen request. Metadata
+/// never carries a transcript. Both ends check the kernel-reported peer.
+struct VoiceTicket: Codable, Equatable, Sendable {
+    let id: UUID
+    let path: String
+}
+
+@MainActor final class VoiceReceiver {
+    private var server: Int32 = -1
+    private var bound: VoiceTicket?
+
+    private static func socketAddress<T>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) throws -> T {
+        var address = sockaddr_un()
+        let bytes = Array(path.utf8) + [UInt8(0)]
+        guard path.hasPrefix("/"), !path.utf8.contains(0), bytes.count <= MemoryLayout.size(ofValue: address.sun_path)
+        else { throw AssistantError("语音通道路径过长或无效。") }
+        address.sun_family = sa_family_t(AF_UNIX)
+        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        let length = socklen_t(address.sun_len)
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, length) }
+        }
+    }
+
+    private static func configure(_ fd: Int32) throws {
+        var one: Int32 = 1
+        guard fd >= 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0,
+              setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout.size(ofValue: one))) == 0 else {
+            throw AssistantError("无法创建本机语音通道。")
+        }
+    }
+
+    private static func sameApp(_ fd: Int32, expected: pid_t? = nil) -> Bool {
+        var uid = uid_t(), gid = gid_t(), pid = pid_t()
+        var size = socklen_t(MemoryLayout.size(ofValue: pid))
+        guard getpeereid(fd, &uid, &gid) == 0, uid == geteuid(),
+              getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0,
+              expected == nil || pid == expected else { return false }
+        var mine = [CChar](repeating: 0, count: 4096), other = mine
+        return proc_pidpath(getpid(), &mine, 4096) > 0 && proc_pidpath(pid, &other, 4096) > 0 && mine == other
+    }
+
+    func begin() throws -> VoiceTicket {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("sv-" + UUID().uuidString.prefix(16)).path
+        let ticket = VoiceTicket(id: UUID(), path: path)
+        server = socket(AF_UNIX, SOCK_STREAM, 0)
+        try Self.configure(server)
+        guard try Self.socketAddress(path, { Darwin.bind(server, $0, $1) }) == 0 else {
+            throw AssistantError("无法创建本机语音接收端。")
+        }
+        bound = ticket
+        guard chmod(path, 0o600) == 0, listen(server, 1) == 0 else { throw AssistantError("无法启用语音接收。") }
+        return ticket
+    }
+
+    func close() {
+        if server >= 0 { Darwin.close(server); server = -1 }
+        if let bound { unlink(bound.path); self.bound = nil }
+    }
+
+    static func valid(_ text: String) -> Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.count <= 500
+            && text.utf8.count <= 4096 && text.rangeOfCharacter(from: .controlCharacters) == nil
+    }
+
+    func wait(persistent: Bool = false, from expected: pid_t? = nil) async throws -> String {
+        guard let bound else { throw AssistantError("No pending voice request.") }
+        let expiry = ContinuousClock.now + .seconds(40)
+        while persistent || ContinuousClock.now < expiry {
+            try Task.checkCancellation()
+            let fd = accept(server, nil, nil)
+            if fd < 0 {
+                guard errno == EAGAIN || errno == EINTR else { throw AssistantError("Voice channel unavailable.") }
+                try await Task.sleep(for: .milliseconds(30))
+                continue
+            }
+            defer { Darwin.close(fd) }
+            guard Self.sameApp(fd, expected: expected) else { continue }
+            try Self.configure(fd)
+            let until = persistent ? .now + .seconds(1) : min(expiry, .now + .seconds(1))
+            var data = Data(), bytes = [UInt8](repeating: 0, count: 1024)
+            while ContinuousClock.now < until && data.count < 6400 {
+                try Task.checkCancellation()
+                let n = recv(fd, &bytes, 1024, 0)
+                if n < 0 && (errno == EAGAIN || errno == EINTR) {
+                    try await Task.sleep(for: .milliseconds(10))
+                } else if n > 0 {
+                    data.append(contentsOf: bytes.prefix(n))
+                } else {
+                    let prefix = Data(bound.id.uuidString.utf8)
+                    guard n == 0, data.last == 10, data.starts(with: prefix),
+                          let text = String(data: data.dropFirst(prefix.count).dropLast(), encoding: .utf8),
+                          (persistent ? text.utf8.count <= 6000 : Self.valid(text)) else { break }
+                    var ack: UInt8 = 1
+                    guard send(fd, &ack, 1, 0) == 1 else { break }
+                    return text
+                }
+            }
+        }
+        throw AssistantError("No voice instruction received. Ask the user before waiting again.")
+    }
+
+    static func deliver(_ text: String, to peer: AgentPeer, push: VoiceTicket? = nil) async throws {
+        guard let ticket = push ?? peer.voiceTicket, peer.connectionID != nil,
+              (push != nil ? text.utf8.count <= 6000 && push == peer.pushTicket : valid(text)) else {
+            throw AssistantError("请检查接收方，指令须为 1 至 500 个字的单行文字。")
+        }
+        try await sendPacket(text, to: peer, ticket: ticket)
+    }
+
+    static func authorize(_ peer: AgentPeer, owner: UUID, target: Int32) async throws {
+        guard peer.voiceOwner == owner, peer.connectionID != nil, let ticket = peer.desktopTicket,
+              target > 1 else { throw AssistantError("本次桌面请求已失效。") }
+        try await sendPacket(peer.id.uuidString + " " + String(target), to: peer, ticket: ticket)
+    }
+
+    private static func sendPacket(_ text: String, to peer: AgentPeer, ticket: VoiceTicket) async throws {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        defer { if fd >= 0 { Darwin.close(fd) } }
+        try configure(fd)
+        guard try socketAddress(ticket.path, { connect(fd, $0, $1) }) == 0, sameApp(fd, expected: peer.pid) else {
+            throw AssistantError("语音请求已失效，请核对连接并重试。")
+        }
+        try Task.checkCancellation()
+        let bytes = Data((ticket.id.uuidString + text + "\n").utf8)
+        let sent = bytes.withUnsafeBytes { send(fd, $0.baseAddress, $0.count, 0) }
+        guard sent == bytes.count, shutdown(fd, SHUT_WR) == 0 else { throw AssistantError("发送中断，请核对聊天。") }
+        let until = ContinuousClock.now + .seconds(2)
+        var ack: UInt8 = 0
+        while ContinuousClock.now < until {
+            let n = recv(fd, &ack, 1, 0)
+            if n == 1 && ack == 1 { return }
+            if n == 0 || (errno != EAGAIN && errno != EINTR) { break }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        throw AssistantError("未确认接收，请在聊天中核对，避免重复发送。")
+    }
+}
+
+/// An owner UUID is public routing data. It does not confer authority.
+/// Only the live app that launched the client can grant a desktop request.
+enum VoiceProcess {
+    static func parent(_ pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_uid == geteuid(), info.pbi_ppid > 1 else { return nil }
+        return pid_t(info.pbi_ppid)
+    }
+    static func ancestor(of child: pid_t, matching: (pid_t) -> Bool) -> pid_t? {
+        var current = child
+        for _ in 0..<12 {
+            guard let pid = parent(current) else { break }
+            if matching(pid) { return pid }
+            current = pid
+        }
+        return nil
+    }
+    static func host() -> pid_t? {
+        var mine = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(getpid(), &mine, 4096) > 0 else { return nil }
+        return ancestor(of: getpid()) { pid in
+            var other = [CChar](repeating: 0, count: 4096)
+            return proc_pidpath(pid, &other, 4096) > 0 && mine == other
+        }
+    }
+}

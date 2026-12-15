@@ -1,7 +1,11 @@
 import AssistantCore
 import SwiftUI
 
-@main @MainActor final class OpenSkydive: NSObject, NSApplicationDelegate, NSWindowDelegate {
+private final class PillPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+@main @MainActor final class OpenSkydive: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let desktop = MacDesktop()
     private let voice = Dictation()
     private let practiceVoice = Dictation()
@@ -9,21 +13,53 @@ import SwiftUI
     private let guide = GuideSession()
     private lazy var live = LiveSession(desktop: desktop)
     private lazy var loop = TaskLoop(desktop: desktop)
-    private var panel: NSPanel?
+    private lazy var bar = BarController(desktop: desktop)
+    private var pill: NSPanel!
+    private var settingsWindow: NSPanel?
+    private var workspace: NSPanel?
     private var localStop: Any?
+    private var statusItem: NSStatusItem?
+    private var panels: [NSPanel] { [pill, settingsWindow, workspace].compactMap { $0 } }
+    private var currentScreen: NSScreen? {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+    }
+    private var busy: Bool {
+        bar.busy || loop.phase.running || voice.busy || lab.running || guide.running
+            || practiceVoice.busy || live.loop.active || !bar.settings.directory.busy.isEmpty
+    }
 
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--print-mcp-config" {
+            do { print(try MCPSetup.configuration(for: MCPSetup.executable)) }
+            catch { exit(1) }
+            return
+        }
+        if CommandLine.arguments.dropFirst().first == "--mcp" { AgentServer.run(); return }
         let app = NSApplication.shared
         let delegate = OpenSkydive()
+        let args = Array(CommandLine.arguments.dropFirst())
+        if args.first == "--nexting-session" {
+            guard args.count == 3,
+                  let selection = try? NextingSelection(localDeviceID: args[1], row: Data(args[2].utf8)) else {
+                FileHandle.standardError.write(Data("Expected a local Nexting device ID and matching cc/codex session row.\n".utf8))
+                exit(64)
+            }
+            delegate.bar.settings.handoff = selection
+        }
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        app.setActivationPolicy(.accessory)
         withExtendedLifetime(delegate) { app.run() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "退出 OpenSkydive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "模型与语音…", action: #selector(configure), keyEquivalent: ",").target = self
+        app.addItem(withTitle: "工作区", action: #selector(showWorkspace), keyEquivalent: "1").target = self
+        app.addItem(withTitle: "返回悬浮窗", action: #selector(showBar), keyEquivalent: "0").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle: "关闭窗口", action: #selector(closeCurrent), keyEquivalent: "w").target = self
         menu.addItem(withTitle: "OpenSkydive", action: nil, keyEquivalent: "").submenu = app
         let edit = NSMenu(title: "编辑")
         for (title, selector, key) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"),
@@ -34,38 +70,196 @@ import SwiftUI
         menu.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
         NSApp.mainMenu = menu
 
-        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 490, height: 640),
-                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "OpenSkydive"
-        window.titlebarAppearsTransparent = true
+        pill = PillPanel(contentRect: NSRect(x: 0, y: 0, width: Studio.width, height: Studio.height),
+                         styleMask: [.borderless], backing: .buffered, defer: false)
+        pill.isOpaque = false
+        pill.title = "OpenSkydive · 悬浮窗"
+        pill.backgroundColor = .clear
+        pill.hasShadow = false
+        pill.acceptsMouseMovedEvents = true
+        position(pill, initial: true)
+        let host = NSHostingView(rootView: BarSurface(bar: bar, configure: { [weak self] in self?.configure() },
+                                                       dismiss: { [weak self] in self?.hideBar() },
+                                                       resize: { [weak self] height in self?.resize(height) }))
+        host.sizingOptions = []
+        pill.contentView = host
+        prepare(pill)
+        installStatusItem()
+        bar.settings.directory.start()
+        if bar.settings.handoff != nil || CommandLine.arguments.contains("--settings") || CommandLine.arguments.contains("--agent-settings") {
+            configure()
+        } else { showBar() }
+        localStop = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53, let self, self.busy else { return event }
+            self.stopAll()
+            return nil
+        }
+        desktop.takeover = { [weak self] in
+            guard let self else { return }
+            if self.bar.loop.active { self.bar.session.userTookOver() }
+            if self.live.loop.active { self.live.userTookOver() }
+            self.loop.userTookOver()
+        }
+    }
+
+    private func installStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = item
+        let icon = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: "OpenSkydive")
+        icon?.isTemplate = true
+        item.button?.image = icon
+        item.button?.toolTip = "OpenSkydive"
+        item.button?.setAccessibilityLabel("OpenSkydive")
+        let menu = NSMenu(title: "OpenSkydive")
+        menu.autoenablesItems = false
+        menu.delegate = self
+        item.menu = menu
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func command(_ title: String, _ symbol: String, _ selector: Selector, enabled: Bool = true) {
+            let item = menu.addItem(withTitle: title, action: selector, keyEquivalent: "")
+            item.target = self
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.isEnabled = enabled
+        }
+        menu.addItem(withTitle: "OpenSkydive", action: nil, keyEquivalent: "").isEnabled = false
+        if pill.isVisible {
+            if pill.screen != currentScreen {
+                command("移到当前屏幕", "display", #selector(showBar))
+            }
+            command(busy ? "停止并收起悬浮窗" : "收起悬浮窗", "eye.slash", #selector(hideBar))
+        } else {
+            command("显示悬浮窗", "rectangle.on.rectangle", #selector(showBar))
+        }
+        command("设置…", "slider.horizontal.3", #selector(configure))
+        command("工作区", "rectangle.split.2x1", #selector(showWorkspace))
+        menu.addItem(.separator())
+        command("停止全部任务", "stop.circle", #selector(stopAll), enabled: busy)
+        menu.addItem(.separator())
+        command("退出 OpenSkydive", "power", #selector(quit))
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private func stopAll() {
+        stop()
+        for peer in bar.settings.directory.busy { bar.settings.directory.revoke(peer) }
+    }
+
+    @objc private func hideBar() {
+        stopAll()
+        bar.settings.live = false
+        pill.orderOut(nil)
+        desktop.panel = nil
+    }
+
+    @objc private func closeCurrent() {
+        if pill.isVisible { hideBar() }
+        else if panels.contains(where: { $0.isVisible }) { showBar() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // The status item's backing window may still be visible when all panels are hidden.
+        guard pill != nil else { return true }
+        if let panel = panels.first(where: { $0.isVisible }) { present(panel) }
+        else { showBar() }
+        return false
+    }
+
+    private func resize(_ height: CGFloat) {
+        var rect = pill.frame
+        rect.size.height = height
+        if let screen = pill.screen?.visibleFrame {
+            rect.origin.y = max(screen.minY, min(rect.minY, screen.maxY - height))
+        }
+        pill.setFrame(rect, display: true)
+    }
+
+    private func prepare(_ window: NSPanel) {
         window.isFloatingPanel = true
         window.level = .floating
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let host = NSHostingView(rootView: WorkspaceView(loop: loop, voice: voice, practiceVoice: practiceVoice, lab: lab, guide: guide, live: live))
+        window.delegate = self
+    }
+
+    // AppKit screen coordinates may be negative on secondary displays.
+    // Preserve a dragged position on the same display. Only relocate on open.
+    private func position(_ panel: NSPanel, initial: Bool = false) {
+        guard let screen = currentScreen else { return }
+        let bounds = screen.visibleFrame
+        var frame = panel.frame
+        if initial || panel.screen != screen {
+            frame.origin.x = bounds.midX - frame.width / 2
+            frame.origin.y = panel === pill ? bounds.minY + 65 : bounds.midY - frame.height / 2
+        }
+        frame.origin.x = max(bounds.minX, min(frame.minX, bounds.maxX - frame.width))
+        frame.origin.y = max(bounds.minY, min(frame.minY, bounds.maxY - frame.height))
+        panel.setFrameOrigin(frame.origin)
+    }
+
+    private func present(_ panel: NSPanel) {
+        if !panel.isVisible { stop() }
+        for other in panels where other !== panel {
+            other.orderOut(nil)
+        }
+        desktop.panel = panel
+        position(panel)
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func showBar() {
+        if !bar.settings.allowClick && !bar.settings.allowType { bar.settings.live = false }
+        present(pill)
+    }
+
+    @objc private func configure() {
+        if let settingsWindow { present(settingsWindow); return }
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: Studio.settingsSize.width, height: Studio.settingsSize.height),
+                             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = "OpenSkydive"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.isMovableByWindowBackground = true
+        let host = NSHostingView(rootView: ModelSettingsView(settings: bar.settings,
+            done: { [weak self] in self?.showBar() }, workbench: { [weak self] in self?.showWorkspace() }))
+        host.safeAreaRegions = []
+        host.sizingOptions = []
+        window.contentView = host
+        window.setFrame(NSRect(origin: .zero, size: Studio.settingsSize), display: false)
+        prepare(window)
+        window.center()
+        settingsWindow = window
+        present(window)
+    }
+
+    @objc private func showWorkspace() {
+        if let workspace { present(workspace); return }
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 490, height: 640),
+                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.title = "OpenSkydive · 工作区"
+        window.titlebarAppearsTransparent = true
+        prepare(window)
+        let host = NSHostingView(rootView: WorkspaceView(loop: loop, voice: voice, practiceVoice: practiceVoice,
+                                                         lab: lab, guide: guide, live: live))
         host.sizingOptions = []
         window.contentView = host
         window.contentMinSize = NSSize(width: 426, height: 420)
-        window.delegate = self
         window.center()
-        desktop.panel = window
-        panel = window
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
-        localStop = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, let self, self.loop.phase.running || self.voice.busy || self.lab.running || self.guide.running || self.practiceVoice.busy || self.live.loop.active else { return event }
-            self.stop()
-            return nil
-        }
-        desktop.takeover = { [weak self] in
-            guard let self else { return }
-            if self.live.loop.active { self.live.loop.stop("你已接管，协作停止。已发出的输入无法撤回。") }
-            self.loop.userTookOver()
-        }
+        workspace = window
+        present(window)
     }
 
     private func stop() {
+        bar.stop()
         if live.loop.active { live.loop.stop() }
         if lab.running { lab.stop() }
         guide.stop()
@@ -74,13 +268,17 @@ import SwiftUI
         voice.stop()
     }
 
-    func windowWillClose(_ notification: Notification) {
-        stop()
-        NSApp.terminate(nil)
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Reuse the same windows and in-memory configuration until explicit quit.
+        if sender === pill { hideBar() } else { showBar() }
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         stop()
+        bar.settings.directory.stop()
+        bar.settings.directory.revokeOnExit()
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
         if let localStop { NSEvent.removeMonitor(localStop) }
     }
 }

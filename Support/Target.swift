@@ -39,7 +39,7 @@ import AppKit
         window.contentView?.addSubview(field)
         if let screen = NSScreen.screens.first {
             let area = screen.visibleFrame
-            window.setFrameTopLeftPoint(NSPoint(x: area.minX + 50, y: area.midY + 170))
+            window.setFrameTopLeftPoint(NSPoint(x: area.midX - 270, y: area.midY + 170))
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()

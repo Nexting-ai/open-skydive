@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Check the bundled launcher's flags with an installed Claude Code, without sending a prompt."""
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import subprocess
+import tempfile
+import time
+
+root = Path(__file__).resolve().parent.parent
+app = root / ".build/OpenSkydive.app/Contents"
+cli = shutil.which("claude")
+if not cli or not (app / "Resources/Claude.command").is_file():
+    raise SystemExit("Build the application and make Claude Code available on PATH first.")
+expected = {"opensky_" + name for name in ("demo", "start", "status", "observe", "act", "stop", "listen")}
+
+with tempfile.TemporaryDirectory(dir=root / ".build") as folder:
+    box = Path(folder)
+    (box / "config").mkdir()
+    env = {k: v for k, v in os.environ.items() if k.lower() in ("https_proxy", "http_proxy", "all_proxy", "no_proxy")}
+    env.update(PATH=str(box) + ":/usr/bin:/bin:/usr/sbin:/sbin", HOME=folder, TMPDIR=folder + "/",
+               ZDOTDIR=folder, TERM="dumb", CLAUDE_CONFIG_DIR=str(box / "config"),
+               CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", DISABLE_AUTOUPDATER="1")
+    # Collect argv in an isolated shell without opening an interactive Terminal.
+    shim = box / "claude"
+    shim.write_text("#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$HOME/args\"\n")
+    shim.chmod(0o700)
+    subprocess.run(["/bin/zsh", "-f", str(app / "Resources/Claude.command")], env=env, cwd=box,
+                   stdout=subprocess.DEVNULL, check=True, timeout=10)
+    args = (box / "args").read_bytes().decode().split("\0")[:-1]
+    config = json.loads(args[args.index("--mcp-config") + 1])
+    if args[:2] != ["--dangerously-skip-permissions", "--strict-mcp-config"] or args[args.index("--tools")+1] != "":
+        raise SystemExit("Unexpected terminal permission scope.")
+    if "--strict-mcp-config" not in args or config != {"mcpServers": {"openskydive": {
+            "command": str(app / "MacOS/OpenSkydive"), "args": ["--mcp"]}}}:
+        raise SystemExit("Unexpected bridge configuration.")
+    cmd = [cli, *args, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+           "--verbose", "--no-session-persistence"]
+    with subprocess.Popen(cmd, env=env, cwd=box, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True) as process:
+        try:
+            for index in range(10):
+                request = {"subtype": "initialize" if not index else "mcp_status"}
+                process.stdin.write(json.dumps({"type": "control_request", "request_id": str(index),
+                                                "request": request}) + "\n")
+                process.stdin.flush()
+                if not select.select([process.stdout], [], [], 1)[0]:
+                    continue
+                line = process.stdout.readline()
+                if not line:
+                    break
+                response = json.loads(line).get("response", {}).get("response") or {}
+                for server in response.get("mcpServers", []):
+                    if server.get("name") == "openskydive" and server.get("status") == "connected":
+                        if {t["name"] for t in server.get("tools", [])} == expected:
+                            print("Claude Code connected and listed all seven OpenSkydive tools.")
+                            raise SystemExit(0)
+                time.sleep(0.25)
+            raise SystemExit("No confirmed OpenSkydive connection and tool list.")
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                process.kill()

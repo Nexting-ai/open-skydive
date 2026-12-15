@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ "${1:-}" == "--local-meter" ]] || { echo "请明确指定 --local-meter，采集 3 秒本机音量，不录音或发送。"; exit 2; }
+Support/swift-local build --target AssistantCore
+bin="$(Support/swift-local build --show-bin-path)"
+export HOME="$PWD/.build/local/home" CFFIXED_USER_HOME="$PWD/.build/local/home" TMPDIR="$PWD/.build/local/tmp/"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/local/modules"
+inputs=("$bin/AssistantCore.o")
+if [[ ! -f "${inputs[0]}" ]]; then inputs=("$bin"/AssistantCore.build/*.swift.o); fi
+swiftc -target "$(uname -m)-apple-macosx14.0" -swift-version 6 -parse-as-library -I "$bin" "${inputs[@]}" \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Support/Info.plist \
+    Sources/OpenSkydive/RealtimeMic.swift Support/MicCheck.swift -o .build/MicCheck
+exec .build/MicCheck --local-meter

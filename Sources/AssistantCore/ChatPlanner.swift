@@ -20,7 +20,7 @@ public final class ChatPlanner: StreamingPlanner {
               let host = url.host?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil,
               url.fragment == nil, url.query == nil,
               url.scheme?.lowercased() == "https" ||
-              (url.scheme?.lowercased() == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(host))
+              (url.scheme?.lowercased() == "http" && ["localhost", "127.0.0.1", "[::1]", "::1"].contains(host))
         else { throw AssistantError("请填写完整的 HTTPS 接口地址，不能带账号、查询参数或片段。仅本机回环地址允许 HTTP。") }
         let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, bearer.rangeOfCharacter(from: .controlCharacters) == nil else {

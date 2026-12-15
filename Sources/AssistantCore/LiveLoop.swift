@@ -59,12 +59,21 @@ public enum LivePhase: Equatable, Sendable {
     public private(set) var latest: LiveSample?
     public private(set) var history: [Action] = []
     public private(set) var live = false
+    public private(set) var automatic = false
+    @ObservationIgnored private var connected = false
+    @ObservationIgnored private var currentActions: [Action] = []
     public private(set) var voiceApproval = false
     public private(set) var firstDeltaMS: Int?
     public private(set) var completionMS: Int?
     public private(set) var frames = 0
     public private(set) var remote = false
     public var active: Bool { phase != .off }
+    @ObservationIgnored var onInvalidate: (() -> Void)?
+    @ObservationIgnored var onFeedback: ((Action) -> Void)?
+    @ObservationIgnored var onDisconnect: (() -> Void)?
+    @ObservationIgnored public var targetAvailable: (() -> Bool)?
+    @ObservationIgnored private var handsBusyUntil: ContinuousClock.Instant?
+    @ObservationIgnored public var refreshAfterInput: (() async throws -> Void)?
     @ObservationIgnored public var onEnd: (() -> Void)?
     @ObservationIgnored private let device: any LiveDevice
     @ObservationIgnored private var planner: (any StreamingPlanner)?
@@ -79,16 +88,73 @@ public enum LivePhase: Equatable, Sendable {
 
     public init(device: any LiveDevice) { self.device = device }
 
-    public func start(planner: (any StreamingPlanner)?, live: Bool, voiceApproval: Bool = false) {
+    public func start(planner: (any StreamingPlanner)?, live: Bool, voiceApproval: Bool = false, automatic: Bool = false) {
         if active { stop() }
         self.planner = planner
         remote = planner != nil
         self.live = live
-        self.voiceApproval = live && voiceApproval
+        self.automatic = live && automatic && planner == nil
+        self.voiceApproval = live && voiceApproval && !self.automatic
         frames = 0
         emitted = 0
         phase = .ready
         message = "正在等待主屏画面…"
+    }
+
+    func useContinuousModel() {
+        remote = true
+        message = "仅本地预览。核对画面及接收方后才能开始共享。"
+    }
+
+    func continuousReady(_ status: String = "可输入任务，或共享麦克风说出指令。") {
+        guard active else { return }
+        connected = true
+        message = status
+    }
+
+    func beginModelTurn(_ label: String, frame: LiveSample) -> UUID {
+        resetTurn("正在等待多模态模型…")
+        goal = label
+        frozen = frame
+        phase = .streaming
+        return generation
+    }
+
+    func modelDelta(_ text: String, start: ContinuousClock.Instant, token: UUID) {
+        receive(text, start: start, token: token)
+    }
+
+    func modelResult(_ action: Action, start: ContinuousClock.Instant, token: UUID) throws {
+        guard generation == token && phase == .streaming else { return }
+        try action.validate()
+        completionMS = Self.elapsed(since: start)
+        draft = ""
+        propose(action)
+        // This path is entered only by a completed, correlated model reply.
+        // Neither incremental text, local commands nor a frame can grant control.
+        guard automatic, connected, phase == .proposed, let frame = frozen?.frame else { return }
+        guard let pid = frame.targetPID, pid > 0, latest?.frame.targetPID == pid else {
+            stop("无法核实绑定的应用，连续操作已停止。")
+            return
+        }
+        guard !currentActions.contains(where: { prior in
+            if case .click(let a) = prior, case .click(let b) = action {
+                return hypot((a.x - b.x) * frame.bounds.width, (a.y - b.y) * frame.bounds.height) < 10
+            }
+            return prior == action
+        }) else {
+            resetTurn("模型重复了之前的操作，已暂停。请核对结果或给出新指令。")
+            return
+        }
+        currentActions.append(action)
+        if let until = handsBusyUntil, until > .now {
+            message = "你正在操作，等键鼠空闲。"
+            worker = Task { [weak self] in
+                do { try await Task.sleep(until: until, clock: .continuous) } catch { return }
+                guard let self, self.generation == token else { return }
+                self.approve()
+            }
+        } else { approve() }
     }
 
     private func invalidate() {
@@ -103,9 +169,12 @@ public enum LivePhase: Equatable, Sendable {
         firstDeltaMS = nil
         completionMS = nil
         actionStarted = nil
+        onInvalidate?()
     }
 
     public func stop(_ reason: String = "已停止。已发送的内容和输入无法撤回。") {
+        onDisconnect?()
+        onDisconnect = nil
         invalidate()
         goal = ""
         latest = nil
@@ -113,16 +182,25 @@ public enum LivePhase: Equatable, Sendable {
         regions = []
         history = []
         live = false
+        automatic = false
+        connected = false
+        currentActions = []
         voiceApproval = false
         planner = nil
         remote = false
         phase = .off
         message = reason
+        onInvalidate = nil
+        onFeedback = nil
+        refreshAfterInput = nil
+        targetAvailable = nil
+        handsBusyUntil = nil
         onEnd?()
     }
 
     private func resetTurn(_ text: String) {
         invalidate()
+        guard active else { return }
         phase = .ready
         message = text
     }
@@ -139,7 +217,7 @@ public enum LivePhase: Equatable, Sendable {
         }
         latest = sample
         frames += 1
-        if frames == 1 { message = "已连接主屏，可输入或说出指令。" }
+        if frames == 1 && onFeedback == nil { message = "已连接主屏，可输入或说出指令。" }
         if phase == .observing {
             checkFeedback()
         } else if phase == .proposed || phase == .streaming || (phase == .ready && proposal != nil) {
@@ -163,12 +241,23 @@ public enum LivePhase: Equatable, Sendable {
         return latest.scene.differs(from: frozen.scene)
     }
 
+    /// Hand control back without tearing down the connection or audio stream.
+    public func userTookOver() {
+        guard active else { return }
+        handsBusyUntil = .now + .milliseconds(650)
+        let partial = phase == .executing
+        interrupt()
+        guard active else { return }
+        message = partial ? "你已接管，后续输入已取消。已发出的部分会保留。" : "由你操作中。说出新指令或输入文字可继续。"
+    }
+
     public func interrupt() {
         guard active else { return }
         let partial = phase == .executing
         resetTurn(partial ? "已中断，部分输入可能已发出。" : "已放弃旧指令，等待新指令。")
         goal = ""
-        history = []
+        currentActions = []
+        if onFeedback == nil { history = [] }
     }
 
     /// Recognition may revise the sentence. Only the explicit confirmation phrase
@@ -267,6 +356,7 @@ public enum LivePhase: Equatable, Sendable {
     public func refresh() {
         guard active, let latest, !goal.isEmpty, phase != .executing else { return }
         invalidate()
+        guard active else { return }
         phase = .ready
         if remote { freeze(latest) } else { local() }
     }
@@ -328,6 +418,10 @@ public enum LivePhase: Equatable, Sendable {
 
     public func approve() {
         guard phase == .proposed, live, let proposal, let frozen else { return }
+        if targetAvailable?() == false {
+            resetTurn("目标应用已切到后台。回到目标后再说新指令，会话保持连接。")
+            return
+        }
         guard emitted < TaskLoop.maxActions else { stop("已达到本轮操作上限。"); return }
         do { try frozen.frame.requireFresh() } catch { resetTurn(error.localizedDescription); return }
         guard !changed(near: proposal) else { resetTurn("画面已变化，请重新定位。"); return }
@@ -353,9 +447,17 @@ public enum LivePhase: Equatable, Sendable {
                 }
                 self.proposal = nil
                 self.phase = .observing
+                // A frame sampled during partial typing cannot authorize the next step.
+                if self.automatic, case .type = proposal { self.actionStarted = .now }
                 self.message = "已发出输入，等待屏幕反馈…"
                 self.checkFeedback()
                 guard self.phase == .observing else { return }
+                if self.automatic, let refresh = self.refreshAfterInput {
+                    // Static displays often deliver the last frame before the key-up.
+                    try await Task.sleep(for: .milliseconds(90))
+                    guard token == self.generation, self.phase == .observing else { return }
+                    try await refresh()
+                }
                 try await Task.sleep(for: .milliseconds(900))
                 guard token == self.generation, self.phase == .observing else { return }
                 self.phase = .ready
@@ -374,7 +476,9 @@ public enum LivePhase: Equatable, Sendable {
         phase = .ready
         self.frozen = nil
         message = "输入已发出，屏幕有更新，请核对结果。"
-        if remote && emitted < TaskLoop.maxActions {
+        if let onFeedback, let last = history.last {
+            onFeedback(last)
+        } else if remote && emitted < TaskLoop.maxActions {
             invalidate()
             freeze(latest)
         }

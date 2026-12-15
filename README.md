@@ -6,7 +6,7 @@
 
 An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, preview a click, or interrupt the app mid-sentence.
 
-Use local commands or connect your own vision model. Direct access for external agents is [planned](#bring-your-own-agent).
+[Continue a local Codex or Claude Code conversation](docs/session-link.md), start a separate voice session, or connect a client over MCP. [OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench) runs independently.
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="40%" alt="A new command interrupts a note and switches on Focus in the virtual desktop.">
@@ -22,7 +22,7 @@ Use local commands or connect your own vision model. Direct access for external 
 Build from source with **macOS 14+, Swift 6 and the macOS SDK**. Keyboard practice needs no account, API key or screen access.
 
 ```bash
-git clone https://github.com/Nexting-ai/open-skydive.git
+git clone --branch codex/agent-session-link https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
@@ -34,11 +34,12 @@ The app UI is in Simplified Chinese. Practice accepts English. Live local comman
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.2.0 |
+| Connection | OpenSkydive 0.7 · development |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
-| Codex, Claude Code, OpenClaw | Planned. No MCP server or desktop-control CLI ships in this version. |
+| Codex and Claude Code | Choose an existing local conversation or a new voice session. |
+| Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
 
 ## OpenSkydive vs OpenAI Skydive
 

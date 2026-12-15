@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Run a single project client through an existing SSH account. No key export."""
+import argparse, base64, http.server, json, os, queue, re, secrets, select
+import shlex, signal, socket, subprocess, sys, threading, time
+from pathlib import Path
+
+root=Path(__file__).resolve().parent.parent
+os.chdir(root)
+cli=argparse.ArgumentParser()
+cli.add_argument('mode',choices=['app','voice','synthetic'])
+cli.add_argument('--host',required=True)
+cli.add_argument('--client-route',action='store_true',help='Deliver server-encrypted provider traffic via this Mac to the fixed Ark TLS endpoint')
+cli.add_argument('--port',type=int,default=22)
+cli.add_argument('--container')
+cli.add_argument('--key-name',default='ARK_API_KEY')
+cli.add_argument('--model',default='doubao-seed-2-0-mini-260428')
+cli.add_argument('--provider',default='火山方舟')
+args=cli.parse_args()
+for arg in [args.host,args.container,args.key_name,args.model]:
+    if arg and not re.fullmatch('[a-zA-Z_0-9][a-zA-Z_0-9.@-]*',arg): cli.error('Invalid connection option')
+programs={'app':['.build/OpenSkydive.app/Contents/MacOS/OpenSkydive'],
+          'voice':['.build/OpenSkydiveVoiceCheck'],
+          'synthetic':['.build/OmniAcceptance','--operate-test-window','--cloud']}
+cmd=programs[args.mode]
+if not Path(cmd[0]).is_file(): cli.error('Build the selected client first')
+remote=['node','-e',Path('Support/ark-relay.cjs').read_text(),args.key_name,args.model]
+if args.client_route: remote.append('client-route')
+if args.container: remote=['docker','exec','-i',args.container]+remote
+ssh=['ssh','-T','-C','-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no',
+     '-o','BatchMode=yes','-o','ControlPath=none','-o','ConnectTimeout=10',
+     '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=2','-p',str(args.port),args.host,shlex.join(remote)]
+channel=subprocess.Popen(ssh,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+routes={}
+lock=threading.Lock()
+ready=threading.Event()
+nonce=secrets.token_hex(24)
+
+# No arbitrary destination is accepted from the remote peer.
+connections={}
+def read_provider(rid,conn):
+    try:
+        while True:
+            data=conn.recv(32768)
+            if not data: break
+            send(dict(id=rid,tls=base64.b64encode(data).decode()))
+    except OSError: pass
+    finally:
+        conn.close()
+        connections.pop(rid,None)
+        if not channel.stdin.closed:
+            try: send(dict(id=rid,tlsEnd=True))
+            except OSError: pass
+
+def receive():
+    try:
+        for line in channel.stdout:
+            msg=json.loads(line)
+            if msg.get('ready'): ready.set()
+            if args.client_route and 'tls' in msg:
+                rid=msg['id']
+                try:
+                    conn=connections.get(rid)
+                    if conn is None:
+                        if len(connections)>=2: raise OSError()
+                        conn=socket.create_connection(('ark.cn-beijing.volces.com',443),timeout=8)
+                        conn.settimeout(35)
+                        connections[rid]=conn
+                        threading.Thread(target=read_provider,args=(rid,conn),daemon=True).start()
+                    conn.sendall(base64.b64decode(msg['tls']))
+                except OSError: send(dict(id=rid,tlsEnd=True))
+                continue
+            if msg.get('tlsEnd'):
+                conn=connections.pop(msg['id'],None)
+                if conn: conn.close()
+                continue
+            q=routes.get(msg['id'])
+            if q: q.put_nowait(msg)
+    finally:
+        for q in list(routes.values()): q.put({'status':502,'end':True})
+
+def send(msg):
+    with lock:
+        if channel.stdin.closed: raise BrokenPipeError()
+        channel.stdin.write(json.dumps(msg,ensure_ascii=False,separators=(',',':')).encode()+b'\n')
+        channel.stdin.flush()
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_POST(self):
+        if (self.path!='/v1/chat/completions' or self.headers.get('Origin')
+            or self.headers.get('Authorization')!='Bearer '+nonce):
+            self.send_error(403);return
+        size=int(self.headers.get('Content-Length','0'))
+        if not 0<size<=8*1024*1024: self.send_error(400);return
+        rid=secrets.token_hex(12)
+        q=routes[rid]=queue.Queue()
+        start=time.monotonic()
+        try:
+            send(dict(id=rid,body=json.loads(self.rfile.read(size))))
+            while time.monotonic()-start<32:
+                try: m=q.get(timeout=.08)
+                except queue.Empty:
+                    if select.select([self.connection],[],[],0)[0] and not self.connection.recv(1,socket.MSG_PEEK): return
+                    continue
+                if 'timing' in m:
+                    print('relay',m['timing'],'ms',int(1000*(time.monotonic()-start)), 'remote',m['ms'],flush=True)
+                elif 'chunk' in m:
+                    self.wfile.write(base64.b64decode(m['chunk']))
+                    self.wfile.flush()
+                elif m.get('end'):
+                    if m['status']!=200: print('upstream status',m['status'],flush=True); self.send_error(m['status'])
+                    return
+                else:
+                    print('cloud response headers ms',int(1000*(time.monotonic()-start)),flush=True)
+                    self.send_response(200)
+                    self.send_header('Content-Type','text/event-stream')
+                    self.end_headers()
+        except (OSError,ValueError): return
+        finally:
+            routes.pop(rid,None)
+            try: send(dict(id=rid,cancel=True))
+            except OSError: pass
+
+client=None
+def finish(*_): raise SystemExit(1)
+for sig in [signal.SIGINT,signal.SIGHUP,signal.SIGTERM]: signal.signal(sig,finish)
+try:
+    threading.Thread(target=receive,daemon=True).start()
+    if not ready.wait(14): sys.exit('Unable to initialize remote model session.')
+    with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as httpd:
+        url='http://127.0.0.1:%s/v1/chat/completions'%httpd.server_port
+        env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','TMPDIR','CFFIXED_USER_HOME')}
+        env.update(OPENSKY_CLOUD_ENDPOINT=url,OPENSKY_CLOUD_MODEL=args.model,OPENSKY_CLOUD_PROVIDER=args.provider,
+                   OPENSKY_RELAY_SESSION=nonce)
+        threading.Thread(target=httpd.serve_forever,daemon=True).start()
+        if args.mode != "app": env.update(HOME=str(root/".build/local/home"),CFFIXED_USER_HOME=str(root/".build/local/home"),TMPDIR=str(root/".build/local/tmp")+"/")
+        client=subprocess.Popen(cmd,env=env)
+        while client.poll() is None:
+            if channel.poll() is not None: sys.exit('Remote connection closed.')
+            time.sleep(.15)
+        sys.exit(client.returncode)
+finally:
+    if client and client.poll() is None: client.terminate()
+    with lock:
+        try: channel.stdin.close()
+        except BrokenPipeError: pass
+    try: channel.wait(timeout=2)
+    except subprocess.TimeoutExpired: channel.terminate()

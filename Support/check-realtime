@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python3 -B - <<'PY'
+import subprocess,os
+with subprocess.Popen(["python3","-B","Support/mock-realtime.py"], stdout=subprocess.PIPE) as server:
+    try:
+        port = server.stdout.readline().strip().decode()
+        if not port.isdigit():
+            raise RuntimeError("Cannot start local WebSocket fixture")
+        subprocess.run(["Support/swift-local","test","--filter","realtimeLocalLoopback"],check=True,
+                       env=dict(os.environ,OPENSKY_REALTIME_LOOPBACK=port))
+    finally:
+        server.terminate()
+PY

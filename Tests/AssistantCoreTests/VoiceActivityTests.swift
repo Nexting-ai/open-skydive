@@ -1,0 +1,132 @@
+import AssistantCore
+import Foundation
+import Testing
+
+struct VoiceActivityTests {
+    private func tone(_ frames: Int, peak: Double = 6_000) -> Data {
+        var cycle = Data()
+        for sample in 0..<480 {
+            let value = Int16(peak * sin(Double(sample) * 2 * .pi * 600 / 24_000))
+            let bits = UInt16(bitPattern: value)
+            cycle.append(UInt8(truncatingIfNeeded: bits))
+            cycle.append(UInt8(bits >> 8))
+        }
+        var data = Data()
+        for _ in 0..<frames { data.append(cycle) }
+        return data
+    }
+
+    private func silence(_ frames: Int) -> Data { Data(repeating: 0, count: 960 * frames) }
+
+    private func ambient(_ frames: Int) -> Data {
+        // Reproducible sign noise with 20 ms RMS levels near the measured
+        // 448 / 600 / 1321 distribution plus occasional sharp transients.
+        let levels: [Int16] = [448, 500, 550, 600, 648, 800, 1321, 600, 530, 725]
+        var seed: UInt32 = 127
+        var data = Data()
+        for frame in 0..<frames {
+            let amplitude: Int16 = frame % 15 == 8 ? 2400 : levels[frame % levels.count]
+            for _ in 0..<480 {
+                seed = seed &* 1664525 &+ 1013904223
+                let bits = UInt16(bitPattern: seed >> 31 == 0 ? amplitude : -amplitude)
+                data.append(UInt8(truncatingIfNeeded: bits))
+                data.append(UInt8(bits >> 8))
+            }
+        }
+        return data
+    }
+
+    @Test func adaptiveGateClosesAfterSpeechInPersistentNoise() throws {
+        var vad = VoiceActivity(adaptive: true)
+        let background = ambient(100)
+        let command = tone(25)
+        #expect(try vad.push(background).isEmpty)
+        let start = try vad.push(command)
+        try #require(start.count == 1)
+        guard case .began = start[0] else { Issue.record("Missed command onset"); return }
+        let end = try vad.push(background)
+        try #require(end.count == 1)
+        guard case .ended(let data) = end[0] else { Issue.record("Ambient noise held the gate open"); return }
+        #expect(data == background.suffix(960 * 10) + command + background.prefix(960 * 18))
+        vad.reset()
+        #expect(try vad.push(background).isEmpty)
+    }
+
+    @Test func adaptiveGateFollowsQuietRoomWithoutLearningSpeech() throws {
+        var vad = VoiceActivity(adaptive: true)
+        #expect(try vad.push(silence(60)).isEmpty)
+        let softVoice = tone(45, peak: 1400)
+        let events = try vad.push(softVoice + silence(17))
+        try #require(events.count == 2)
+        guard case .ended(let data) = events[1] else { Issue.record("Expected speech end"); return }
+        #expect(data == silence(10) + softVoice + silence(17))
+    }
+
+    @Test func onsetLookbackAndTrailingSilence() throws {
+        var vad = VoiceActivity()
+        #expect(try vad.push(silence(40) + tone(2)).isEmpty)
+        let onset = try vad.push(tone(1))
+        try #require(onset.count == 1)
+        guard case .began = onset[0] else { Issue.record("Missing speech onset"); return }
+        #expect(try vad.push(tone(4) + silence(16)).isEmpty)
+        let end = try vad.push(silence(1))
+        try #require(end.count == 1)
+        guard case .ended(let data) = end[0] else { Issue.record("Missing speech end"); return }
+        #expect(data == silence(10) + tone(7) + silence(17))
+    }
+
+    @Test func twoSentencesAcrossArbitrarySampleBoundaries() throws {
+        let first = tone(12) + silence(17)
+        let second = tone(8) + silence(17)
+        let data = first + second
+        for size in [data.count, 638] {
+            var vad = VoiceActivity()
+            var events: [VoiceActivity.Event] = []
+            for start in stride(from: 0, to: data.count, by: size) {
+                events += try vad.push(data[start..<min(data.count, start + size)])
+            }
+            try #require(events.count == 4)
+            guard case .began = events[0], case .ended(let a) = events[1],
+                  case .began = events[2], case .ended(let b) = events[3]
+            else { Issue.record("Speech events out of order"); return }
+            #expect(a == first)
+            #expect(b == second)
+        }
+    }
+
+    @Test func resetRejectsPartialSamplesAndIgnoresShortBursts() throws {
+        var vad = VoiceActivity()
+        #expect(try vad.push(tone(30, peak: 120) + tone(2) + silence(30)).isEmpty)
+        _ = try vad.push(tone(5))
+        vad.reset()
+        #expect(try vad.push(silence(30)).isEmpty)
+        _ = try vad.push(tone(5))
+        #expect(throws: AssistantError.self) { try vad.push(Data([0xff])) }
+        #expect(try vad.push(silence(30)).isEmpty)
+    }
+
+    @Test func hardwareHighPassRemovesDCWithoutDroppingSpeech() throws {
+        var filter = MicrophoneFilter()
+        var vad = VoiceActivity()
+        var steady = Data(repeating: 2, count: 960 * 25)
+        filter.process(&steady)
+        #expect(try vad.push(steady).isEmpty)
+        var voice = tone(8)
+        filter.process(&voice)
+        #expect(try vad.push(voice).count == 1)
+        var noise = Data(repeating: 2, count: 960 * 25)
+        filter.process(&noise)
+        #expect(try vad.push(noise).count == 1)
+    }
+
+    @Test func sustainedSpeechHasABoundedSegmentAndNoGap() throws {
+        var vad = VoiceActivity()
+        let input = tone(756) + silence(17)
+        let events = try vad.push(input)
+        try #require(events.count == 4)
+        guard case .ended(let first) = events[1], case .ended(let second) = events[3]
+        else { Issue.record("Missing bounded segments"); return }
+        #expect(first.count == 24_000 * 2 * 15)
+        #expect(first + second == input)
+    }
+}

@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset OPENSKY_CLOUD_ENDPOINT OPENSKY_CLOUD_MODEL OPENSKY_CLOUD_PROVIDER OPENSKY_RELAY_SESSION
+if [[ ${1:-} == --operate-test-window ]]; then Support/test-window --build-only; fi
+Support/swift-local build
+bin="$(Support/swift-local build --show-bin-path)"
+export HOME="$PWD/.build/local/home" CFFIXED_USER_HOME="$PWD/.build/local/home" TMPDIR="$PWD/.build/local/tmp/"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/local/modules"
+inputs=("$bin/AssistantCore.o")
+if [[ ! -f "${inputs[0]}" ]]; then inputs=("$bin"/AssistantCore.build/*.swift.o); fi
+swiftc -target "$(uname -m)-apple-macosx14.0" -swift-version 6 -parse-as-library -I "$bin" "${inputs[@]}" \
+    Sources/OpenSkydive/{MacDesktop,GuideSession,Dictation,RealtimeMic,LiveSession,FloatingBar,BarSurface,ModelSettings,AgentSync,AgentVoice,AgentPanel,AgentServer,VoiceAgent,AgentTerminal}.swift \
+    Support/{BarCheck,AcceptanceTarget,ManagedAccessCheck}.swift -o .build/BarCheck
+exec .build/BarCheck "$@"

@@ -1,0 +1,98 @@
+#!/usr/bin/swift
+import AppKit
+import ApplicationServices
+
+// Exercise only this script's child. Do not interact with another copy or
+// allow a hide / quit test to revoke a real client's active request.
+struct CheckFailure: Error, CustomStringConvertible {
+    let description: String
+    init(_ message: String) { description = message }
+}
+
+func read<T>(_ node: AXUIElement, _ attribute: String) -> T? {
+    var value: CFTypeRef?
+    AXUIElementCopyAttributeValue(node, attribute as CFString, &value)
+    return value as? T
+}
+
+func descendants(_ node: AXUIElement) -> [AXUIElement] {
+    let children: [AXUIElement] = read(node, "AXChildren") ?? []
+    return [node] + children.flatMap(descendants)
+}
+
+func check() throws {
+    guard AXIsProcessTrusted() else { throw CheckFailure("运行测试的终端需要辅助功能权限。") }
+    let bundle = "org.openskydive.desktop"
+    guard NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else {
+        throw CheckFailure("请先退出正在运行的 OpenSkydive 及其 MCP 会话，再单独执行菜单测试。")
+    }
+    let child = Process()
+    child.executableURL = URL(fileURLWithPath: ".build/OpenSkydive.app/Contents/MacOS/OpenSkydive")
+    child.arguments = ["-ApplePersistenceIgnoreState", "YES"]
+    try child.run()
+    defer { if child.isRunning { child.terminate() } }
+    let app = AXUIElementCreateApplication(child.processIdentifier)
+    func windows() -> [AXUIElement] { read(app, "AXWindows") ?? [] }
+    func status() -> AXUIElement? { read(app, "AXExtrasMenuBar") }
+    func wait(_ message: String, for condition: () -> Bool) throws {
+        let deadline = ContinuousClock.now + .seconds(4)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { throw CheckFailure(message) }
+            Thread.sleep(forTimeInterval: 0.06)
+        }
+    }
+    func expect(_ title: String?) throws {
+        try wait("未出现预期窗口 \(title ?? "已收起")") {
+            guard child.isRunning, let menu = status(),
+                  descendants(menu).contains(where: { read($0, "AXDescription") == "OpenSkydive" }) else { return false }
+            let visible = windows()
+            guard let title else { return visible.isEmpty }
+            return visible.count == 1 && read(visible[0], "AXTitle") == title
+        }
+    }
+    func press(_ key: String, _ value: String, menu: Bool = false) throws {
+        let roots = menu ? [status()].compactMap { $0 } : windows()
+        guard let item = roots.flatMap(descendants).first(where: { read($0, key) == value }) else {
+            throw CheckFailure("找不到 \(value)")
+        }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(item, &pid) == .success, pid == child.processIdentifier else {
+            throw CheckFailure("窗口进程不匹配")
+        }
+        let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        // A status click can block until menu tracking ends. Verify the resulting
+        // state after each press even if the accessibility call times out.
+        guard result == .success || result == .cannotComplete else {
+            throw CheckFailure("点击 \(value) 失败 · \(result.rawValue)")
+        }
+    }
+    let pill = "OpenSkydive · 悬浮窗"
+    try expect(pill)
+    try press("AXDescription", "设置")
+    try expect("OpenSkydive")
+    try press("AXSubrole", "AXCloseButton")
+    try expect(pill)
+    try press("AXDescription", "收起到菜单栏")
+    try expect(nil)
+    try press("AXSubrole", "AXMenuExtra", menu: true)
+    try press("AXTitle", "显示悬浮窗", menu: true)
+    try expect(pill)
+    try press("AXSubrole", "AXMenuExtra", menu: true)
+    try press("AXTitle", "工作区", menu: true)
+    try expect("OpenSkydive · 工作区")
+    try press("AXSubrole", "AXCloseButton")
+    try expect(pill)
+    try press("AXSubrole", "AXMenuExtra", menu: true)
+    try press("AXTitle", "收起悬浮窗", menu: true)
+    try expect(nil)
+    try press("AXSubrole", "AXMenuExtra", menu: true)
+    try press("AXTitle", "退出 OpenSkydive", menu: true)
+    try wait("退出后进程仍在运行") { !child.isRunning }
+    guard child.terminationStatus == 0 else { throw CheckFailure("异常退出") }
+    print("Menu passed: settings close, hide, restore, workspace close, hide from menu, explicit quit.")
+}
+
+do { try check() } catch {
+    FileHandle.standardError.write(Data("\(error)\n".utf8))
+    exit(1)
+}

@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    --codex|--claude) [[ $# == 1 || ( $# == 2 && ${2:-} == --test-window ) ]] || exit 2 ;;
+    "") [[ $# == 0 ]] || exit 2 ;;
+    *) echo 'Usage: Support/check-handsfree [--codex|--claude [--test-window]]' >&2; exit 2 ;;
+esac
+mkdir -p .build/talk/audio .build/local/{tmp,modules}
+export TMPDIR="$PWD/.build/local/tmp/" CLANG_MODULE_CACHE_PATH="$PWD/.build/local/modules"
+if [[ ${2:-} == --test-window ]]; then Support/test-window --build-only; fi
+if [[ $# != 0 ]]; then test -x .build/OpenSkydive.app/Contents/MacOS/OpenSkydive || { echo 'Build the app first.'; exit 1; }; fi
+say -v Tingting -r 183 -o .build/talk/audio/change.aiff '请写一篇长故事。[[slnc 700]]不对，改成调用一次虚拟便签演练工具，只回复返回的英文和数字代号。'
+say -v Tingting -r 183 -o .build/talk/audio/recall.aiff '不要用工具，复述刚才的代号。'
+say -v Tingting -r 170 -o .build/talk/audio/stop.aiff '停止。'
+Support/swift-local build
+bin="$(Support/swift-local build --show-bin-path)"
+objects=("$bin/AssistantCore.o")
+if [[ ! -f "${objects[0]}" ]]; then objects=("$bin"/AssistantCore.build/*.swift.o); fi
+swiftc -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -I "$bin" "${objects[@]}" \
+  Sources/OpenSkydive/{AgentSync,AgentTerminal,VoiceAgent,AgentVoice,Dictation,RealtimeMic,MacDesktop,GuideSession}.swift \
+  Support/{HandsFreeCheck,VoiceTargetCheck,AcceptanceTarget}.swift -o .build/talk/HandsFreeCheck
+if [[ ${1:-} == --claude ]]; then
+    # Match the menu-bar app's lack of controlling terminal. An interactive
+    # login shell in a background process group can otherwise stop on SIGTTIN.
+    exec python3 -B -c 'import subprocess,sys
+raise SystemExit(subprocess.run(sys.argv[1:], start_new_session=True).returncode)' .build/talk/HandsFreeCheck "$@"
+fi
+exec .build/talk/HandsFreeCheck "$@"

@@ -10,6 +10,14 @@ extension ChatPlanner {
     static func readStream<Bytes: AsyncSequence>(
         _ bytes: Bytes, onDelta: @escaping @Sendable (String) async -> Void
     ) async throws -> Action where Bytes.Element == UInt8 {
+        let text = try await readContent(bytes, onDelta: onDelta)
+        return try Action.parse(text)
+    }
+
+    /// Return completed content only after both a normal stop and [DONE].
+    static func readContent<Bytes: AsyncSequence>(
+        _ bytes: Bytes, onDelta: @escaping @Sendable (String) async -> Void
+    ) async throws -> String where Bytes.Element == UInt8 {
         var events = EventReader()
         var text = ""
         var stopped = false
@@ -18,7 +26,7 @@ extension ChatPlanner {
             guard let data = try events.push(byte) else { continue }
             if data == "[DONE]" {
                 guard stopped else { throw AssistantError("模型未正常结束输出，已拒绝本次动作。") }
-                return try Action.parse(text)
+                return text
             }
 
             guard let chunk = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any],

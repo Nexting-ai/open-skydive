@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ "${1:-}" != "--operate-test-window" && "${1:-}" != "--build-only" ]]; then
+  echo 'Only run with --operate-test-window to capture and operate the dedicated disposable window.'
+  exit 2
+fi
+Support/swift-local build
+bin="$(Support/swift-local build --show-bin-path)"
+Support/test-window --build-only
+export HOME="$PWD/.build/local/home" CFFIXED_USER_HOME="$PWD/.build/local/home" TMPDIR="$PWD/.build/local/tmp/"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/local/modules"
+mkdir -p .build/omni
+say -v Samantha -r 155 -o .build/omni/button.aiff 'Click the only button in this window. Use its exact English label.'
+say -v Samantha -r 156 -o .build/omni/type.aiff 'Type Sky forty two with capital S and no spaces.'
+say -v Samantha -r 175 -o .build/omni/combined.aiff 'Click the only button, then type Sky forty two with capital S and no spaces.'
+inputs=("$bin/AssistantCore.o")
+if [[ ! -f "${inputs[0]}" ]]; then inputs=("$bin"/AssistantCore.build/*.swift.o); fi
+swiftc -target "$(uname -m)-apple-macosx14.0" -swift-version 6 -parse-as-library -I "$bin" "${inputs[@]}" \
+    Sources/OpenSkydive/{MacDesktop,GuideSession,Dictation,RealtimeMic,LiveSession}.swift \
+    Support/{AcceptanceTarget,OmniAcceptance}.swift -o .build/OmniAcceptance
+[[ "$1" == --build-only ]] && exit 0
+exec .build/OmniAcceptance --operate-test-window

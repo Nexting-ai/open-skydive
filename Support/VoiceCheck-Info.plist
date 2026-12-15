@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>OpenSkydiveVoiceCheck</string>
+    <key>CFBundleDisplayName</key><string>OpenSkydive Voice Check</string>
+    <key>CFBundleIdentifier</key><string>org.openskydive.voicecheck</string>
+    <key>CFBundleExecutable</key><string>OpenSkydiveVoiceCheck</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSMicrophoneUsageDescription</key><string>你开始测试后，麦克风声音和环境音将发送给所选的服务（含云端中继），以操作专用测试窗口。最多 90 秒，可随时停止。</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key><true/>
+    </dict>
+</dict>
+</plist>

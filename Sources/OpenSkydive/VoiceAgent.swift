@@ -1,0 +1,576 @@
+import AppKit
+import AssistantCore
+
+typealias VoiceJSON = [String: Any]
+
+/// An ACP client with no filesystem or terminal capabilities. The user's
+/// selected executable runs directly, never through a command string.
+@MainActor final class ACPVoice {
+    let root: String
+    let bridge: String
+    let owner: UUID
+    private var id = 2
+    private(set) var session = ""
+    init(root: String, bridge: String, owner: UUID) {
+        self.root = root
+        self.bridge = bridge
+        self.owner = owner
+    }
+    private func request(_ method: String, _ params: VoiceJSON, _ id: Int? = nil) -> VoiceJSON {
+        var message: VoiceJSON = ["jsonrpc":"2.0","method":method,"params":params]
+        if let id { message["id"] = id }
+        return message
+    }
+    func start() -> VoiceJSON {
+        request("initialize", ["protocolVersion":1,"clientCapabilities": VoiceJSON()], 1)
+    }
+    func submit(_ text: String) -> VoiceJSON {
+        id += 1
+        return request("session/prompt", ["sessionId":session,"prompt":[["type":"text","text":text]]], id)
+    }
+    func interrupt() -> VoiceJSON { request("session/cancel", ["sessionId":session]) }
+
+    func receive(_ message: VoiceJSON) -> VoiceJSON {
+        let params = message["params"] as? VoiceJSON ?? [:]
+        if let method = message["method"] as? String {
+            if let rid = message["id"] {
+                var response: VoiceJSON = ["jsonrpc":"2.0","id":rid]
+                if method == "session/request_permission" {
+                    response["result"] = ["outcome":["outcome":"cancelled"]]
+                } else { response["error"] = ["code":-32601,"message":"Not supported"] }
+                return ["send":[response]]
+            }
+            if method == "session/update", params["sessionId"] as? String == session,
+               let update = params["update"] as? VoiceJSON, update["sessionUpdate"] as? String == "agent_message_chunk",
+               let content = update["content"] as? VoiceJSON, let text = content["text"] as? String {
+                return ["delta":text]
+            }
+            return [:]
+        }
+        guard let rid = message["id"] as? Int else { return [:] }
+        guard let result = message["result"] as? VoiceJSON else {
+            return ["error":"Agent 请求失败，请检查 ACP 支持、登录和可用额度。"]
+        }
+        if rid == 1 {
+            guard result["protocolVersion"] as? Int == 1 else { return ["error":"需要支持 ACP v1 的客户端。"] }
+            let mcp: VoiceJSON = ["name":"openskydive", "command":bridge,
+                                  "args":["--mcp","--voice-owner",owner.uuidString],"env":[]]
+            return ["send":[request("session/new", ["cwd":root,"mcpServers":[mcp]], 2)]]
+        }
+        if rid == 2, let sid = result["sessionId"] as? String, !sid.isEmpty {
+            session = sid
+            return ["ready":true]
+        }
+        return rid == id && !session.isEmpty ? ["result":""] : [:]
+    }
+}
+
+enum VoiceRoute: Equatable {
+    case managed(InstalledAgent, session: LocalSession? = nil)
+    case linked(AgentPeer)
+    var name: String {
+        switch self { case .managed(let item, _): item.name; case .linked(let peer): peer.name }
+    }
+    var label: String {
+        switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? "独立语音会话"; case .linked(let peer): peer.code }
+    }
+}
+
+extension InstalledAgent {
+    var voiceExecutable: URL? {
+        if executable == "codex" { return CodexPlanner.installed }
+        if executable == "claude" { return URL(fileURLWithPath: "/bin/zsh") }
+        if executable.hasPrefix("/") {
+            return FileManager.default.isExecutableFile(atPath: executable) ? URL(fileURLWithPath: executable) : nil
+        }
+        guard ["gemini", "opencode"].contains(executable) else { return nil }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let folders = ["\(home)/.local/bin", "\(home)/.opencode/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+            + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        return folders.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0).appendingPathComponent(executable) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+}
+
+@MainActor enum LocalAppLauncher {
+    static func resolve(_ command: QuickLaunch) -> URL? {
+        if let id = command.bundleID { return NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }
+        // Query Launch Services for the handler only. No web page is loaded.
+        guard let scheme = URL(string: "https://example.invalid") else { return nil }
+        return NSWorkspace.shared.urlForApplication(toOpen: scheme)
+    }
+
+    static func open(_ command: QuickLaunch) async throws -> String {
+        guard let url = resolve(command) else { throw AssistantError("没找到这个应用，请检查是否已安装。") }
+        try Task.checkCancellation()
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.createsNewApplicationInstance = false
+        let app = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        let end = ContinuousClock.now + .seconds(2)
+        while !app.isActive && !app.isTerminated && ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard app.isActive else { throw AssistantError("应用未切到前台，请检查窗口。") }
+        return app.localizedName ?? url.deletingPathExtension().lastPathComponent
+    }
+}
+
+/// One process and one chat per microphone session. Never write to a
+/// frontmost window. A replacement waits for the old turn's terminal event.
+@MainActor @Observable final class VoiceAgent {
+    private(set) var route: VoiceRoute?
+    private(set) var owner = UUID()
+    private(set) var status = ""
+    private(set) var heard = ""
+    private(set) var desktopAllowed = false
+    private(set) var desktopMessage = ""
+    private(set) var desktopPending = false
+    private(set) var desktopSharing = false
+    var managed: Bool { if case .managed = route { return true }; return false }
+    @ObservationIgnored var targetProvider: (() -> NSRunningApplication?)?
+    @ObservationIgnored var launchApplication: (QuickLaunch) async throws -> String = LocalAppLauncher.open
+    @ObservationIgnored private var localTask: Task<Void, Never>?
+    @ObservationIgnored private var permitTask: Task<Void, Never>?
+    @ObservationIgnored private var target: NSRunningApplication?
+    @ObservationIgnored private var grantedPeer: AgentPeer?
+    @ObservationIgnored private var lastDecision: UUID?
+    @ObservationIgnored private var localID = UUID()
+    private(set) var answer = ""
+    private(set) var ready = false
+    private(set) var inFlight = false
+    private(set) var interrupting = false
+    private(set) var submitted = 0
+    private(set) var completed = 0
+    private(set) var interrupts = 0
+    private(set) var events = 0
+    private(set) var demos = 0
+    var active: Bool { route != nil }
+    @ObservationIgnored var onFailure: ((String) -> Void)?
+    @ObservationIgnored var onReady: (() -> Void)?
+    @ObservationIgnored private var process: Process?
+    @ObservationIgnored private var input: FileHandle?
+    @ObservationIgnored private var reader: Task<Void, Never>?
+    @ObservationIgnored private var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var outbound: Task<Void, Never>?
+    @ObservationIgnored private var next: String?
+    @ObservationIgnored private var codex: CodexVoice?
+    @ObservationIgnored private var claude: ClaudeCodeVoice?
+    @ObservationIgnored private var acp: ACPVoice?
+    @ObservationIgnored private weak var directory: AgentDirectory?
+    @ObservationIgnored private var folder: URL?
+    @ObservationIgnored private var lastPush = false
+    @ObservationIgnored private var revoking = false
+    private let demoOnly: Bool
+    init(demoOnly: Bool = false) { self.demoOnly = demoOnly }
+    private let writer = DispatchQueue(label: "org.openskydive.voice.write")
+
+    func connect(_ route: VoiceRoute, directory: AgentDirectory, bridge: String = MCPSetup.executable) {
+        stop()
+        self.directory = directory
+        if case .linked(let peer) = route, !matchesCurrent(peer) {
+            fail("语音连接已变化，请在 Agent 页重新选择。")
+            return
+        }
+        self.route = route
+        submitted = 0; completed = 0; interrupts = 0; events = 0; demos = 0
+        heard = ""; answer = ""; status = "正在连接 " + route.name
+        switch route {
+        case .linked:
+            becameReady()
+        case .managed(let client, let session):
+            do {
+                try session?.validate(for: client.executable)
+                try launch(client, bridge: bridge, session: session)
+            }
+            catch { fail("无法启动 " + client.name + "。" + error.localizedDescription) }
+        }
+    }
+
+    private func launch(_ client: InstalledAgent, bridge: String, session: LocalSession?) throws {
+        guard let program = client.voiceExecutable else { throw AssistantError("未找到可执行文件。") }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("OpenSky-" + owner.uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
+        folder = dir
+        let child = Process(), sink = Pipe(), source = Pipe()
+        child.currentDirectoryURL = dir
+        child.executableURL = program
+        let initial: VoiceJSON
+        switch client.executable {
+        case "codex":
+            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID)
+            codex = codec
+            child.arguments = codec.arguments
+            initial = codec.start()
+        case "claude":
+            if let session { child.currentDirectoryURL = URL(fileURLWithPath: session.project, isDirectory: true) }
+            let config: VoiceJSON = ["mcpServers":["openskydive":["command":bridge, "args":["--mcp","--voice-owner",owner.uuidString]]]]
+            let string = String(decoding: try JSONSerialization.data(withJSONObject: config), as: UTF8.self)
+            let codec = ClaudeCodeVoice(executable: bridge, mcpConfig: string, demoOnly: demoOnly, resumeID: session?.sessionID)
+            claude = codec
+            child.arguments = codec.arguments
+            initial = codec.initialize()
+        default:
+            let codec = ACPVoice(root: dir.path, bridge: bridge, owner: owner)
+            acp = codec
+            child.arguments = client.executable == "gemini" ? ["--acp"] : client.executable == "opencode" ? ["acp"] : []
+            initial = codec.start()
+        }
+        let allowed = ["HOME","PATH","USER","LOGNAME","TMPDIR","LANG","LC_ALL","CODEX_HOME","CLAUDE_CONFIG_DIR",
+                       "HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","NO_PROXY","http_proxy","https_proxy","all_proxy","no_proxy"]
+        var env = ProcessInfo.processInfo.environment.filter { allowed.contains($0.key) }
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
+        child.environment = env
+        child.standardInput = sink; child.standardOutput = source; child.standardError = FileHandle.nullDevice
+        try child.run()
+        process = child
+        input = sink.fileHandleForWriting
+        _ = fcntl(sink.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        let generation = owner
+        let handle = source.fileHandleForReading
+        reader = Task.detached { [weak self] in
+            var data = Data()
+            while !Task.isCancelled {
+                let part = handle.availableData
+                if part.isEmpty { break }
+                data.append(part)
+                if data.count > 4_194_304 { break }
+                while let offset = data.firstIndex(of: 10) {
+                    let line = Data(data[..<offset])
+                    data.removeSubrange(...offset)
+                    if Task.isCancelled { return }
+                    await self?.receive(line, generation: generation)
+                }
+            }
+            if !Task.isCancelled { await self?.disconnected(generation) }
+        }
+        deadline(35, "连接超时，请检查客户端登录和网络。")
+        write(initial)
+    }
+
+    private func disconnected(_ generation: UUID) {
+        guard generation == owner, let route else { return }
+        fail(route.name + " 已退出。请检查登录、客户端版本和网络。")
+    }
+    private func deadline(_ seconds: Int, _ message: String) {
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            self?.fail(message)
+        }
+    }
+    private func write(_ object: VoiceJSON) {
+        guard let input, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else {
+            fail("无法写入语音会话。"); return
+        }
+        data.append(10)
+        let line = data, generation = owner
+        writer.async { [weak self] in
+            do { try input.write(contentsOf: line) }
+            catch { Task { @MainActor in self?.disconnected(generation) } }
+        }
+    }
+
+    private func receive(_ data: Data, generation: UUID) {
+        guard generation == owner, let obj = try? JSONSerialization.jsonObject(with: data) as? VoiceJSON else { return }
+        let event = codex?.receive(obj) ?? claude?.receive(obj) ?? acp?.receive(obj) ?? [:]
+        if event["demoCompleted"] as? Bool == true && !interrupting { demos += 1 }
+        if let messages = event["send"] as? [VoiceJSON] { for item in messages { write(item) } }
+        if let message = event["send"] as? VoiceJSON { write(message) }
+        if let error = event["error"] as? String { fail(error); return }
+        if event["ready"] as? Bool == true, !ready { becameReady() }
+        guard inFlight else { return }
+        if let delta = event["delta"] as? String, !interrupting {
+            status = "正在回复"
+            answer = String((answer + delta).suffix(1800))
+        }
+        if let result = event["result"] as? String ?? (event["interrupted"] as? Bool == true ? "" : nil) {
+            if !interrupting {
+                if !result.isEmpty { answer = String(result.suffix(1800)) }
+                completed += 1
+                status = "正在听"
+            }
+            watchdog?.cancel()
+            directory?.awaitingDesktop = false
+            if managed && (desktopPending || desktopSharing) { revokeOwned() }
+            inFlight = false
+            interrupting = false
+            drain()
+        }
+    }
+
+    private func becameReady() {
+        watchdog?.cancel()
+        ready = true
+        status = "正在听"
+        onReady?()
+        drain()
+    }
+
+    func speechBegan() {
+        guard active, inFlight || lastPush || next != nil else { return }
+        // A short non-speech sound must not erase a streaming answer.
+        // While control is armed, still interrupt at the first voice activity.
+        if !desktopAllowed && !desktopPending && !answer.isEmpty && !lastPush { return }
+        change("")
+    }
+
+    func change(_ text: String) {
+        guard active else { return }
+        heard = text
+        localTask?.cancel()
+        localID = UUID()
+        next = nil
+        if inFlight && !interrupting {
+            interrupts += 1
+            interrupting = true
+            status = "已打断，正在听"
+            permitTask?.cancel()
+            revokeOwned()
+            if let message = codex?.interrupt() ?? claude?.interrupt() ?? acp?.interrupt() { write(message) }
+            deadline(6, "未能确认旧任务已停止，本次会话已关闭。")
+        } else if lastPush {
+            lastPush = false
+            interrupts += 1
+            revokeOwned()
+            push("interrupt", "")
+        }
+    }
+
+    func stable(_ text: String) {
+        guard active else { return }
+        guard VoiceReceiver.valid(text) else {
+            next = nil
+            status = "未发送，请分成短句"
+            return
+        }
+        checkConnection()
+        guard active else { return }
+        heard = text
+        if !demoOnly, let command = QuickLaunch.parse(text) {
+            if inFlight && !interrupting || lastPush { change(text) }
+            next = nil
+            runLocal(command)
+            return
+        }
+        target = targetProvider?()
+        next = text
+        drain()
+    }
+
+    private func runLocal(_ command: QuickLaunch) {
+        localTask?.cancel()
+        localID = UUID()
+        let id = localID, generation = owner
+        status = "正在打开应用"
+        answer = ""
+        localTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try Task.checkCancellation()
+                let name = try await self.launchApplication(command)
+                guard self.owner == generation, self.localID == id, !Task.isCancelled else { return }
+                self.answer = "已打开 " + name
+                self.status = "正在听"
+            } catch {
+                if self.owner == generation && self.localID == id && !Task.isCancelled {
+                    self.status = "打开失败"
+                    self.answer = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func setDesktopAllowed(_ enabled: Bool) {
+        guard active, managed, !demoOnly else { return }
+        if enabled {
+            guard CGPreflightScreenCaptureAccess() else { desktopMessage = MacDesktop.screenHelp; return }
+            guard AXIsProcessTrusted() else { desktopMessage = MacDesktop.inputHelp; return }
+            desktopAllowed = true
+            desktopMessage = ""
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() {
+                _ = targetProvider?()?.activate()
+            }
+            checkConnection()
+        } else {
+            desktopAllowed = false
+            grantedPeer = nil
+            permitTask?.cancel()
+            desktopMessage = ""
+            if inFlight { change(heard) }
+            else { revokeOwned() }
+        }
+    }
+
+    private func serviceDesktop() {
+        guard managed, !demoOnly, let process, process.isRunning, let directory else { return }
+        let peers = directory.peers.filter { $0.voiceOwner == owner }
+        guard peers.count == 1, let peer = peers.first, peer.connectionID != nil,
+              VoiceProcess.ancestor(of: peer.pid, matching: { $0 == process.processIdentifier }) != nil else {
+            desktopPending = false
+            desktopSharing = false
+            if grantedPeer != nil { setDesktopAllowed(false) }
+            return
+        }
+        desktopPending = peer.desktopTicket != nil
+        desktopSharing = peer.shared
+        if let bound = grantedPeer, bound.connectionID != peer.connectionID || bound.pid != peer.pid ||
+             bound.client != peer.client || peer.identity.requiresRenewal(from: bound.identity) {
+            setDesktopAllowed(false)
+            desktopMessage = "接收方已变化，请重新授权。"
+            return
+        }
+        guard let ticket = peer.desktopTicket, inFlight, !interrupting, !revoking, lastDecision != ticket.id else { return }
+        guard desktopAllowed else { return }
+        lastDecision = ticket.id
+        guard let target, !target.isTerminated, !target.isHidden else {
+            directory.revoke(peer)
+            desktopMessage = "没有可操作的前台应用。切到目标后请再说一次。"
+            return
+        }
+        let generation = owner
+        grantedPeer = peer
+        permitTask?.cancel()
+        permitTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                for _ in 0..<15 where !target.isActive {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                try Task.checkCancellation()
+                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting,
+                      target.isActive, !target.isTerminated else {
+                    throw AssistantError("前台应用已变化，本轮没有共享。")
+                }
+                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier)
+            } catch {
+                if self.owner == generation && !Task.isCancelled {
+                    directory.revoke(peer)
+                    self.desktopMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func drain() {
+        guard ready, !inFlight, !revoking, let next else { return }
+        self.next = nil
+        submitted += 1
+        answer = ""
+        if case .linked = route {
+            lastPush = true
+            push("instruction", next)
+            return
+        }
+        inFlight = true
+        directory?.awaitingDesktop = managed
+        status = "等待 " + (route?.name ?? "Agent")
+        deadline(135, "Agent 长时间未回应，已停止。")
+        if let object = codex?.submit(next) ?? claude?.submit(next) ?? acp?.submit(next) { write(object) }
+    }
+
+    private func push(_ kind: String, _ text: String) {
+        guard case .linked(let peer) = route, let ticket = peer.pushTicket else { return }
+        events += 1
+        guard let data = try? JSONSerialization.data(withJSONObject: ["kind":kind, "sequence":events, "text":text]) else { return }
+        let message = String(decoding: data, as: UTF8.self)
+        let previous = outbound, generation = owner
+        outbound = Task { [weak self] in
+            await previous?.value
+            guard !Task.isCancelled, let self, self.active, self.owner == generation else { return }
+            do {
+                try await VoiceReceiver.deliver(message, to: peer, push: ticket)
+                if !Task.isCancelled && kind == "instruction" { self.status = "已转交，正在听" }
+            } catch { if !Task.isCancelled { self.fail(error.localizedDescription) } }
+        }
+    }
+
+    private func matchesCurrent(_ peer: AgentPeer) -> Bool {
+        guard peer.connectionID != nil, peer.pushTicket != nil, let directory else { return false }
+        return directory.peers.contains {
+            $0.connectionID == peer.connectionID && $0.pid == peer.pid && $0.pushTicket == peer.pushTicket
+                && $0.client == peer.client && !$0.identity.requiresRenewal(from: peer.identity)
+        }
+    }
+
+    func checkConnection() {
+        serviceDesktop()
+        if case .linked(let peer) = route, !matchesCurrent(peer) {
+            fail("连接、模型或计费已变化，麦克风已关闭。请重新选择 Agent。")
+        }
+    }
+
+    private func revokeOwned() {
+        guard let route, let directory else { return }
+        if case .linked(let source) = route {
+            if let peer = directory.busy.first(where: {
+                $0.connectionID == source.connectionID && $0.pid == source.pid
+            }) { directory.revoke(peer) }
+            return
+        }
+        // A tool may have started after the last UI poll. Read the actual
+        // request ID and revoke only this microphone's bridge. Keep a
+        // replacement queued until the old request is no longer active.
+        guard !revoking else { return }
+        revoking = true
+        let generation = owner
+        let known = directory.peers.filter { $0.voiceOwner == generation }.map(\.pid)
+        let pids = Set(known + AgentDirectory.bridgePIDs())
+        Task { [weak self] in
+            let confirmed = await Task.detached(priority: .userInitiated) {
+                await withTaskGroup(of: Bool.self) { group in
+                    for pid in pids {
+                        group.addTask {
+                            guard let peer = AgentDirectory.request(pid) else { return !known.contains(pid) }
+                            guard peer.voiceOwner == generation, peer.busy else { return true }
+                            return AgentDirectory.request(pid, revoke: peer.id)?.busy == false
+                        }
+                    }
+                    var ok = true
+                    for await result in group { if !result { ok = false } }
+                    return ok
+                }
+            }.value
+            guard let self, self.owner == generation else { return }
+            self.revoking = false
+            if !confirmed { self.fail("无法确认旧操作已停止，语音连接已关闭。"); return }
+            self.drain()
+        }
+    }
+
+    func stop() {
+        permitTask?.cancel()
+        localTask?.cancel()
+        desktopAllowed = false
+        desktopPending = false
+        desktopSharing = false
+        desktopMessage = ""
+        grantedPeer = nil
+        target = nil
+        lastDecision = nil
+        directory?.awaitingDesktop = false
+        revokeOwned()
+        outbound?.cancel()
+        if case .linked(let peer) = route, let ticket = peer.pushTicket {
+            Task { try? await VoiceReceiver.deliver(#"{"kind":"stop","text":""}"#, to: peer, push: ticket) }
+        }
+        owner = UUID()
+        route = nil
+        watchdog?.cancel(); reader?.cancel()
+        watchdog = nil; reader = nil; outbound = nil
+        let old = process, handle = input, dir = folder
+        process = nil; input = nil; folder = nil
+        try? handle?.close()
+        if let old, old.isRunning { old.terminate() }
+        Task.detached {
+            if let old { old.waitUntilExit() }
+            if let dir { _ = rmdir(dir.path) }
+        }
+        ready = false; inFlight = false; interrupting = false; lastPush = false; revoking = false
+        next = nil; claude = nil; codex = nil; acp = nil
+    }
+    private func fail(_ error: String) {
+        stop()
+        onFailure?(error)
+    }
+}

@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+import sys,json
+def send(obj):
+    print(json.dumps(dict(jsonrpc="2.0",**obj)),flush=True)
+pending=None
+turn=0
+for line in sys.stdin:
+    rpc=json.loads(line)
+    m=rpc.get('method')
+    p=rpc.get('params',{})
+    if m=='initialize':
+        send(dict(id=rpc['id'],result=dict(protocolVersion=1,agentCapabilities={})))
+    elif m=='session/new':
+        assert p['mcpServers'][0]['args'][:2]==['--mcp','--voice-owner']
+        send(dict(id=rpc['id'],result=dict(sessionId="test")))
+    elif m=='session/cancel':
+        assert pending and p['sessionId']=='test'
+        send(dict(id=pending,result=dict(stopReason="cancelled")))
+        pending=None
+    elif m=='session/prompt':
+        assert p['sessionId']=='test' and not pending
+        text=p['prompt'][0]['text']
+        turn+=1
+        if turn==1:
+            assert '故事' in text
+            pending=rpc['id']
+            continue
+        if turn==2: assert '演练' in text
+        if turn==3: assert '代号' in text
+        send(dict(method="session/update",params=dict(sessionId="test",update=dict(sessionUpdate="agent_message_chunk",content=dict(type="text",text="Sky42")))))
+        send(dict(id=rpc["id"],result=dict(stopReason="end_turn")))

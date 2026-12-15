@@ -6,7 +6,7 @@
 
 OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找按钮，先看清位置再点。打字到一半，也能随时改口。
 
-**当前版本**支持本机口令和自选视觉模型。[外部 Agent 直接调用](#接入你自己的-agent)仍在计划中。
+在「连接 Agent」里选 Codex 或 Claude Code，再选[本机的某一条聊天](docs/session-link.md)。也可新开语音会话，或让其他客户端通过 [MCP](docs/agent.md) 调用电脑工具。[独立评测仓库](https://github.com/Nexting-ai/open-skydive-bench)
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="40%" alt="在虚拟桌面写便签时，切换任务打开专注开关。">
@@ -22,7 +22,7 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找
 需要 **macOS 14 或更高版本、Swift 6 和 macOS SDK**。键盘演练无需账号、API 密钥或录屏权限。
 
 ```bash
-git clone https://github.com/Nexting-ai/open-skydive.git
+git clone --branch codex/agent-session-link https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
@@ -34,11 +34,12 @@ open .build/OpenSkydive.app
 
 ## 接入你自己的 Agent
 
-| 接入方式 | OpenSkydive 0.2.0 |
+| 接入方式 | OpenSkydive 0.7 · development |
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
-| Codex、Claude Code、OpenClaw | 计划中。当前版本没有 MCP 服务或控制桌面的命令行接口。 |
+| Codex、Claude Code | 继续指定的本机会话或新建语音会话。 |
+| 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
 ## 与 OpenAI Skydive 对比
 

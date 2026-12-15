@@ -4,6 +4,7 @@ import ScreenCaptureKit
 
 @MainActor final class MacDesktop: NSObject, Desktop, LiveDevice {
     weak var panel: NSPanel?
+    var scope = InputScope()
     var takeover: (() -> Void)?
     private let eventTag = Int64.random(in: 1...Int64.max)
     private var lastApp: NSRunningApplication?
@@ -20,7 +21,7 @@ import ScreenCaptureKit
 
     @objc private func rememberFrontApp() {
         if let app = NSWorkspace.shared.frontmostApplication,
-           app.processIdentifier != getpid(), app.activationPolicy == .regular {
+           app.processIdentifier != getpid(), app.bundleIdentifier != "org.openskydive.desktop", app.activationPolicy == .regular {
             lastApp = app
         }
     }
@@ -32,11 +33,17 @@ import ScreenCaptureKit
         event.cgEvent?.getIntegerValueField(.eventSourceUserData) == eventTag
     }
 
+    func targetAvailable() -> Bool {
+        guard let target = capturedApp, !target.isHidden, !target.isTerminated,
+              let front = NSWorkspace.shared.frontmostApplication else { return false }
+        return front == target || (front.processIdentifier == getpid() && lastApp == target)
+    }
+
     func bindLiveTarget() -> (pid: Int32, name: String)? {
         guard !executing else { return nil }
         rememberFrontApp()
         capturedApp = nil
-        guard let app = lastApp, !app.isTerminated, !app.isHidden,
+        guard let app = lastApp, app.bundleIdentifier != "org.openskydive.desktop", !app.isTerminated, !app.isHidden,
               app.processIdentifier > 0, app.processIdentifier != getpid() else { return nil }
         capturedApp = app
         return (app.processIdentifier, app.localizedName ?? "PID \(app.processIdentifier)")
@@ -59,7 +66,7 @@ import ScreenCaptureKit
               let ownApp = content.applications.first(where: { $0.processID == getpid() }) else {
             throw AssistantError("无法确定主屏或排除助手窗口，请保持窗口可见后重试。")
         }
-        let filter = SCContentFilter(display: display, excludingApplications: [ownApp], exceptingWindows: [])
+        let filter = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == ownApp.processID || $0.bundleIdentifier == "org.openskydive.desktop" }, exceptingWindows: [])
         let config = SCStreamConfiguration()
         let scale = min(1, 1600 / max(bounds.width, bounds.height))
         config.width = Int((bounds.width * scale).rounded())
@@ -104,6 +111,7 @@ import ScreenCaptureKit
                      validate: @escaping @MainActor () throws -> Void) async throws {
         try Task.checkCancellation()
         try action.validate()
+        try scope.validate(action)
         if case .done = action { throw AssistantError("结束消息不能作为输入动作。") }
         guard !executing, let app = capturedApp else {
             throw AssistantError("未绑定目标应用或已有动作正在执行。")

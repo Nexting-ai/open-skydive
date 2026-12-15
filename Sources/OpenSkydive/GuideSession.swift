@@ -213,7 +213,7 @@ extension DisplayFrames {
               let own = content.applications.first(where: { $0.processID == getpid() }) else {
             throw AssistantError("无法确定主屏或排除助手窗口。")
         }
-        let filter = SCContentFilter(display: target, excludingApplications: [own], exceptingWindows: [])
+        let filter = SCContentFilter(display: target, excludingApplications: content.applications.filter { $0.processID == own.processID || $0.bundleIdentifier == "org.openskydive.desktop" }, exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.minimumFrameInterval = CMTime(value: 1, timescale: rate)
         config.queueDepth = 3

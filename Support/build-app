@@ -1,11 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-Support/swift-local build -c release --product OpenSkydive
+# Swift Build may stamp the minimum OS as the SDK, opting the panel
+# into legacy controls. Keep the deployment target in sync with Package.swift.
+Support/swift-local build -c release --product OpenSkydive \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$(xcrun --sdk macosx --show-sdk-version)"
 bin="$(Support/swift-local build -c release --show-bin-path)"
 app="$PWD/.build/OpenSkydive.app"
 export TMPDIR="$PWD/.build/local/tmp/"
 mkdir -p "$app/Contents/MacOS"
+Support/build-icon
+install -m 755 Support/Claude.command "$app/Contents/Resources/Claude.command"
 cp Support/Info.plist "$app/Contents/Info.plist"
 cp "$bin/OpenSkydive" "$app/Contents/MacOS/OpenSkydive"
 plutil -lint "$app/Contents/Info.plist"
