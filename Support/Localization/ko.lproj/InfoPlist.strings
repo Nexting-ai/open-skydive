@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "받아쓰기는 Mac에서 처리합니다. 실시간 모드에서 마이크를 공유하면 목소리와 주변 소리를 선택한 모델에 보냅니다.";
+"NSSpeechRecognitionUsageDescription" = "실시간 모드는 음성을 처리합니다. 음성 승인으로 동작을 실행할 수 있습니다. 화면은 세션에서 허용한 범위에 따라 공유됩니다.";

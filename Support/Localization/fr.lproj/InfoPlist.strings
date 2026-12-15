@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "La dictée est locale. En direct, le partage du micro envoie votre voix et les sons ambiants au modèle choisi.";
+"NSSpeechRecognitionUsageDescription" = "Le mode direct traite la voix. Une confirmation vocale peut déclencher une action. Le partage d’écran dépend des droits accordés à la session.";

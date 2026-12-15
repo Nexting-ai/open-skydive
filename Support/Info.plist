@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIconFile</key><string>OpenSkydive.icns</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleName</key><string>OpenSkydive</string>
     <key>CFBundleDisplayName</key><string>OpenSkydive</string>
     <key>CFBundleIdentifier</key><string>org.openskydive.desktop</string>
@@ -14,8 +15,8 @@
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>听写在本机识别语音。实时协作中，选择共享麦克风后，会将声音和环境音送到你选定的模型。</string>
-    <key>NSSpeechRecognitionUsageDescription</key><string>实时协作会处理语音片段。启用语音确认后，口令可执行当前动作。发送截图仍需单独同意。</string>
+    <key>NSMicrophoneUsageDescription</key><string>Dictation runs on this Mac. If you share the microphone in Live, your voice and background sounds go to the selected model.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Live processes speech. Voice approval can execute actions. Screen sharing follows the permissions you grant for the session.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key><true/>

@@ -9,10 +9,9 @@ An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, 
 [Continue a local Codex or Claude Code conversation](docs/session-link.md), start a separate voice session, or connect a client over MCP. [OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench) runs independently.
 
 <p align="center">
-  <img src="docs/practice-demo.gif" width="40%" alt="A new command interrupts a note and switches on Focus in the virtual desktop.">
-  &nbsp;
-  <img src="docs/live.png" width="40%" alt="Live mode shows local commands with real clicks and typing disabled.">
-  <br><em>Interrupt typing in Practice (left) or preview local commands in Live mode (right).</em>
+  <img src="docs/floating-en.gif" width="760" alt="A local test client stands in for Claude Code. Edit Thursday to Friday before sending.">
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Development preview</a> · A local test client stands in for Claude Code. Edit Thursday to Friday before sending.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
@@ -22,15 +21,15 @@ An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, 
 Build from source with **macOS 14+, Swift 6 and the macOS SDK**. Keyboard practice needs no account, API key or screen access.
 
 ```bash
-git clone --branch codex/agent-session-link https://github.com/Nexting-ai/open-skydive.git
+git clone --branch codex/skydive-localized-preview https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
 ```
 
-In **实时演练** (Practice), select **写长便签** (Write a long note). While it types, select **点击专注** (Click Focus). The virtual switch changes and the unfinished note stays visible.
+The floating bar follows your Mac’s language. Change it in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. This preview localizes the bar, voice drafts, menus and practice workspace in eight languages, including both Chinese scripts. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
 
-The app UI is in Simplified Chinese. Practice accepts English. Live local commands use Chinese verbs. [Try one in a disposable window](docs/GUIDE.md#try-a-local-command).
+Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it types, click **Click task**. Only the virtual task changes. Press ⌘0 to return to the floating bar.
 
 ## Bring your own agent
 

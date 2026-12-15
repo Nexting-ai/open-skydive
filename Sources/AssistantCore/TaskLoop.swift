@@ -28,7 +28,7 @@ public enum Mode: Equatable, Sendable {
 /// must still own the current generation before it can publish or start a step.
 @Observable @MainActor public final class TaskLoop {
     public private(set) var phase: Phase = .idle
-    public private(set) var message = "试试把一句话写进虚拟便签。"
+    public private(set) var message = L("Write a sentence in the virtual note.")
     public private(set) var mode: Mode = .demo
     public private(set) var goal = ""
     public private(set) var history: [Action] = []
@@ -66,7 +66,7 @@ public enum Mode: Equatable, Sendable {
             catch { finish(.failed, error.localizedDescription); return }
         }
         guard !trimmed.isEmpty, trimmed.utf16.count <= 1000 else {
-            finish(.failed, "请填写任务，最多 1000 个 UTF-16 单元。")
+            finish(.failed, L("Enter a task of 1–1000 UTF-16 units."))
             return
         }
         self.goal = trimmed
@@ -81,12 +81,12 @@ public enum Mode: Equatable, Sendable {
 
     public func userTookOver() {
         guard phase == .acting else { return }
-        finish(.stopped, "检测到你正在使用鼠标或键盘，已停止。请检查已发出的输入。")
+        finish(.stopped, L("Mouse or keyboard detected. Stopped. Check previous input."))
     }
 
     public func stop() {
         guard phase.running else { return }
-        finish(.stopped, "已停止。已发送的内容和已发出的输入无法撤回。")
+        finish(.stopped, L("Stopped. Sent data and input cannot be recalled."))
     }
 
     public func reset() {
@@ -98,7 +98,7 @@ public enum Mode: Equatable, Sendable {
         goal = ""
         mode = .demo
         phase = .idle
-        message = "准备就绪"
+        message = L("Ready")
     }
 
     private func finish(_ state: Phase, _ text: String) {
@@ -135,7 +135,7 @@ public enum Mode: Equatable, Sendable {
 
     private func capture() {
         phase = .capturing
-        message = "正在本地截取主显示器…"
+        message = L("Capturing the main display locally…")
         frame = nil
         proposal = nil
         launch { [self] token in
@@ -143,11 +143,11 @@ public enum Mode: Equatable, Sendable {
             guard token == generation else { return }
             frame = image
             if mode == .local {
-                finish(.finished, "主屏截图仅在本地显示，未发送。")
+                finish(.finished, L("Local screenshot only. Nothing sent."))
                 return
             }
             phase = .consent
-            message = "仅在本地预览。请检查画面中的敏感信息。"
+            message = L("Local preview. Check for sensitive information.")
         }
     }
 
@@ -167,14 +167,14 @@ public enum Mode: Equatable, Sendable {
         } else { return }
         phase = .planning
         proposal = nil
-        message = mode == .demo ? "正在模拟第 \(history.count + 1) 步…" : "正在等待视觉模型返回下一步…"
+        message = mode == .demo ? L("Simulating step %@…", history.count + 1) : L("Waiting for the vision model…")
         let input = PlannerInput(goal: goal, frame: image, history: history)
         launch { [self] token in
             let action = try await planner.next(input)
             guard token == generation else { return }
             try action.validate()
             if case .done(let summary) = action {
-                finish(.finished, mode == .demo ? summary : "模型报告结束：\(summary)")
+                finish(.finished, mode == .demo ? summary : L("Model finished · %@", summary))
                 return
             }
             proposal = action
@@ -183,15 +183,15 @@ public enum Mode: Equatable, Sendable {
             case .demo:
                 history.append(action)
                 if history.count >= Self.maxActions {
-                    finish(.finished, "已达到模拟步数上限。")
+                    finish(.finished, L("Simulation step limit reached."))
                 } else {
                     plan()
                 }
             case .remote(_, false):
-                finish(.finished, "预览结束。没有执行建议的动作。")
+                finish(.finished, L("Preview finished. No action taken."))
             case .remote(_, true):
                 phase = .approval
-                message = "请核对建议和当前窗口。屏幕有变化时请重新截图。"
+                message = L("Check the suggestion and window. Recapture if the screen changed.")
             }
         }
     }
@@ -200,7 +200,7 @@ public enum Mode: Equatable, Sendable {
         guard phase == .approval, case .remote(_, true) = mode,
               let action = proposal, let frame else { return }
         phase = .acting
-        message = "正在执行本次确认的动作…"
+        message = L("Running the approved action…")
         launch { [self] token in
             try frame.requireFresh()
             try await desktop.perform(action, on: frame)
@@ -208,7 +208,7 @@ public enum Mode: Equatable, Sendable {
             history.append(action)
             proposal = nil
             if history.count >= Self.maxActions {
-                finish(.finished, "已达到 \(Self.maxActions) 步上限，请自行检查结果。")
+                finish(.finished, L("Limit of %@ steps reached. Check results.", Self.maxActions))
             } else {
                 capture()
             }

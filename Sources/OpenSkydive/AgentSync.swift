@@ -10,7 +10,7 @@ struct AgentPeer: Codable, Sendable, Equatable, Identifiable {
     // permission request ID as if it identified a chat or a connection.
     let connectionID: UUID?
     var connectionKey: String { connectionID?.uuidString ?? "pid-\(pid)" }
-    var code: String { connectionID.map { "#" + String($0.uuidString.prefix(8)) } ?? "旧版 PID \(pid)" }
+    var code: String { connectionID.map { "#" + String($0.uuidString.prefix(8)) } ?? L("Legacy PID %@", pid) }
     let client: String
     let identity: AgentIdentity
     let phase: String
@@ -26,6 +26,24 @@ struct AgentPeer: Codable, Sendable, Equatable, Identifiable {
     var desktopTicket: VoiceTicket? = nil
     var desktopGoal: String? = nil
     var name: String { InstalledAgent.display(client) }
+    // Existing bridges send these stable status values. Translate only for display.
+    static func localizedStatus(_ status: String) -> String {
+        switch status {
+        case "已连接": L("Connected")
+        case "待授权": L("Permission needed")
+        case "等待语音": L("Waiting")
+        case "请求打开应用": L("Open app request")
+        case "仅共享": L("Sharing only")
+        case "点击和打字": L("Click and type")
+        case "仅点击": L("Click only")
+        case "仅打字": L("Type only")
+        case "禁止输入": L("Input blocked")
+        case "等待浮窗文字": L("Awaiting text")
+        case "已停止": L("Stopped")
+        default: status
+        }
+    }
+
     var detail: String {
         let model = (identity.model ?? "模型未报告") + (identity.effort.map { " / " + $0 } ?? "")
         return [model, identity.billing.label, identity.usage].joined(separator: "  ·  ")

@@ -100,9 +100,9 @@ struct FloatingBar: View {
     private var accent: Color { Studio.graphite }
     private var strength: Double { level.isFinite ? min(1, max(0, level)) : 0 }
     private var rights: String {
-        if let peer { return peer.phase }
-        if bar.loop.active { return bar.preview ? "待确认" : bar.mode }
-        return options.live && (options.allowClick || options.allowType) ? "待授权" : "只给建议"
+        if let peer { return AgentPeer.localizedStatus(peer.phase) }
+        if bar.loop.active { return bar.preview ? L("Review") : bar.mode }
+        return options.live && (options.allowClick || options.allowType) ? L("Permission needed") : L("Suggestions only")
     }
     private var source: String {
         if let peer { return peer.name }
@@ -110,23 +110,23 @@ struct FloatingBar: View {
     }
     private var billing: String {
         if let peer { return peer.detail }
-        let model = options.model.isEmpty ? "默认模型" : options.model
-        let audio = options.voice == .transcription ? " · 独立转写" : ""
+        let model = options.model.isEmpty ? L("Default model") : options.model
+        let audio = options.voice == .transcription ? L(" · Transcription") : ""
         switch options.brain {
         case .agent: return ""
-        case .local: return model + "  ·  本机推理" + audio
-        case .codex: return model + "  ·  ChatGPT 订阅" + (bar.usage.map { "  ·  \($0) tokens" } ?? "") + audio
-        default: return model + (options.endpoint.contains("127.0.0.1") && options.brain != .cloud ? "  ·  本机接口" : "  ·  API") + audio
+        case .local: return model + L(" · Local inference") + audio
+        case .codex: return model + L(" · ChatGPT subscription") + (bar.usage.map { "  ·  \($0) tokens" } ?? "") + audio
+        default: return model + (options.endpoint.contains("127.0.0.1") && options.brain != .cloud ? L(" · Local endpoint") : "  ·  API") + audio
         }
     }
     private var state: String {
         if let peer {
             let count = directory.peers.count
-            return (peer.shared ? "共享中" : "已连接") + (count > 1 ? " +\(count - 1)" : "")
+            return (peer.shared ? L("Sharing") : L("Connected")) + (count > 1 ? " +\(count - 1)" : "")
         }
-        if listening { return "正在收听" }
-        if working { return bar.preview ? "待共享" : "协作中" }
-        return "已选择"
+        if listening { return L("Listening") }
+        if working { return bar.preview ? L("Ready to share") : L("Working") }
+        return L("Selected")
     }
 
     var body: some View {
@@ -137,17 +137,17 @@ struct FloatingBar: View {
                     .shadow(color: accent.opacity(listening ? 0.3 : 0), radius: 6)
                     .scaleEffect(listening && !reduceMotion ? 1.04 + strength * 0.12 : 1)
                     .animation(reduceMotion ? nil : .spring(duration: 0.24), value: listening)
-                    .overlay { BarDragRegion() }.help("拖动悬浮窗")
+                    .overlay { BarDragRegion() }.help(L("Drag floating bar"))
                 if !expanded {
                     if let route = bar.talk.route {
                         AgentMark(name: route.name, size: 28)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(bar.talk.desktopPending ? (bar.talk.desktopAllowed ? "正在连接桌面" : "等待你的授权") : bar.talk.desktopSharing ? "正在操作" : bar.talk.status).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                            Text(bar.talk.desktopSharing ? "主屏共享中  ·  可随时停止" : "本机听写  ·  说话可打断").font(.caption).foregroundStyle(secondaryInk)
+                            Text(bar.talk.desktopPending ? (bar.talk.desktopAllowed ? L("Connecting to desktop") : L("Waiting for permission")) : bar.talk.desktopSharing ? L("Acting") : bar.talk.status).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                            Text(bar.talk.desktopSharing ? L("Sharing main display · Stop anytime") : L("Local dictation · Speak to interrupt")).font(.caption).foregroundStyle(secondaryInk)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     } else { agentControl }
                 } else {
-                    TextField("输入指令", text: $text, prompt: Text(prompt).foregroundColor(secondaryInk))
+                    TextField(L("Enter command"), text: $text, prompt: Text(prompt).foregroundColor(secondaryInk))
                         .font(.system(size: 16, weight: .medium)).textFieldStyle(.plain)
                         .onSubmit { if !text.isEmpty { submit() } }.help(hint)
                 }
@@ -155,14 +155,14 @@ struct FloatingBar: View {
                     Button(action: settings) {
                         Image(systemName: "slider.horizontal.3").font(.system(size: 16, weight: .medium))
                             .foregroundStyle(secondaryInk).frame(width: 30, height: 34).contentShape(Rectangle())
-                    }.help("模型、Agent 与操作权限  ⌘,").accessibilityLabel("设置")
+                    }.help(L("Models, agents and permissions ⌘,")).accessibilityLabel(L("Settings"))
                 }
                 microphone.disabled(bar.sending)
                 if expanded && !text.isEmpty {
                     Button(action: submit) {
                         Image(systemName: "arrow.up").font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Studio.paper).frame(width: 36, height: 36).background(accent, in: Circle())
-                    }.accessibilityLabel("提交")
+                    }.accessibilityLabel(L("Submit"))
                 }
                 if active {
                     Button {
@@ -174,7 +174,7 @@ struct FloatingBar: View {
                             Circle().fill(Color(nsColor: .systemRed))
                             RoundedRectangle(cornerRadius: 2.5).fill(.white).frame(width: 13, height: 13)
                         }.frame(width: 37, height: 37)
-                    }.help("停止本机和 Agent 会话").accessibilityLabel("停止")
+                    }.help(L("Stop local and agent sessions")).accessibilityLabel(L("Stop"))
                 }
             }.padding(.horizontal, 12).frame(height: 64)
         }
@@ -190,8 +190,8 @@ struct FloatingBar: View {
                             .frame(width: 20, height: 20).floatingGlass(Circle())
                     }
                 }.frame(width: 20, height: 20)
-            }.buttonStyle(.plain).accessibilityLabel("收起到菜单栏")
-                .help("停止任务并收起到菜单栏 · 点纸飞机重新打开")
+            }.buttonStyle(.plain).accessibilityLabel(L("Minimize to menu bar"))
+                .help(L("Stop and minimize. Click the paper plane to reopen."))
                 .allowsHitTesting(hovering)
         }
         .onHover { value in
@@ -202,9 +202,9 @@ struct FloatingBar: View {
     }
 
     private var prompt: String {
-        if listening { return "正在聆听…" }
-        if peer != nil { return "向\(options.provider)输入指令" }
-        return working ? "输入新指令…" : "控制电脑…"
+        if listening { return L("Listening…") }
+        if peer != nil { return L("Message %@", options.provider) }
+        return working ? L("New command…") : L("Control your Mac…")
     }
 
     private var agentControl: some View {
@@ -218,9 +218,9 @@ struct FloatingBar: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(route.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         if let peer, peer.busy {
-                            Text(peer.name + " · " + peer.phase).font(.caption).foregroundStyle(.orange).lineLimit(1)
+                            Text(peer.name + " · " + AgentPeer.localizedStatus(peer.phase)).font(.caption).foregroundStyle(.orange).lineLimit(1)
                         } else {
-                            Text("点麦克风  ·  " + route.label).font(.caption).foregroundStyle(secondaryInk).lineLimit(1)
+                            Text(L("Tap mic · %@", route.label)).font(.caption).foregroundStyle(secondaryInk).lineLimit(1)
                         }
                     }
                 } else if let peer {
@@ -228,7 +228,7 @@ struct FloatingBar: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(peer.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                            Text(peer.busy ? peer.phase : state).font(.caption)
+                            Text(peer.busy ? AgentPeer.localizedStatus(peer.phase) : state).font(.caption)
                                 .foregroundStyle(peer.control ? .orange : accent)
                         }
                         HStack(spacing: 5) {
@@ -238,7 +238,7 @@ struct FloatingBar: View {
                         }.font(.system(size: 11)).foregroundStyle(secondaryInk)
                     }
                 } else {
-                    Text("连接 Agent").font(.system(size: 15, weight: .semibold))
+                    Text(L("Connect agent")).font(.system(size: 15, weight: .semibold))
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         ForEach(directory.installed.prefix(2)) { item in
@@ -248,21 +248,21 @@ struct FloatingBar: View {
                 }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(secondaryInk)
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: 42).contentShape(Capsule())
-        }.help("选择 Agent 或查看当前工具连接")
+        }.help(L("Select an agent or inspect connections"))
         .accessibilityLabel(agentLabel)
     }
 
     private var agentLabel: String {
         if !options.draftOnly, let route = options.voiceRoute { return route.name + " " + route.label }
-        if let peer { return peer.name + " " + peer.phase + " " + peer.code }
-        return "连接 Agent"
+        if let peer { return peer.name + " " + AgentPeer.localizedStatus(peer.phase) + " " + peer.code }
+        return L("Connect agent")
     }
 
     private func agentDetail(_ peer: AgentPeer) -> String {
-        if peer.busy { return peer.activity }
-        if options.draftOnly { return "仅听写" }
-        if peer.pushTicket != nil { return "语音直连" }
-        return bar.voiceRoute?.label ?? "仅工具"
+        if peer.busy { return AgentPeer.localizedStatus(peer.activity) }
+        if options.draftOnly { return L("Dictation only") }
+        if peer.pushTicket != nil { return L("Direct voice") }
+        return bar.voiceRoute?.label ?? L("Tools only")
     }
 
     private var context: some View {
@@ -300,9 +300,9 @@ struct FloatingBar: View {
                         .foregroundStyle(scheme == .dark ? Color.black : .white)
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
-        }.help(bar.talk.active ? "结束持续对话" : expanded ? "语音输入" :
-            options.draftOnly ? "本机听写草稿" : "连续语音 · 将本机听写文字发送给所选 Agent，使用其额度")
-            .accessibilityLabel(listening ? "关闭麦克风" : "麦克风")
+        }.help(bar.talk.active ? L("End conversation") : expanded ? L("Voice input") :
+            options.draftOnly ? L("Local voice draft") : L("Continuous chat sends dictated text to the selected agent and uses its quota."))
+            .accessibilityLabel(listening ? L("Turn off mic") : L("Microphone"))
     }
 }
 

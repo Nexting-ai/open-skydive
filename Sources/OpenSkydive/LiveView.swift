@@ -4,12 +4,18 @@ import AssistantCore
 struct LiveView: View {
     let session: LiveSession
     private var loop: LiveLoop { session.loop }
-    private enum Mode: String, CaseIterable {
-        case commands = "本机口令"
-        case local = "本机多模态"
-        case cloud = "云端多模态"
-        case socket = "Realtime"
-        case single = "单帧 SSE"
+    private enum Mode: CaseIterable {
+        case commands, local, cloud, socket, single
+
+        var title: String {
+            switch self {
+            case .commands: L("Local commands")
+            case .local: L("Local multimodal")
+            case .cloud: L("Cloud multimodal")
+            case .socket: "Realtime"
+            case .single: L("Single-frame SSE")
+            }
+        }
     }
     // These optional launch defaults describe a destination, never consent or a token.
     private enum CloudPreset {
@@ -18,10 +24,16 @@ struct LiveView: View {
         static let provider = ProcessInfo.processInfo.environment["OPENSKY_CLOUD_PROVIDER"] ?? ""
         static var available: Bool { !address.isEmpty || !model.isEmpty || !provider.isEmpty }
     }
-    private enum Access: String, CaseIterable {
-        case preview = "仅预览"
-        case confirm = "逐步确认"
-        case automatic = "连续操作"
+    private enum Access: CaseIterable {
+        case preview, confirm, automatic
+
+        var title: String {
+            switch self {
+            case .preview: L("Preview only")
+            case .confirm: L("Step by step")
+            case .automatic: L("Continuous")
+            }
+        }
     }
     @State private var mode: Mode = CloudPreset.available ? .cloud : .commands
     @State private var access = Access.preview
@@ -86,7 +98,7 @@ struct LiveView: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text("实时协作").font(.system(size: 22, weight: .semibold))
+                Text(L("Live")).font(.system(size: 22, weight: .semibold))
                 Spacer()
                 Label("麦克风默认关闭", systemImage: "mic.slash").font(.callout).foregroundStyle(.secondary)
             }
@@ -129,7 +141,7 @@ struct LiveView: View {
                         Label("操作权限", systemImage: "cursorarrow.click").font(.headline)
                         Picker("操作权限", selection: $access) {
                             ForEach(Access.allCases.filter { continuous || $0 != .automatic }, id: \.self) {
-                                Text($0.rawValue).tag($0)
+                                Text($0.title).tag($0)
                             }
                         }.pickerStyle(.segmented).labelsHidden()
                             .onChange(of: access) { _, _ in allowVoice = false }
@@ -169,8 +181,8 @@ struct LiveView: View {
     }
 
     private var modePicker: some View {
-        Picker("规划方式", selection: $mode) {
-            ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        Picker(L("Planner"), selection: $mode) {
+            ForEach(Mode.allCases, id: \.self) { Text($0.title).tag($0) }
         }.labelsHidden()
     }
 
@@ -190,7 +202,7 @@ struct LiveView: View {
                     if mode == .cloud { TextField("云服务商名称", text: $provider) }
                     HStack {
                         TextField("模型名称", text: $model)
-                        if mode != .local { SecureField("令牌（可选）", text: $token).frame(maxWidth: 140) }
+                        if mode != .local { SecureField(L("Optional token"), text: $token).frame(maxWidth: 140) }
                     }
                     TextField(mode == .socket ? "wss://…/v1/realtime" : "https://…/v1/chat/completions", text: $endpoint, axis: .vertical)
                         .lineLimit(1...4)
@@ -216,7 +228,7 @@ struct LiveView: View {
             Label("没有可用的麦克风，可使用文字输入。", systemImage: "mic.slash")
                 .font(.callout).foregroundStyle(.secondary)
         } else {
-            Picker("麦克风", selection: Binding(
+            Picker(L("Microphone"), selection: Binding(
                 get: { session.micDeviceID },
                 set: { session.micDeviceID = $0 }
             )) {
@@ -245,7 +257,7 @@ struct LiveView: View {
 
     private var modeInfo: String {
         switch mode {
-        case .commands: return "本机口令"
+        case .commands: return L("Local commands")
         case .local: return "先运行 Support/local-model。共享后，指令、主屏和动作交给本机服务，开麦后按句提交声音。"
         case .cloud: return "通过 HTTPS 或本机中继按次请求云服务，上传最新主屏、指令和近期记录。开麦后按句上传，后续步骤可能重复提交本句语音。无 Realtime 双向音频流。"
         case .socket: return "同意共享后，持续发送变化的主屏、指令和动作。开麦后实时发送环境声音，服务方可能计费。"
@@ -263,7 +275,7 @@ struct LiveView: View {
 
     private var startTitle: String {
         switch access {
-        case .preview: return "同意读取主屏 · 仅预览"
+        case .preview: return L("Allow screen reading · Preview only")
         case .confirm: return "同意读取主屏并逐步确认操作"
         case .automatic: return "同意读取主屏并允许连续操作"
         }
@@ -309,9 +321,9 @@ struct LiveView: View {
             HStack(spacing: 10) {
                 Circle().fill(loop.live ? Color.orange : Sky.accent).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(loop.live ? (loop.automatic ? "连续操作 · " : "逐步确认 · ") + session.targetName : "仅预览 · 不操作电脑")
+                    Text(loop.live ? (loop.automatic ? "连续操作 · " : "逐步确认 · ") + session.targetName : L("Preview only · No input"))
                         .font(.headline).lineLimit(1)
-                    Text("\(mode.rawValue) · 正在读取主屏 · 剩余 \(session.seconds) 秒")
+                    Text("\(mode.title) · 正在读取主屏 · 剩余 \(session.seconds) 秒")
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 }
                 Spacer(minLength: 2)
@@ -319,7 +331,7 @@ struct LiveView: View {
                     Button("中断") { interrupt() }.buttonStyle(SkyButton())
                         .help("中断当前动作，保留会话")
                 }
-                Button("停止  Esc") { loop.stop() }.buttonStyle(SkyButton(primary: true, danger: true))
+                Button(L("Stop  Esc")) { loop.stop() }.buttonStyle(SkyButton(primary: true, danger: true))
                     .help("结束协作并停止共享")
             }
             if loop.live {
@@ -369,7 +381,7 @@ struct LiveView: View {
             if !loop.history.isEmpty {
                 DisclosureGroup("已发出的动作（\(loop.history.count)）") {
                     ForEach(loop.history.indices, id: \.self) { i in
-                        Text(loop.history[i].description).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(loop.history[i].displayText).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }.font(.callout)
             }
@@ -380,9 +392,9 @@ struct LiveView: View {
     @ViewBuilder private var preview: some View {
         if let sample = loop.frozen ?? loop.latest, let image = NSImage(data: sample.frame.jpeg) {
             HStack {
-                Text(loop.frozen == nil ? "实时主屏" : "已冻结当前画面，后台继续观察").font(.caption.bold())
+                Text(loop.frozen == nil ? L("Main display · Live") : "已冻结当前画面，后台继续观察").font(.caption.bold())
                 Spacer()
-                Button(zoom ? "缩小" : "放大检查") { zoom.toggle() }.controlSize(.small)
+                Button(zoom ? L("Zoom out") : L("Zoom in")) { zoom.toggle() }.controlSize(.small)
             }
             let picture = Image(nsImage: image).resizable().scaledToFit().overlay {
                 if case .click(let point) = loop.proposal {
@@ -410,11 +422,11 @@ struct LiveView: View {
 
     private var metrics: some View {
         HStack(spacing: 9) {
-            Text("\(loop.frames) 帧")
-            Text("编码 \(session.captureMS) ms")
-            if let value = session.ocrMS { Text("识别 \(value) ms") }
-            if let value = loop.firstDeltaMS { Text("首段 \(value) ms") }
-            if let value = loop.completionMS { Text("完整 \(value) ms") }
+            Text(L("%@ frames", loop.frames))
+            Text(L("Encode %@ ms", session.captureMS))
+            if let value = session.ocrMS { Text(L("OCR %@ ms", value)) }
+            if let value = loop.firstDeltaMS { Text(L("First chunk %@ ms", value)) }
+            if let value = loop.completionMS { Text(L("Total %@ ms", value)) }
         }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
     }
 
@@ -457,27 +469,27 @@ struct LiveView: View {
                 ScrollView { Text(verbatim: loop.goal).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 46)
                 HStack {
-                    Button("更新预览") { loop.refresh() }.buttonStyle(SkyButton())
+                    Button(L("Refresh preview")) { loop.refresh() }.buttonStyle(SkyButton())
                     Spacer()
-                    Button("同意发送这一张") { loop.sendFrozen() }.buttonStyle(SkyButton(primary: true))
+                    Button(L("Send this image only")) { loop.sendFrozen() }.buttonStyle(SkyButton(primary: true))
                 }
             }.padding(11).background(Sky.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 13))
         } else if let action = loop.proposal {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: loop.phase == .ready ? "仅指向 · " + loop.goal : action.description)
+                Text(verbatim: loop.phase == .ready ? L("Point only · %@", loop.goal) : action.displayText)
                     .font(.headline).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 if loop.phase == .proposed && loop.live && !loop.automatic {
                     HStack {
-                        Button("放弃") { interrupt() }.buttonStyle(SkyButton())
-                        if loop.voiceApproval { Text("或说「执行这一步」").font(.caption) }
+                        Button(L("Discard")) { interrupt() }.buttonStyle(SkyButton())
+                        if loop.voiceApproval { Text(L("Or say “执行这一步”")).font(.caption) }
                         Spacer()
-                        Button("确认执行这一步") { loop.approve() }.buttonStyle(SkyButton(primary: true))
+                        Button(L("Approve this step")) { loop.approve() }.buttonStyle(SkyButton(primary: true))
                     }
                 }
             }.padding(11).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 13))
         } else if !continuous && !loop.goal.isEmpty && loop.phase == .ready {
-            Button("用最新画面重新规划") { loop.refresh() }.buttonStyle(SkyButton())
+            Button(L("Replan using the latest frame")) { loop.refresh() }.buttonStyle(SkyButton())
         }
     }
 
@@ -496,14 +508,14 @@ struct LiveView: View {
                 if !typing || loop.phase != .ready || session.conversation?.speaking == true { interrupt() }
                 typing = true
                 session.input = value
-            }), placeholder: remote ? "说说你想做什么…" : "指向、点击或输入…",
+            }), placeholder: remote ? "说说你想做什么…" : L("Point, click or type…"),
                         inputDisabled: false, canSend: !session.voice.busy && loop.latest != nil, submit: submit) {
                 if continuous {
                     Button {
                         typing = false
                         if session.micActive { session.stopMic() } else { session.startMic() }
                     } label: {
-                        Label(session.micActive ? "关闭麦克风" : "共享麦克风", systemImage: session.micActive ? "mic.slash.fill" : "mic")
+                        Label(session.micActive ? L("Turn off mic") : "共享麦克风", systemImage: session.micActive ? "mic.slash.fill" : "mic")
                             .foregroundStyle(session.micActive ? Color.red : Sky.accent)
                     }.buttonStyle(.plain)
                     if session.micActive {
@@ -522,7 +534,7 @@ struct LiveView: View {
                         typing = false
                         session.toggleSpeech()
                     } label: {
-                        Label(session.voice.busy ? "结束听写" : "语音指令", systemImage: session.voice.busy ? "stop.circle.fill" : "mic")
+                        Label(session.voice.busy ? L("End dictation") : "语音指令", systemImage: session.voice.busy ? "stop.circle.fill" : "mic")
                             .foregroundStyle(session.voice.busy ? Color.red : Sky.accent)
                     }.buttonStyle(.plain)
                     Text("换成…可改口，说「停止」结束").font(.caption).foregroundStyle(.secondary)

@@ -10,14 +10,14 @@ enum CaptureEncoder {
     static func encode(_ image: CGImage) throws -> (Data, Scene) {
         let bytes = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else {
-            throw AssistantError("无法编码主屏。")
+            throw AssistantError(L("Cannot encode the display image."))
         }
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         guard CGImageDestinationFinalize(dest),
               let context = CGContext(data: nil, width: Scene.width, height: Scene.height, bitsPerComponent: 8,
                                       bytesPerRow: Scene.width, space: CGColorSpaceCreateDeviceGray(),
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue), let base = context.data else {
-            throw AssistantError("无法生成主屏预览。")
+            throw AssistantError(L("Cannot preview the main display."))
         }
         context.interpolationQuality = .medium
         context.draw(image, in: CGRect(x: 0, y: 0, width: Scene.width, height: Scene.height))
@@ -67,7 +67,7 @@ enum CaptureEncoder {
         guard CGPreflightScreenCaptureAccess() else { loop.stop(MacDesktop.screenHelp); return }
         if live && !AXIsProcessTrusted() { loop.stop(MacDesktop.inputHelp); return }
         let target = desktop.bindLiveTarget()
-        if live && target == nil { loop.stop("请先切到目标应用，再返回助手开启协作。"); return }
+        if live && target == nil { loop.stop(L("Switch to the target app, then return here to start.")); return }
         if live {
             guard scope.click || scope.type else { loop.stop("请至少选择一种允许的输入。"); return }
             // A non-writing advisory lock on the same app executable spans GUI and MCP processes.
@@ -82,7 +82,7 @@ enum CaptureEncoder {
         }
         self.scope = live ? scope : InputScope(click: false, type: false)
         desktop.scope = self.scope
-        targetName = target?.name ?? "仅预览"
+        targetName = target?.name ?? L("Preview only")
         destination = planner.map { $0.endpoint.absoluteString + " · " + $0.model } ?? address
         let display = CGMainDisplayID()
         let screen = CGDisplayBounds(display)
@@ -104,7 +104,7 @@ enum CaptureEncoder {
                     self.loop.stop()
                 } else { self.userTookOver() }
             }
-            guard handover != nil else { loop.stop("无法监听用户接管，已停止协作。"); return }
+            guard handover != nil else { loop.stop(L("Cannot detect manual takeover. Session stopped.")); return }
         }
         timer = Task {
             let end = ContinuousClock.now + .seconds(120)
@@ -112,11 +112,11 @@ enum CaptureEncoder {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 guard generation == id else { return }
                 if display != CGMainDisplayID() || screen != CGDisplayBounds(display) {
-                    loop.stop("主屏已变化，请重新开始。")
+                    loop.stop(L("Display changed. Restart the session."))
                     return
                 }
                 seconds = max(0, Int((end - ContinuousClock.now).components.seconds) + 1)
-                if ContinuousClock.now >= end { loop.stop("本次两分钟协作已结束。"); return }
+                if ContinuousClock.now >= end { loop.stop(L("Session ended after two minutes.")); return }
             }
         }
         capture = Task {
@@ -144,7 +144,7 @@ enum CaptureEncoder {
                             try await source.refresh?()
                         }
                     } catch {
-                        if generation == id { loop.stop("画面刷新失败。\(error.localizedDescription)") }
+                        if generation == id { loop.stop(L("Refresh failed. %@", error.localizedDescription)) }
                     }
                 }
                 if wantsOCR {
@@ -160,7 +160,7 @@ enum CaptureEncoder {
                                 loop.recognize(results, for: sample)
                             }
                         } catch {
-                            if generation == id { loop.stop("文字识别中断。\(error.localizedDescription)") }
+                            if generation == id { loop.stop(L("OCR interrupted. %@", error.localizedDescription)) }
                         }
                     }
                 }
@@ -178,9 +178,9 @@ enum CaptureEncoder {
                     conversation?.observe()
                     if wantsOCR { ocr.continuation.yield((item.image, sample)) }
                 }
-                if generation == id { loop.stop("屏幕流已结束。") }
+                if generation == id { loop.stop(L("Screen stream ended.")) }
             } catch {
-                if generation == id { loop.stop("屏幕采集中断。\(error.localizedDescription)") }
+                if generation == id { loop.stop(L("Screen capture interrupted. %@", error.localizedDescription)) }
             }
         }
     }
@@ -247,7 +247,7 @@ enum CaptureEncoder {
         }, onStable: { [weak self] phrase in
             self?.loop.heard(phrase)
         }, onStop: { [weak self] in
-            self?.loop.stop("听到停止口令，协作已结束。")
+            self?.loop.stop(L("Stop command heard. Session ended."))
         })
     }
 

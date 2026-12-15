@@ -121,7 +121,7 @@ private final class AudioSink: @unchecked Sendable {
             onStop()
         }
         busy = true
-        hint = "正在准备本机听写…"
+        hint = L("Checking dictation and microphone permissions…")
         let id = generation
         startup = Task { [self] in
             #if compiler(>=6.2)
@@ -149,7 +149,7 @@ private final class AudioSink: @unchecked Sendable {
                         catch { fail(error.localizedDescription) }
                     }, onError: fail)
                     guard generation == id else { return }
-                    hint = "正在本机听写，说「停止」可结束。"
+                    hint = L("Dictating locally. Say “stop” to end.")
                 } catch {
                     if generation == id { failed(error.localizedDescription) }
                 }
@@ -174,7 +174,7 @@ private final class AudioSink: @unchecked Sendable {
         guard !busy else { return }
         busy = true
         prefix = text
-        hint = "正在检查本机听写和麦克风权限…"
+        hint = L("Checking dictation and microphone permissions…")
         let id = generation
         let requested = deviceID
         startup = Task { [self] in
@@ -183,7 +183,7 @@ private final class AudioSink: @unchecked Sendable {
                 guard generation == id else { return }
                 guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
                       Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
-                    throw AssistantError("请从构建好的 OpenSkydive.app 启动，命令行裸程序不支持听写。")
+                    throw AssistantError(L("Open OpenSkydive.app to dictate. The command line cannot use dictation."))
                 }
                 let status = await withCheckedContinuation { continuation in
                     SFSpeechRecognizer.requestAuthorization { @Sendable status in
@@ -192,16 +192,16 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 guard id == generation else { return }
                 guard status == .authorized else {
-                    throw AssistantError("请在「系统设置 → 隐私与安全性 → 语音识别」允许 OpenSkydive。")
+                    throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Speech Recognition."))
                 }
                 guard let recognizer = SFSpeechRecognizer(locale: language.isEmpty ? .current : Locale(identifier: language)),
                       recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-                    throw AssistantError("本机识别不可用，请在「语音」中更换语言或改用文字。")
+                    throw AssistantError(L("On-device recognition unavailable for this language. Use the keyboard."))
                 }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
                 guard id == generation else { return }
                 guard granted else {
-                    throw AssistantError("请在「系统设置 → 隐私与安全性 → 麦克风」允许 OpenSkydive。")
+                    throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Microphone."))
                 }
                 let engine = AVAudioEngine()
                 let node = engine.inputNode
@@ -209,7 +209,7 @@ private final class AudioSink: @unchecked Sendable {
                 guard generation == id else { return }
                 let format = node.outputFormat(forBus: 0)
                 guard format.isStandard, format.sampleRate > 0, format.channelCount > 0 else {
-                    throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
+                    throw AssistantError(L("No microphone. Check your input device."))
                 }
                 self.recognizer = recognizer
                 self.engine = engine
@@ -235,7 +235,7 @@ private final class AudioSink: @unchecked Sendable {
                 guard RealtimeMic.usesDevice(selected, engine: engine) else {
                     throw AssistantError("未能启动选定的麦克风。")
                 }
-                hint = continuous == nil && turns == nil ? "正在本机听写，结束后可编辑文字。" : "正在本机听写，说「停止」可结束。"
+                hint = continuous == nil && turns == nil ? L("Dictating locally. Edit when finished.") : L("Dictating locally. Say “stop” to end.")
             } catch {
                 guard generation == id else { return }
                 failed(error.localizedDescription)
@@ -264,7 +264,7 @@ private final class AudioSink: @unchecked Sendable {
                     return
                 }
                 if problem != nil && !(silence && self.continuous != nil && started.duration(to: .now) > .seconds(1)) {
-                    self.failed("本机识别中断，请重试或使用文字输入。")
+                    self.failed(L("Recognition interrupted. Retry or type."))
                     return
                 }
                 if let phrase, problem == nil {

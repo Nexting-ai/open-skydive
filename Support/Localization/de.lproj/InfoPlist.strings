@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Diktate bleiben lokal. Bei Mikrofonfreigabe in Live gehen Stimme und Umgebungsgeräusche an das gewählte Modell.";
+"NSSpeechRecognitionUsageDescription" = "Live verarbeitet Sprache. Sprachbestätigung kann Aktionen auslösen. Die Bildschirmfreigabe folgt den Sitzungsrechten.";
