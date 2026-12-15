@@ -14,7 +14,7 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 <p align="center">
   <img src="../floating-zh.gif" width="760" alt="以本機測試用戶端模擬 Claude Code 工作階段，傳送前把週四改成週五。">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">開發版實錄</a> · 以本機測試用戶端模擬 Claude Code 工作階段，傳送前把週四改成週五。</sub>
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">開發版實錄</a> · 以本機測試用戶端模擬 Claude Code 工作階段，傳送前把週四改成週五。</sub>
   <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 

@@ -10,7 +10,7 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找
 
 <p align="center">
   <img src="docs/floating-zh.gif" width="760" alt="用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">开发版实录</a> · 用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。</sub>
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">开发版实录</a> · 用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。</sub>
   <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 

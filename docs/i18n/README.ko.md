@@ -14,7 +14,7 @@ OpenSkydive는 OpenAI Skydive를 대체할 수 있는 오픈 소스 Mac 앱입�
 
 <p align="center">
   <img src="../floating-en.gif" width="760" alt="Claude Code를 대신하는 로컬 테스트 클라이언트로 보내기 전에 목요일을 금요일로 바꿉니다.">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">개발 버전 시연</a> · Claude Code를 대신하는 로컬 테스트 클라이언트로 보내기 전에 목요일을 금요일로 바꿉니다.</sub>
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">개발 버전 시연</a> · Claude Code를 대신하는 로컬 테스트 클라이언트로 보내기 전에 목요일을 금요일로 바꿉니다.</sub>
   <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 

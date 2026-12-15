@@ -14,7 +14,7 @@ OpenSkydive は、OpenAI Skydive の代わりに使えるオープンソース�
 
 <p align="center">
   <img src="../floating-en.gif" width="760" alt="ローカルのテスト用クライアントで Claude Code を模擬し、送信前に木曜を金曜に変更します。">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">開発版のデモ</a> · ローカルのテスト用クライアントで Claude Code を模擬し、送信前に木曜を金曜に変更します。</sub>
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">開発版のデモ</a> · ローカルのテスト用クライアントで Claude Code を模擬し、送信前に木曜を金曜に変更します。</sub>
   <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 

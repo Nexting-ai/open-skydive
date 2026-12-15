@@ -10,7 +10,7 @@ Use local commands or connect your own vision model. [Agent access](#bring-your-
 
 <p align="center">
   <img src="docs/floating-en.gif" width="760" alt="A local test client stands in for Claude Code. Edit Thursday to Friday before sending.">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">Development preview</a> · A local test client stands in for Claude Code. Edit Thursday to Friday before sending.</sub>
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Development preview</a> · A local test client stands in for Claude Code. Edit Thursday to Friday before sending.</sub>
   <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 

@@ -14,7 +14,7 @@ OpenSkydive est une alternative open source à OpenAI Skydive. Utilisez des comm
 
 <p align="center">
   <img src="../floating-en.gif" width="760" alt="Un client de test local simule Claude Code. Le rendez-vous passe de jeudi à vendredi avant l’envoi.">
-  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">Aperçu de la version en développement</a> · Un client de test local simule Claude Code. Le rendez-vous passe de jeudi à vendredi avant l’envoi.</sub>
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Aperçu de la version en développement</a> · Un client de test local simule Claude Code. Le rendez-vous passe de jeudi à vendredi avant l’envoi.</sub>
   <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
