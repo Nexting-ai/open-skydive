@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**我們希望讓任何 AI Agent 都能即時操作 Mac。**
+<h2 align="center">Bring Skydive to Any AI Agent.</h2>
+
+<p align="center">讓任何 AI Agent 都擁有 Skydive 的能力。</p>
+
+OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 這個 OpenAI Skydive 開源替代方案支援本機指令，也能連接自選的視覺模型。你可以先確認按鈕位置，再批准點擊，輸入到一半也能改口。
 

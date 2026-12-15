@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**어떤 AI 에이전트로도 Mac을 실시간으로 조작할 수 있도록 만드는 것이 목표입니다.**
+<h2 align="center">Bring Skydive to Any AI Agent.</h2>
+
+<p align="center">모든 AI 에이전트에 Skydive의 기능을 더하세요.</p>
+
+OpenSkydive는 OpenAI와 제휴 관계가 없는 독립 프로젝트입니다.
 
 OpenSkydive는 OpenAI Skydive를 대체할 수 있는 오픈 소스 Mac 앱입니다. 로컬 명령을 사용하거나 원하는 비전 모델을 연결하세요. 클릭하기 전에 위치를 확인하고 입력 도중에 지시를 바꿀 수 있습니다.
 

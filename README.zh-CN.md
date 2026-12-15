@@ -4,12 +4,16 @@
   <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<p align="center"><strong>我们的目标是让任何 AI Agent 都能实时操作 Mac。</strong><br>
-先让助手指出按钮，核对后再点。即使已经开始打字，你也可以随时改口。</p>
+<h2 align="center">Bring Skydive to Any AI Agent.</h2>
 
-OpenSkydive 是面向 macOS 的 **OpenAI Skydive 开源替代方案**。我们希望你继续用熟悉的 Agent，让它保留原来的任务和对话，把看屏幕、听你改口和操作电脑交给 OpenSkydive。
+<p align="center">让任何 AI Agent 都拥有 Skydive 的能力。<br>
+<strong>开源 · 本地优先 · 面向不同 Agent 设计</strong></p>
 
-**现在就能用** · 在 Mac 应用里用语音或键盘下达本机口令，或接入自己选择的视觉模型。[让外部 Agent 直接调用](#接入你自己的-agent)是下一步目标。
+OpenSkydive 是面向 macOS 的 **OpenAI Skydive 开源替代方案**。本项目独立开发，与 OpenAI 无隶属关系。
+
+**我们的目标**是让你熟悉的 Agent 在同一段对话里看见屏幕、听懂你临时改口的指令、操作你的 Mac。你随时可以打断它。
+
+**现在就能用** · 在 Mac 应用里用语音或键盘下达本机口令，也可以接入自选的视觉模型。[外部 Agent 直接调用](#接入你自己的-agent)仍在计划中。
 
 <p align="center"><a href="#快速开始">快速开始</a> · <a href="#接入你自己的-agent">Agent 接入进度</a> · <a href="#与-openai-skydive-对比">功能对比</a> · <a href="#接入视觉模型">视觉模型</a> · <a href="https://ericshang98.github.io/open-skydive/zh/">工程笔记</a> · <a href="#用-nexting-远程管理-ai-智能体">Nexting</a></p>
 

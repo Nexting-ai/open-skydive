@@ -4,12 +4,16 @@
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<p align="center"><strong>Building real-time computer use for any AI agent.</strong><br>
-Ask your Mac to point to a button. Check where it will click. Change your mind while it types.</p>
+<h2 align="center">Bring Skydive to Any AI Agent.</h2>
 
-OpenSkydive is an **open-source alternative to OpenAI Skydive for macOS**. Our goal is to let the agent you already use keep its task and conversation while OpenSkydive handles screen access, voice corrections and desktop input.
+<p align="center">Give your AI agents eyes, ears, and hands on your computer.<br>
+<strong>Open source · Local-first · Agent-agnostic by design</strong></p>
 
-**Available today** · Run the Mac app with local voice or keyboard commands or connect a vision model you choose. [Direct control from external agents](#bring-your-own-agent) is planned.
+OpenSkydive is an independent, **open-source alternative to OpenAI Skydive for macOS**. It is unaffiliated with OpenAI.
+
+**Our goal** is to let the agent you already use see your screen, hear your corrections and operate your Mac while you stay in the same conversation. You can interrupt at any step.
+
+**Available today** · Use local voice or keyboard commands in the Mac app, or connect a vision model of your choice. [Direct access for external agents](#bring-your-own-agent) is planned.
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="#bring-your-own-agent">Agent support</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="https://ericshang98.github.io/open-skydive/">Field notes</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
 

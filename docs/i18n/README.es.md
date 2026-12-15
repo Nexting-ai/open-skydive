@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <strong>Español</strong> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**Queremos que cualquier agente de IA pueda controlar tu Mac en tiempo real.**
+<h2 align="center">Bring Skydive to Any AI Agent.</h2>
+
+<p align="center">Lleva Skydive a cualquier agente de IA.</p>
+
+OpenSkydive es un proyecto independiente sin afiliación con OpenAI.
 
 OpenSkydive es una alternativa de código abierto a OpenAI Skydive. Usa comandos locales o conecta el modelo de visión que prefieras. Comprueba dónde hará clic y cambia de instrucción mientras escribe.
 
