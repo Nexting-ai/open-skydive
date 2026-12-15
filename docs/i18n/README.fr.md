@@ -13,15 +13,14 @@ OpenSkydive est un projet indépendant sans affiliation avec OpenAI.
 OpenSkydive est une alternative open source à OpenAI Skydive. Utilisez des commandes locales ou choisissez votre modèle de vision. Vérifiez la cible avant de cliquer et changez de consigne en pleine saisie.
 
 <p align="center">
-  <img src="../practice-demo.gif" width="40%" alt="Une nouvelle consigne interrompt la saisie d’une note et active le mode Concentration sur le bureau virtuel.">
-  &nbsp;
-  <img src="../live.png" width="40%" alt="Aperçu des commandes locales en mode direct.">
-  <br><em>À gauche, une commande interrompt la saisie. À droite, le mode direct.</em>
+  <img src="../floating-en.gif" width="760" alt="Un client de test local simule Claude Code. Le rendez-vous passe de jeudi à vendredi avant l’envoi.">
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">Aperçu de la version en développement</a> · Un client de test local simule Claude Code. Le rendez-vous passe de jeudi à vendredi avant l’envoi.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
 La version 0.2.0 ne propose pas encore de serveur MCP ni d’interface en ligne de commande pour piloter le Mac depuis un agent externe. [État des intégrations en anglais](../../README.md#bring-your-own-agent)
 
-Ce prototype est écrit en Swift et SwiftUI. L’interface est en chinois simplifié. Les libellés ci-dessous reprennent ceux de l’application pour vous aider à vous repérer.
+L’app propose huit langues, dont le chinois simplifié et traditionnel. Choisissez la langue dans **Réglages Système → Général → Langue et région → Applications**, puis relancez OpenSkydive.
 
 [Architecture et organisation du code source (en anglais)](../../README.md#architecture)
 
@@ -38,25 +37,25 @@ open .build/OpenSkydive.app
 
 ## Essayer le bureau virtuel
 
-Dans le premier onglet, **实时演练** (entraînement), saisissez `point to todo` et appuyez sur Entrée. Le pointeur bleu se déplace vers la tâche. Saisissez `click todo` pour la cocher.
+Dans le premier onglet, **Essai**, saisissez `point to todo` et appuyez sur Entrée. Le pointeur bleu se déplace vers la tâche. Saisissez `click todo` pour la cocher.
 
-Cliquez sur **写长便签** (rédiger une longue note), puis sur **点击专注** (activer Concentration) pendant la saisie. La note reste inachevée et seul l’interrupteur virtuel change d’état. Cliquez sur **重置** pour recommencer.
+Cliquez sur **Note longue**, puis sur **Cliquer sur Focus** pendant la saisie. La note reste inachevée et seul l’interrupteur virtuel change d’état. Cliquez sur **Réinitialiser** pour recommencer.
 
 ## Repérer un bouton sur l’écran principal
 
 Dans un autre terminal, exécutez `Support/test-window` à la racine du projet. Laissez le bouton **Activate** bien visible.
 
-1. Dans **实时协作 → 本机口令**, cliquez sur **同意读取主屏 · 仅预览** (aperçu uniquement). Saisissez `指向 Activate`. Si le libellé est unique, un cercle apparaît autour du bouton.
-2. Pour tester un vrai clic, cliquez sur **停止**, passez à la fenêtre de test puis revenez à l’assistant. Cochez **本次允许真实点击和打字**, démarrez la session et vérifiez l’application ciblée.
-3. Saisissez `点击 Activate`, vérifiez la position et cliquez sur **确认执行这一步** (confirmer cette étape). Quand **已点击** apparaît, saisissez `输入 Sky42` et confirmez à nouveau. Le terminal devrait afficher `matched`.
+1. Dans **Direct → Commandes locales**, cliquez sur **Autoriser la lecture · Aperçu seul**. Saisissez `指向 Activate`. Si le libellé est unique, un cercle apparaît autour du bouton.
+2. Pour tester un vrai clic, cliquez sur **Arrêter**, passez à la fenêtre de test puis revenez à l’assistant. Cochez **Autoriser les clics et saisies réels pour cette session**, démarrez la session et vérifiez l’application ciblée.
+3. Saisissez `点击 Activate`, vérifiez la position et cliquez sur **Confirmer cette étape**. Quand **已点击** apparaît, saisissez `输入 Sky42` et confirmez à nouveau. Le terminal devrait afficher `matched`.
 
-Chaque session est limitée à deux minutes ou six actions. Cliquez sur **停止** ou appuyez sur Échap si l’assistant est au premier plan. L’arrêt ne peut annuler les clics, les saisies ou les requêtes déjà envoyées.
+Chaque session est limitée à deux minutes ou six actions. Cliquez sur **Arrêter** ou appuyez sur Échap si l’assistant est au premier plan. L’arrêt ne peut annuler les clics, les saisies ou les requêtes déjà envoyées.
 
 ## Autorisations et confidentialité
 
 L’aperçu nécessite l’autorisation d’enregistrer l’écran. Les clics et la saisie exigent aussi l’autorisation d’accessibilité. La dictée nécessite le microphone et la reconnaissance vocale sur l’appareil dans la langue du système. En mode direct, les commandes locales utilisent des verbes chinois et reconnaissent les libellés en chinois simplifié et en anglais.
 
-Les commandes locales fonctionnent hors ligne. Pour utiliser un modèle de vision, sélectionnez **实时协作 → 流式视觉模型**. Indiquez l’URL complète de Chat Completions, le nom du modèle et, si nécessaire, un jeton. Avant de cliquer sur **同意发送这一张**, vérifiez le destinataire et la capture de l’écran principal entier. Le service reçoit cette image, la consigne et l’historique des actions, qui peut contenir du texte saisi. Chaque envoi et chaque action demandent une confirmation distincte.
+Les commandes locales fonctionnent hors ligne. Pour utiliser un modèle de vision, sélectionnez **Direct → Vision en continu**. Indiquez l’URL complète de Chat Completions, le nom du modèle et, si nécessaire, un jeton. Avant de cliquer sur **Envoyer cette image**, vérifiez le destinataire et la capture de l’écran principal entier. Le service reçoit cette image, la consigne et l’historique des actions, qui peut contenir du texte saisi. Chaque envoi et chaque action demandent une confirmation distincte.
 
 ## Temps de réaction au carré bleu
 

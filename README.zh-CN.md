@@ -6,13 +6,12 @@
 
 OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找按钮，先看清位置再点。打字到一半，也能随时改口。
 
-**当前版本**支持本机口令和自选视觉模型。[外部 Agent 直接调用](#接入你自己的-agent)仍在计划中。
+**当前版本**支持本机口令和自选视觉模型。[外部 Agent 直接调用](#接入你自己的-agent)正在开发中。
 
 <p align="center">
-  <img src="docs/practice-demo.gif" width="40%" alt="在虚拟桌面写便签时，切换任务打开专注开关。">
-  &nbsp;
-  <img src="docs/live.png" width="40%" alt="实时协作的本机口令界面，默认只预览，真实输入未开启。">
-  <br><em>左侧演练如何打断输入，右侧是实时协作的预览界面。</em>
+  <img src="docs/floating-zh.gif" width="760" alt="用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。">
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">开发版实录</a> · 用本机测试客户端模拟 Claude Code 会话，发送前把周四改成周五。</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
 <p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
@@ -30,7 +29,9 @@ open .build/OpenSkydive.app
 
 打开「实时演练」，点「写长便签」。文字还在出现时点「点击专注」，虚拟开关会打开，未写完的句子留在便签里。
 
-界面为简体中文。演练支持中英文，实时协作的本机口令使用中文动词。[用测试窗口试一次](docs/GUIDE.zh-CN.md#用自带的测试窗口试一次)。
+应用跟随 macOS，支持八种语言，中文可选简繁。在 **系统设置 → 通用 → 语言与地区 → 应用程序** 里为 OpenSkydive 指定语言，重新打开即可。
+
+演练支持中英文，实时协作的本机口令使用中文动词。[用测试窗口试一次](docs/GUIDE.zh-CN.md#用自带的测试窗口试一次)。
 
 ## 接入你自己的 Agent
 
@@ -38,7 +39,7 @@ open .build/OpenSkydive.app
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
-| Codex、Claude Code、OpenClaw | 计划中。当前版本没有 MCP 服务或控制桌面的命令行接口。 |
+| Codex、Claude Code、OpenClaw | 悬浮条和 MCP 服务在开发分支中，0.2.0 尚未包含。 |
 
 ## 与 OpenAI Skydive 对比
 

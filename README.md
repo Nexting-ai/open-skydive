@@ -6,13 +6,12 @@
 
 An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, preview a click, or interrupt the app mid-sentence.
 
-Use local commands or connect your own vision model. Direct access for external agents is [planned](#bring-your-own-agent).
+Use local commands or connect your own vision model. [Agent access](#bring-your-own-agent) is in development.
 
 <p align="center">
-  <img src="docs/practice-demo.gif" width="40%" alt="A new command interrupts a note and switches on Focus in the virtual desktop.">
-  &nbsp;
-  <img src="docs/live.png" width="40%" alt="Live mode shows local commands with real clicks and typing disabled.">
-  <br><em>Interrupt typing in Practice (left) or preview local commands in Live mode (right).</em>
+  <img src="docs/floating-en.gif" width="760" alt="A local test client stands in for Claude Code. Edit Thursday to Friday before sending.">
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/agent-session-link">Development preview</a> · A local test client stands in for Claude Code. Edit Thursday to Friday before sending.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
@@ -28,9 +27,11 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-In **实时演练** (Practice), select **写长便签** (Write a long note). While it types, select **点击专注** (Click Focus). The virtual switch changes and the unfinished note stays visible.
+In **Practice**, select **Write a long note**. While it types, select **Click Focus**. The virtual switch changes and the unfinished note stays visible.
 
-The app UI is in Simplified Chinese. Practice accepts English. Live local commands use Chinese verbs. [Try one in a disposable window](docs/GUIDE.md#try-a-local-command).
+The app supports eight languages, with both Simplified and Traditional Chinese. It follows macOS by default. To switch, select a language in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive.
+
+Practice accepts English and Chinese commands. Live local commands use Chinese verbs. [Try one in a disposable window](docs/GUIDE.md#try-a-local-command).
 
 ## Bring your own agent
 
@@ -38,7 +39,7 @@ The app UI is in Simplified Chinese. Practice accepts English. Live local comman
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
-| Codex, Claude Code, OpenClaw | Planned. No MCP server or desktop-control CLI ships in this version. |
+| Codex, Claude Code, OpenClaw | The floating bar and MCP server are on the development branch. They are not included in 0.2.0. |
 
 ## OpenSkydive vs OpenAI Skydive
 
