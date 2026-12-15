@@ -1,5 +1,6 @@
 import AssistantCore
 import Testing
+import Foundation
 
 @MainActor struct ContinuousTurnsTests {
     @MainActor private final class Events {
@@ -90,47 +91,91 @@ import Testing
     }
 }
 
-@MainActor struct GuardedSpeechTests {
-    @Test func requiresNewAddressEveryTime() {
-        var changes = [String](), sent = [String]()
-        let turns = ContinuousTurns(mode: .wake, requireFinal: true, onChange: { changes.append($0) },
-                                    onStable: { sent.append($0) }, onStop: { Issue.record("unexpected stop") })
-        for phrase in ["打开浏览器", "有人说小助手，打开浏览器", "Hey Skyler, click", "小助手。", "输入密码"] {
+@MainActor struct NaturalSpeechTests {
+    @Test func freeFormAndShortcutNeedNoAddressOrClick() {
+        var sent = [String](), onsets = 0
+        let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: { onsets += 1 },
+                                    onChange: { _ in }, onStable: { sent.append($0) }, onStop: {})
+        for phrase in ["嗯。", "…", "uh", "打开浏览器", "这个方案为什么会慢？", "What did we decide?"] {
             turns.receive(phrase, final: true)
             turns.beginRecognition()
         }
-        #expect(changes.isEmpty && sent.isEmpty)
-        turns.receive("小助手，打开浏览器。", final: true)
-        turns.beginRecognition()
-        turns.receive("再点一下", final: true)
-        turns.beginRecognition()
-        turns.receive("Hey Sky, Open Notes!", final: true)
-        #expect(sent == ["打开浏览器。", "Open Notes!"])
-        #expect(changes == sent)
+        #expect(sent == ["打开浏览器", "这个方案为什么会慢？", "What did we decide?"])
+        #expect(onsets == 3)
     }
 
-    @Test func revisedPartialCannotLaunch() async throws {
-        var sent = [String]()
-        let turns = ContinuousTurns(delay: .milliseconds(5), mode: .wake, requireFinal: true,
-                                    onChange: { _ in }, onStable: { sent.append($0) }, onStop: {})
-        turns.receive("小助手打开浏览器")
+    @Test func noEarlyLaunchOnRevisedOrWithdrawnSpeech() async throws {
+        var sent = [String](), onsets = 0
+        let turns = ContinuousTurns(delay: .milliseconds(5), requireFinal: true,
+                                    onSpeechBegan: { onsets += 1 }, onChange: { _ in },
+                                    onStable: { sent.append($0) }, onStop: {})
+        turns.receive("打开浏览器")
         try await Task.sleep(for: .milliseconds(30))
-        turns.receive("它说小助手打开浏览器", final: true)
+        turns.receive("打开备忘录", final: true)
+        #expect(onsets == 1 && sent == ["打开备忘录"])
         turns.beginRecognition()
-        turns.receive("小 助 手，打开备忘录")
-        turns.receive("小 助 手，打开备忘录", final: true)
-        #expect(sent == ["打开备忘录"])
+        turns.receive("打开计算器")
+        turns.receive("", final: true)
+        #expect(sent.count == 1)
     }
 
-    @Test func reviewNeverForwardsOrInterruptsAndStopRemainsLocal() {
-        var drafts = [String](), stops = 0
-        let turns = ContinuousTurns(mode: .review, onReview: { drafts.append($0) },
-                                    onChange: { _ in Issue.record("automatic interrupt") },
-                                    onStable: { _ in Issue.record("automatic send") }, onStop: { stops += 1 })
-        turns.receive("打开浏览器", final: true)
+    @Test func noFillerInterruptAndImmediateSpokenStop() {
+        var stops = 0
+        let turns = ContinuousTurns(requireFinal: true,
+                                    onSpeechBegan: { Issue.record("Unexpected interruption") },
+                                    onChange: { _ in Issue.record("Unexpected partial") },
+                                    onStable: { _ in Issue.record("Unexpected send") }, onStop: { stops += 1 })
+        turns.receive("呃。", final: true)
         turns.beginRecognition()
         turns.receive("停止。")
-        turns.receive("点击", final: true)
-        #expect(drafts == ["打开浏览器"] && stops == 1)
+        turns.receive("打开浏览器", final: true)
+        #expect(stops == 1)
+    }
+}
+
+struct ForegroundAudioTests {
+    private func frames(_ amplitude: Int16, _ count: Int) -> Data {
+        [Int16](repeating: amplitude, count: 480 * count).withUnsafeBytes { Data($0) }
+    }
+
+    @Test func rejectsBackgroundAndShortClicksWithoutLosingFirstSyllable() throws {
+        let background = frames(320, 40) + frames(8000, 2) + frames(320, 20)
+        let speech = frames(3000, 16) + frames(100, 12) + frames(2600, 4)
+        var gate = ForegroundAudio()
+        let early = try gate.process(background)
+        #expect(early.allSatisfy { $0 == 0 })
+        let voiced = try gate.process(speech)
+        #expect(voiced.suffix(speech.count) == speech)
+        #expect(early.count + voiced.count == background.count + speech.count)
+    }
+
+    @Test func reopensAcrossBuffersAndResetsOnEnd() throws {
+        let close = frames(6200, 20) + frames(0, 30)
+        let far = frames(810, 22)
+        let pcm = close + far + frames(0, 20) + frames(3000, 10) + frames(0, 1).prefix(114)
+        var gate = ForegroundAudio(), result = Data()
+        for i in stride(from: 0, to: pcm.count, by: 574) {
+            result.append(try gate.process(pcm[i..<min(i + 574, pcm.count)]))
+        }
+        result.append(gate.finish())
+        #expect(result.count == pcm.count)
+        #expect(result[close.count..<(close.count + far.count)].allSatisfy { $0 == 0 })
+        #expect(result.suffix(9600 + 114) == pcm.suffix(9600 + 114))
+        #expect(throws: AssistantError.self) { try gate.process(Data([1])) }
+    }
+}
+
+struct SpeechEvidenceTests {
+    @Test func rejectsSilentResultsBeforeAndAfterAnUtterance() {
+        var evidence = SpeechEvidence()
+        let silence = Data(count: 48_000)
+        evidence.append(silence)
+        #expect(!evidence.overlaps(start: 0, duration: 1))
+        evidence.append(Data(repeating: 1, count: 24_000))
+        evidence.append(silence)
+        #expect(evidence.overlaps(start: 1.1, duration: 0.2))
+        #expect(!evidence.overlaps(start: 0.1, duration: 0.3))
+        #expect(!evidence.overlaps(start: 2, duration: 0.3))
+        #expect(!evidence.overlaps(start: .nan, duration: 1))
     }
 }

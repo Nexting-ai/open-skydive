@@ -143,7 +143,7 @@ struct FloatingBar: View {
                         AgentMark(name: route.name, size: 28)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(bar.talk.desktopPending ? (bar.talk.desktopAllowed ? "正在连接桌面" : "等待你的授权") : bar.talk.desktopSharing ? "正在操作" : bar.talk.status).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                            Text(bar.talk.desktopSharing ? "主屏共享中  ·  可随时停止" : options.inputMode.prompt).font(.caption).foregroundStyle(secondaryInk)
+                            Text(bar.talk.desktopSharing ? "主屏共享中  ·  可随时停止" : "直接说话 · 说「停止」结束").font(.caption).foregroundStyle(secondaryInk)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     } else { agentControl }
                 } else {
@@ -213,7 +213,7 @@ struct FloatingBar: View {
             settings()
         } label: {
             HStack(spacing: 9) {
-                if let route = options.voiceRoute, !options.draftOnly {
+                if let route = options.voiceRoute {
                     AgentMark(name: route.name, size: 29)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(route.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -253,14 +253,13 @@ struct FloatingBar: View {
     }
 
     private var agentLabel: String {
-        if !options.draftOnly, let route = options.voiceRoute { return route.name + " " + route.label }
+        if let route = options.voiceRoute { return route.name + " " + route.label }
         if let peer { return peer.name + " " + peer.phase + " " + peer.code }
         return "连接 Agent"
     }
 
     private func agentDetail(_ peer: AgentPeer) -> String {
         if peer.busy { return peer.activity }
-        if options.draftOnly { return "仅听写" }
         if peer.pushTicket != nil { return "语音直连" }
         return bar.voiceRoute?.label ?? "仅工具"
     }
@@ -301,7 +300,7 @@ struct FloatingBar: View {
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
         }.help(bar.talk.active ? "结束持续对话" : expanded ? "语音输入" :
-            options.draftOnly ? "本机听写草稿" : options.inputMode.prompt + " · 将文字交给所选 Agent，使用其额度")
+            bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) ? "本机听写草稿" : "直接说话 · 将文字交给所选 Agent，使用其额度")
             .accessibilityLabel(listening ? "关闭麦克风" : "麦克风")
     }
 }

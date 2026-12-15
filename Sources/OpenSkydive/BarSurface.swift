@@ -23,8 +23,7 @@ import SwiftUI
         talk.connect(route, directory: settings.directory)
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
-        session.voice.startContinuous(language: settings.language, mode: settings.inputMode,
-            onReview: { [weak self] in self?.talk.stageReview($0) },
+        session.voice.startContinuous(language: settings.language,
             onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
             onChange: { [weak self] in self?.talk.change($0) },
             onStable: { [weak self] in self?.talk.stable($0) },
@@ -190,9 +189,9 @@ import SwiftUI
             session.voice.stop()
             session.stopMic()
         } else if settings.brain == .agent {
-            if drafting || settings.draftOnly { agentMic() }
+            if drafting || (settings.voiceRoute == nil && settings.directory.focus?.voiceTicket != nil) { agentMic() }
             else if let voiceRoute { converse(voiceRoute) }
-            else { notice = "请先在 Agent 页选择语音会话。也可以在语音页选择本机草稿。" }
+            else { notice = "请先在 Agent 页选择一条会话。" }
         } else if !loop.active {
             begin(mic: true)
         } else if session.conversation?.state != .connecting {
@@ -317,7 +316,7 @@ struct BarSurface: View {
     private var extra: CGFloat {
         if bar.talk.active {
             let base: CGFloat = bar.talk.answer.isEmpty ? 102 : 174
-            return base + (bar.talk.review == nil ? 0 : 116) + (bar.talk.managed ? 66 : 0) + (bar.talk.desktopMessage.isEmpty ? 0 : 50)
+            return base + (bar.talk.managed ? 66 : 0) + (bar.talk.desktopMessage.isEmpty ? 0 : 50)
         }
         if bar.drafting { return 214 }
         if bar.asking { return bar.preview ? (bar.pendingMic ? 414 : 356) : 240 }
@@ -341,19 +340,6 @@ struct BarSurface: View {
                         }.lineLimit(1)
                         Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? "正在准备麦克风…" : session.voice.hint) : bar.talk.heard)
                             .font(.system(size: 15, weight: .medium)).lineLimit(2)
-                        if let review = bar.talk.review {
-                            Divider()
-                            ScrollView {
-                                Text(verbatim: review.text).frame(maxWidth: .infinity, alignment: .leading)
-                            }.frame(height: 54)
-                            HStack {
-                                Text("待确认 · 后续语音忽略").font(.caption).foregroundStyle(.secondary)
-                                Spacer()
-                                Button("丢弃") { bar.talk.resolveReview(review.id, send: false) }
-                                Button("确认执行") { bar.talk.resolveReview(review.id, send: true) }
-                                    .buttonStyle(.borderedProminent)
-                            }
-                        }
                         if !bar.talk.answer.isEmpty {
                             Divider()
                             ScrollView {
@@ -427,7 +413,7 @@ struct BarSurface: View {
         if let peer = bar.recipient {
             if peer.supportsVoice != true { return "当前连接为旧版。复制到聊天，或重连以使用语音接收。" }
             if peer.voiceTicket != nil { return "等待已结束或连接已变化。草稿仍在本机。" }
-            return "可复制到聊天。要连续对话，请在语音设置中关闭「只在本机听写草稿」。"
+            return "可复制到聊天。选择语音 Agent 后可直接对话。"
         }
         return "在 Mac 上听写，可编辑后复制到任意聊天。"
     }

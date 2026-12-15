@@ -5,7 +5,7 @@ import AssistantCore
 
 /// Single producer (the input tap), serial conversion, ordered main-thread
 /// delivery. Each slot remains reserved until its callback has returned.
-private final class MicPipe: @unchecked Sendable {
+final class MicPipe: @unchecked Sendable {
     private static let depth = 12
     private let available = DispatchSemaphore(value: MicPipe.depth)
     private let queue = DispatchQueue(label: "org.openskydive.pcm", qos: .userInitiated)

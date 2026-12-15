@@ -1,43 +1,13 @@
 import Foundation
 
-/// The wake phrase addresses a command. It does not prove who spoke.
-public enum VoiceInputMode: String, CaseIterable, Sendable {
-    case wake = "每句唤醒"
-    case review = "逐句确认"
-    case direct = "直接发送"
-
-    public var prompt: String {
-        switch self {
-        case .wake: "每句先说「小助手」"
-        case .review: "确认后才会执行"
-        case .direct: "说话即发送"
-        }
-    }
-
-    fileprivate func command(_ text: String) -> String? {
-        guard self == .wake else { return text }
-        let separators = CharacterSet.whitespacesAndNewlines
-            .union(CharacterSet(charactersIn: "，,。.!！:：、"))
-        let phrase = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Require the address at the start of this utterance. Never arm a
-        // later utterance after hearing only the wake phrase.
-        guard let match = phrase.range(of: #"^(?:小\s*助\s*手|hey\s+sky(?=[\s,.:!，。！：]))"#,
-                                       options: [.regularExpression, .caseInsensitive]) else { return nil }
-        let body = String(phrase[match.upperBound...]).drop(while: { c in
-            c.unicodeScalars.allSatisfy { separators.contains($0) }
-        })
-        return body.isEmpty ? nil : String(body)
-    }
-}
-
 /// One microphone session can span many recognition tasks. Within a task,
 /// Speech sends cumulative hypotheses, including revisions to earlier words.
 /// The agent receives natural language, not a list of parsed desktop actions.
 @MainActor public final class ContinuousTurns {
-    private let mode: VoiceInputMode
     private let requireFinal: Bool
-    private let onReview: @MainActor (String) -> Void
     private let delay: Duration
+    private let onSpeechBegan: @MainActor () -> Void
+    private var began = false
     private let onChange: @MainActor (String) -> Void
     private let onStable: @MainActor (String) -> Void
     private let onStop: @MainActor () -> Void
@@ -47,16 +17,14 @@ public enum VoiceInputMode: String, CaseIterable, Sendable {
     private var pending: String?
     private var closed = false
 
-    public init(delay: Duration = .milliseconds(420),
-                mode: VoiceInputMode = .direct, requireFinal: Bool = false,
-                onReview: @escaping @MainActor (String) -> Void = { _ in },
+    public init(delay: Duration = .milliseconds(420), requireFinal: Bool = false,
+                onSpeechBegan: @escaping @MainActor () -> Void = {},
                 onChange: @escaping @MainActor (String) -> Void,
                 onStable: @escaping @MainActor (String) -> Void,
                 onStop: @escaping @MainActor () -> Void) {
-        self.mode = mode
         self.requireFinal = requireFinal
-        self.onReview = onReview
         self.delay = delay
+        self.onSpeechBegan = onSpeechBegan
         self.onChange = onChange
         self.onStable = onStable
         self.onStop = onStop
@@ -66,6 +34,7 @@ public enum VoiceInputMode: String, CaseIterable, Sendable {
     /// recording is a new instruction. Late callbacks are filtered by Dictation.
     public func beginRecognition() {
         clearPending()
+        began = false
         previous = ""
         committed = ""
     }
@@ -81,17 +50,19 @@ public enum VoiceInputMode: String, CaseIterable, Sendable {
         if full != previous {
             clearPending()
             previous = full
-            let suffix = Self.suffix(full, after: committed)
-            if !suffix.isEmpty {
-                let addressed = mode.command(suffix)
-                // A standalone emergency stop remains local in every mode.
-                if Self.isStop(suffix) || addressed.map({ Self.isStop($0) }) == true {
+            let phrase = Self.suffix(full, after: committed)
+            if !Self.isFiller(phrase) {
+                if Self.isStop(phrase) {
                     cancel()
                     onStop()
                     return
                 }
-                guard let phrase = addressed else { return }
-                if mode != .review { onChange(phrase) }
+                if !began {
+                    began = true
+                    onSpeechBegan()
+                    guard !closed else { return }
+                }
+                onChange(phrase)
                 guard !closed, previous == full else { return }
                 if !Self.isIncomplete(phrase) {
                     pending = phrase
@@ -117,9 +88,9 @@ public enum VoiceInputMode: String, CaseIterable, Sendable {
     private func commit() {
         guard !closed, let phrase = pending else { return }
         clearPending()
+        began = false
         committed = previous
-        if mode == .review { onReview(phrase) }
-        else { onStable(phrase) }
+        onStable(phrase)
     }
 
     // Ignore formatting changes when locating already delivered speech, but
@@ -145,6 +116,11 @@ public enum VoiceInputMode: String, CaseIterable, Sendable {
 
     private static func isSeparator(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { separators.contains($0) }
+    }
+
+    private static func isFiller(_ phrase: String) -> Bool {
+        let value = phrase.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        return value.isEmpty || ["嗯", "呃", "啊", "额", "唔", "嗯嗯", "um", "uh", "hmm"].contains(value)
     }
 
     private static func isStop(_ phrase: String) -> Bool {

@@ -11,8 +11,6 @@ import SwiftUI
     var showSpeech: UUID?
     var voiceRoute: VoiceRoute?
     var handoff: NextingSelection?
-    var draftOnly = false
-    var inputMode: VoiceInputMode = .wake
     var allowClick = true
     var allowType = true
     var scope: InputScope { .init(click: allowClick, type: allowType) }
@@ -471,7 +469,6 @@ struct ModelSettingsView: View {
 
     private func chooseVoice(_ route: VoiceRoute) {
         settings.brain = .agent
-        settings.draftOnly = false
         settings.handoff = nil
         settings.voiceRoute = route
         target = nil
@@ -523,7 +520,7 @@ struct ModelSettingsView: View {
                             Spacer()
                             Button("新建语音会话") { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
                         }
-                        Text("点浮窗麦克风开启独立会话。当前方式为「\(settings.inputMode.rawValue)」，可在「语音」页更改。沿用客户端登录和额度，屏幕共享另行授权。")
+                        Text("点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 12)
                 }
@@ -686,31 +683,16 @@ struct ModelSettingsView: View {
                    SFSpeechRecognizer.authorizationStatus() == .denied {
                     Button("检查麦克风与语音识别权限") { page = .control }
                 }
-                Text("Agent 语音指令").font(.headline)
-                Picker("接收方式", selection: $settings.inputMode) {
-                    ForEach(VoiceInputMode.allCases, id: \.self) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }.pickerStyle(.segmented).labelsHidden().disabled(settings.draftOnly)
-                Group {
-                    switch settings.inputMode {
-                    case .wake:
-                        Text("连着说「小助手，打开浏览器」或「Hey Sky, open Safari」。每句都要带唤醒词。任何人都能说唤醒词，多人环境建议逐句确认。")
-                    case .review:
-                        Text("每句先留在浮窗，点「确认执行」才发送或打开应用。等待确认时忽略新的指令。")
-                    case .direct:
-                        Text("听写稳定后自动发送。旁人说话或扬声器播放的声音也可能触发操作，建议在安静独处时使用。")
-                    }
-                }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("单独说「停止」或点麦克风可结束。").font(.caption).foregroundStyle(.secondary)
+                Text("连续对话").font(.headline)
+                Text("点麦克风直接说话，停顿后自动发送。随时改口，说「停止」或点麦克风结束。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text(settings.voiceRoute.map { $0.name + " · " + $0.label } ?? "跟随浮窗中的受支持 Agent")
                     Spacer()
                     Button("选择 Agent") { target = nil; page = .agent }
                     if settings.voiceRoute != nil { Button("恢复跟随") { settings.voiceRoute = nil } }
                 }
-                Toggle("只在本机听写草稿，不自动发送", isOn: $settings.draftOnly)
-                note("支持的客户端可新开独立对话。语音直连会把文字送到指定连接，由客户端分配到聊天。可能产生费用。", symbol: "info.circle")
+                note("使用所选 Agent 的额度。旁人靠近麦克风时也可能被听到。", symbol: "info.circle")
             }
         case .transcription:
             connection(speech: true)

@@ -7,7 +7,9 @@ import Speech
 private final class AudioSink: @unchecked Sendable {
     private let lock = NSLock()
     private var request = SFSpeechAudioBufferRecognitionRequest()
-    func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
+    @MainActor private(set) var evidence = SpeechEvidence()
+    @MainActor func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
+        evidence = SpeechEvidence()
         let next = SFSpeechAudioBufferRecognitionRequest()
         next.requiresOnDeviceRecognition = true
         next.shouldReportPartialResults = true
@@ -15,6 +17,19 @@ private final class AudioSink: @unchecked Sendable {
         return next
     }
     func finish() { lock.withLock { request }.endAudio() }
+    @MainActor func append(_ data: Data) throws {
+        let count = AVAudioFrameCount(data.count / 2)
+        guard count > 0 else { return }
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
+                                         channels: 1, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count),
+              let samples = buffer.int16ChannelData else { throw AssistantError("无法创建听写音频。") }
+        buffer.frameLength = count
+        data.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: data.count))
+        evidence.append(data)
+        lock.withLock { request }.append(buffer)
+    }
+
     func install(on node: AVAudioInputNode, format: AVAudioFormat, meter: @escaping @Sendable (Double) -> Void) {
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { [self] buffer, _ in
             lock.withLock { request }.append(buffer)
@@ -61,6 +76,7 @@ private final class AudioSink: @unchecked Sendable {
         startup?.cancel()
         startup = nil
         failure = nil
+        let streaming = continuous != nil
         continuous?.cancel()
         continuous = nil
         closeStream?()
@@ -75,7 +91,8 @@ private final class AudioSink: @unchecked Sendable {
         level = 0
         echoCancellation = false
         engine?.stop()
-        engine?.inputNode.removeTap(onBus: 0)
+        if streaming, let engine { engine.disconnectNodeOutput(engine.inputNode) }
+        else { engine?.inputNode.removeTap(onBus: 0) }
         engine = nil
         legacySink?.finish()
         legacySink = nil
@@ -109,8 +126,7 @@ private final class AudioSink: @unchecked Sendable {
         begin()
     }
 
-    func startContinuous(language: String, mode: VoiceInputMode = .direct,
-                         onReview: @escaping @MainActor (String) -> Void = { _ in },
+    func startContinuous(language: String,
                          onSpeechBegan: @escaping @MainActor () -> Void = {},
                          onChange: @escaping @MainActor (String) -> Void,
                          onStable: @escaping @MainActor (String) -> Void,
@@ -136,19 +152,15 @@ private final class AudioSink: @unchecked Sendable {
                         guard let self, self.generation == id else { return }
                         self.failed(message)
                     }
-                    let turns = ContinuousTurns(delay: .seconds(2), mode: mode, requireFinal: mode != .direct,
-                                                onReview: onReview, onChange: onChange, onStable: onStable, onStop: stopped)
+                    let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
                     continuous = turns
-                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: { if mode == .direct { onSpeechBegan() } }, failed: fail)
+                    let stream = try await LocalTranscriber(locale: locale, turns: turns, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
                     closeStream = { mic.stop(); stream.cancel() }
                     try await mic.start(deviceID: deviceID, echoCancellation: true, onPCM: { [weak self] pcm in
                         guard let self, self.generation == id else { return }
-                        let peak = pcm.withUnsafeBytes { bytes in
-                            bytes.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
-                        }
-                        self.level = min(1, Double(peak) / 5500)
+                        self.level = Self.meter(pcm)
                         do { try stream.feed(pcm) }
                         catch { fail(error.localizedDescription) }
                     }, onError: fail)
@@ -162,10 +174,17 @@ private final class AudioSink: @unchecked Sendable {
             }
             #endif
             guard generation == id else { return }
-            continuous = ContinuousTurns(mode: mode, onReview: onReview, onChange: onChange, onStable: onStable, onStop: stopped)
+            continuous = ContinuousTurns(onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
             busy = false
             begin()
         }
+    }
+
+    private static func meter(_ pcm: Data) -> Double {
+        let peak = pcm.withUnsafeBytes { bytes in
+            bytes.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
+        }
+        return min(1, Double(peak) / 5500)
     }
 
     private func failed(_ message: String) {
@@ -216,10 +235,30 @@ private final class AudioSink: @unchecked Sendable {
                 self.engine = engine
                 let sink = AudioSink()
                 legacySink = sink
-                sink.install(on: node, format: format) { [weak self] level in
-                    Task { @MainActor in
+                if continuous != nil {
+                    // Use the same 24 kHz front end on Macs without SpeechAnalyzer.
+                    var foreground = ForegroundAudio()
+                    let pipe = try MicPipe(format: format, onPCM: { [weak self, weak engine] data in
                         guard let self, self.generation == id else { return }
-                        self.level = level
+                        guard RealtimeMic.usesDevice(selected, engine: engine),
+                              AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+                            self.failed("麦克风设备或权限已改变，请重新开始。")
+                            return
+                        }
+                        self.level = Self.meter(data)
+                        do { try sink.append(foreground.process(data)) }
+                        catch { self.failed(error.localizedDescription) }
+                    }, onError: { [weak self] message in
+                        guard let self, self.generation == id else { return }
+                        self.failed(message)
+                    })
+                    pipe.install(on: node, engine: engine, format: format)
+                } else {
+                    sink.install(on: node, format: format) { [weak self] level in
+                        Task { @MainActor in
+                            guard let self, self.generation == id else { return }
+                            self.level = level
+                        }
                     }
                 }
                 configurationObserver = NotificationCenter.default.addObserver(
@@ -254,6 +293,9 @@ private final class AudioSink: @unchecked Sendable {
         let started = ContinuousClock.now
         task = recognizer.recognitionTask(with: sink.newRequest()) { @Sendable [weak self] result, error in
             let phrase = result?.bestTranscription.formattedString
+            let segment = result?.bestTranscription.segments.last
+            let timestamp = segment?.timestamp ?? .nan
+            let duration = segment?.duration ?? .nan
             let final = result?.isFinal == true
             let problem = error as NSError?
             let silence = problem?.domain == "kAFAssistantErrorDomain" && problem?.code == 1110
@@ -271,7 +313,9 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 if let phrase, problem == nil {
                     if let continuous = self.continuous {
-                        continuous.receive(phrase, final: final)
+                        if sink.evidence.overlaps(start: timestamp, duration: duration) {
+                            continuous.receive(phrase, final: final)
+                        }
                     } else if let turns = self.turns {
                         turns.receive(phrase, final: final)
                         if self.generation == id { self.draftText?(phrase) }
@@ -303,12 +347,10 @@ private final class AudioSink: @unchecked Sendable {
     private let converter: AVAudioConverter
     private let stream = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingOldest(128))
     private var reading: Task<Void, Error>?
-    // The higher interruption threshold must not split soft syllables off
-    // a sentence. Keep endpoint detection independent from barge-in.
-    private var interruption = VoiceActivity(adaptive: true)
+    private var foreground = ForegroundAudio()
+    private var evidence = SpeechEvidence()
     private var endpoint = VoiceActivity()
     private var samplesSeen: Int64 = 0
-    private let onSpeechBegan: @MainActor () -> Void
     private let failed: @MainActor (String) -> Void
     private var finalizing: Task<Void, Never>?
 
@@ -319,7 +361,7 @@ private final class AudioSink: @unchecked Sendable {
         return await SpeechTranscriber.installedLocales.first { $0.identifier == supported.identifier }
     }
 
-    init(locale: Locale, turns: ContinuousTurns, onSpeechBegan: @escaping @MainActor () -> Void,
+    init(locale: Locale, turns: ContinuousTurns,
          failed: @escaping @MainActor (String) -> Void) async throws {
         let module = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -329,15 +371,19 @@ private final class AudioSink: @unchecked Sendable {
             throw AssistantError("无法转换本机听写音频。")
         }
         self.converter = converter
-        self.onSpeechBegan = onSpeechBegan
         self.failed = failed
         self.module = module
         analyzer = SpeechAnalyzer(modules: [module])
         try await analyzer.start(inputSequence: stream.stream)
-        reading = Task {
+        reading = Task { [weak self] in
             do {
                 for try await result in module.results {
                     try Task.checkCancellation()
+                    guard let self else { return }
+                    guard evidence.overlaps(start: result.range.start.seconds, duration: result.range.duration.seconds) else {
+                        if result.isFinal { turns.beginRecognition() }
+                        continue
+                    }
                     let phrase = String(result.text.characters)
                     turns.receive(phrase, final: result.isFinal)
                     if result.isFinal { turns.beginRecognition() }
@@ -357,17 +403,19 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     func feed(_ pcm: Data) throws {
+        try deliver(foreground.process(pcm))
+    }
+
+    private func deliver(_ pcm: Data) throws {
         guard !pcm.isEmpty else { return }
         let frames = AVAudioFrameCount(pcm.count / 2)
         guard let audio = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: frames),
               let samples = audio.int16ChannelData else { throw AssistantError("无法创建听写音频。") }
         audio.frameLength = frames
         pcm.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: Int(frames) * 2))
+        evidence.append(pcm)
         try convert(audio)
         samplesSeen += Int64(frames)
-        for event in try interruption.push(pcm) {
-            if case .began = event { onSpeechBegan() }
-        }
         for event in try endpoint.push(pcm) {
             if case .ended = event {
                 // Volatile Speech results can arrive in batches a second apart.
@@ -415,6 +463,7 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     func finish() async throws {
+        try deliver(foreground.finish())
         try convert(nil)
         stream.continuation.finish()
         await finalizing?.value
@@ -434,8 +483,7 @@ private final class AudioSink: @unchecked Sendable {
 extension Dictation {
     /// Replay clips through a single recognizer at microphone speed. No microphone,
     /// system input or desktop permissions are involved.
-    static func replay(files: [AVAudioFile], language: String, mode: VoiceInputMode = .direct,
-                       onReview: @escaping @MainActor (String) -> Void = { _ in },
+    static func replay(files: [AVAudioFile], language: String,
                        advance: @escaping @MainActor (Int) throws -> Bool,
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
                        onChange: @escaping @MainActor (String) -> Void,
@@ -445,10 +493,9 @@ extension Dictation {
             throw AssistantError("没有已安装的听写语言。")
         }
         var stopped = false
-        let turns = ContinuousTurns(delay: .seconds(2), mode: mode, requireFinal: mode != .direct,
-                                    onReview: onReview, onChange: onChange, onStable: onStable) { stopped = true; onStop() }
+        let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable) { stopped = true; onStop() }
         var problem: String?
-        let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: { if mode == .direct { onSpeechBegan() } }) { problem = $0 }
+        let stream = try await LocalTranscriber(locale: locale, turns: turns) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }
         var filter = MicrophoneFilter()
         var next = ContinuousClock.now
