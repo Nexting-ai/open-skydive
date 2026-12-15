@@ -55,9 +55,21 @@ Los comandos locales funcionan sin conexión. Para usar un modelo de visión, se
 
 ## Tiempo de reacción al cuadrado azul
 
-Cada acierto hace aparecer un nuevo cuadrado azul. A la izquierda lo localiza un modelo y a la derecha se detecta solo el color. Los tiempos no son directamente comparables y no miden el rendimiento de OpenSkydive.
+OpenAI usa un modelo para localizar el cuadrado azul. Las pruebas locales solo detectan el color. Los tiempos no son directamente comparables ni miden el rendimiento de OpenSkydive.
+
+<p align="center">
+  <img src="../blue-grid/blue-square.svg" width="840" alt="Posiciones del cuadrado durante 8 segundos y tiempos medios de cada prueba completa">
+</p>
+
+<details>
+<summary>Ver las seis pruebas · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>Resultados y metodología</summary>
 
 | Fuente | Sistema | Tiempo medio de reacción |
 | --- | --- | ---: |
@@ -68,9 +80,13 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Prueba local | Cua Driver | 117,91 ms |
 | Prueba local | Nexting Realtime | 26,43 ms |
 
+Cada acierto revela un nuevo cuadrado. La animación reproduce ocho segundos de posiciones a partir del vídeo de OpenAI y de los registros locales. Las medias corresponden a las pruebas completas.
+
 Las medias de 60 segundos que aparecen al final del vídeo de OpenAI incluyen el tiempo de decisión del modelo. Las pruebas locales usaron el mismo Mac y la misma secuencia de objetivos en una cuadrícula de 16 × 16. Tras tres aciertos de práctica, medimos el tiempo medio desde el envío de la orden de dibujo hasta que la ventana recibió el clic correcto.
 
 Nexting MCP detectó una intervención manual y se detuvo a los 26,47 s con 130 aciertos. Cua Driver y Nexting Realtime registraron 507 y 2237 aciertos respectivamente en 60 s cada uno. [Método y datos](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+</details>
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Cómo funciona](../voice-demo.md)<br>
 <sub>Una orden de voz, tres clics en una app de prueba para Mac. Voz sintética y cliente local basado en reglas.</sub>

@@ -55,9 +55,21 @@ open .build/OpenSkydive.app
 
 ## 點擊藍色方塊的反應時間
 
-點中藍色方塊後，下一個方塊就會出現。左側由模型判斷位置，右側只辨識顏色。兩組耗時無法直接比較，六項測試都未測量 OpenSkydive 本身。
+每點中一個藍色方塊，就會出現下一個。OpenAI 用模型找出方塊，本機測試只辨識顏色。兩組平均反應時間不能直接比較，也都不代表 OpenSkydive 的速度。
+
+<p align="center">
+  <img src="../blue-grid/blue-square.svg" width="840" alt="藍色方塊位置重播 8 秒，數字為各項完整測試的平均反應時間">
+</p>
+
+<details>
+<summary>同步播放六項測試 · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>數據表與測試方法</summary>
 
 | 來源 | 測試對象 | 平均反應時間 |
 | --- | --- | ---: |
@@ -68,9 +80,13 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 本機實測 | Cua Driver | 117.91 ms |
 | 本機實測 | Nexting Realtime | 26.43 ms |
 
+動畫根據 OpenAI 原始影片和本機紀錄重現了 8 秒內的方塊位置。平均反應時間依各項測試的完整紀錄計算。
+
 OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
 
 Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
+
+</details>
 
 [中文影片](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [錄製說明](../voice-demo.md#中文)<br>
 <sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。</sub>

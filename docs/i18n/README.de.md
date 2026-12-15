@@ -55,9 +55,21 @@ Lokale Befehle funktionieren offline. Für ein Bildverarbeitungsmodell wählst d
 
 ## Reaktionszeit beim Klick auf das blaue Feld
 
-Nach jedem Treffer erscheint ein neues blaues Feld. Links erkennt ein Modell das Ziel, rechts zählt nur die Farbe. Die Zeiten sind nicht direkt vergleichbar. Keiner der Tests misst die Leistung von OpenSkydive.
+OpenAI findet das blaue Feld mit einem Modell. Die lokalen Tests erkennen nur die Farbe. Die Zeiten sind weder direkt vergleichbar noch Messwerte für OpenSkydive.
+
+<p align="center">
+  <img src="../blue-grid/blue-square.svg" width="840" alt="Acht Sekunden Zielbewegungen und mittlere Reaktionszeit pro vollständigem Testlauf">
+</p>
+
+<details>
+<summary>Alle sechs Testläufe ansehen · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>Ergebnisse und Messverfahren</summary>
 
 | Quelle | System | Mittlere Reaktionszeit |
 | --- | --- | ---: |
@@ -68,9 +80,13 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Lokaler Test | Cua Driver | 117,91 ms |
 | Lokaler Test | Nexting Realtime | 26,43 ms |
 
+Jeder Treffer zeigt ein neues Feld. Die Animation rekonstruiert acht Sekunden aus dem OpenAI-Video und den lokalen Protokollen. Die Mittelwerte beziehen sich jeweils auf den gesamten Lauf.
+
 Die Mittelwerte am Ende des OpenAI-Videos beziehen sich auf 60 Sekunden und schließen die Entscheidungszeit des Modells ein. Die lokalen Tests liefen auf demselben Mac mit derselben Zielfolge auf einem Raster aus 16 × 16 Feldern. Nach drei Probetreffern haben wir die Zeit vom Absenden des Zeichenbefehls bis zum Eingang des richtigen Klicks im Testfenster gemittelt.
 
 Nexting MCP erkannte eine manuelle Eingabe und stoppte nach 26,47 s mit 130 Treffern. Cua Driver und Nexting Realtime erreichten in jeweils 60 s 507 bzw. 2.237 Treffer. [Testverfahren und Messdaten](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+</details>
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [So funktioniert es](../voice-demo.md)<br>
 <sub>Ein Sprachbefehl, drei Klicks in einer Mac-Test-App. Mit synthetischer Stimme und einem lokalen regelbasierten Client.</sub>

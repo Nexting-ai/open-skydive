@@ -62,9 +62,21 @@ flowchart LR
 
 ## 蓝块点击速度对比
 
-网格中出现蓝块，点中后下一个蓝块才会出现。左边三路由模型判断位置，右边三路只识别颜色。**两组数据不能用来计算提速倍数，六路都没有测试 OpenSkydive 本身。**
+每点中一个蓝块，就会出现下一个。OpenAI 用模型找蓝块，本机测试只识别颜色。两组平均反应时间不能直接比较，也都不代表 OpenSkydive 的速度。
+
+<p align="center">
+  <img src="docs/blue-grid/blue-square.svg" width="840" alt="蓝块位置回放 8 秒，数字为各项完整测试的平均反应时间">
+</p>
+
+<details>
+<summary>六路同屏回放 · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>数据表与测试方法</summary>
 
 | 来源 | 测试对象 | 平均反应时间 |
 | --- | --- | ---: |
@@ -75,11 +87,15 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 本机实测 | Cua Driver | 117.91 ms |
 | 本机实测 | Nexting Realtime | 26.43 ms |
 
+动图根据 OpenAI 原片和本机日志还原了 8 秒内的蓝块位置。平均反应时间按每项测试的完整记录计算。
+
 - **官方数据**取自 [OpenAI 原片](https://player.vimeo.com/video/1255220650?h=bb4965e9e1)片尾，列出 60 秒内的平均反应时间，包含模型判断点击位置的时间。
 - **本机实测**在同一台 Mac 上分别运行，使用相同的 16 × 16 网格和目标顺序。预热 3 次后，每次从提交蓝块绘制指令计时，直到测试窗口收到正确点击，再对所有命中取平均。
 - **Nexting MCP** 在 26.47 秒时因检测到人工接管而停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各运行 60 秒，分别命中 507 次和 2,237 次。
 
 只统计相同的**前 130 个目标**，Nexting MCP 平均耗时 203.20 ms，Cua Driver 为 125.19 ms，Nexting Realtime 为 25.89 ms。[测试方法与逐次记录](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
+
+</details>
 
 [独立评测仓库 OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
 

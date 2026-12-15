@@ -55,9 +55,21 @@ open .build/OpenSkydive.app
 
 ## 青いマスをクリックするまでの時間
 
-青いマスをクリックすると次のマスが現れます。左の 3 例はモデルが位置を判断し、右の 3 例は色だけで検出します。時間は直接比較できません。OpenSkydive 自体の測定結果ではありません。
+OpenAI はモデルで青いマスを探し、Mac でのテストは色だけで判定します。両者の時間は直接比較できず、いずれも OpenSkydive 自体の測定値ではありません。
+
+<p align="center">
+  <img src="../blue-grid/blue-square.svg" width="840" alt="青いマスの位置を8秒間再生。数値は各テスト全体の平均反応時間です。">
+</p>
+
+<details>
+<summary>6つのテストを同時に再生 · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>測定結果とテスト方法</summary>
 
 | 出典 | テスト対象 | 平均反応時間 |
 | --- | --- | ---: |
@@ -68,9 +80,13 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 手元の Mac | Cua Driver | 117.91 ms |
 | 手元の Mac | Nexting Realtime | 26.43 ms |
 
+青いマスをクリックすると次のマスが現れます。アニメーションは OpenAI の動画とローカルの記録から8秒間の位置を再現しています。平均値は各テストの全期間から算出しました。
+
 OpenAI の数値は公式動画の最後に表示される 60 秒間の平均で、モデルの判断時間を含みます。手元の Mac では 16 × 16 のマスに同じ順序で目標を表示しました。練習用の 3 回を除き、描画命令の送信からテストウィンドウが正しいクリックを受け取るまでの時間を平均しました。
 
 Nexting MCP は手動操作を検出し、26.47 秒で停止しました（130 回成功）。Cua Driver と Nexting Realtime はそれぞれ 60 秒間で 507 回、2,237 回成功しました。 [測定方法とデータ](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+</details>
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [デモの仕組み](../voice-demo.md)<br>
 <sub>1 回の音声指示で Mac のテストアプリを 3 回クリック。合成音声とローカルのルールベースのクライアントを使用。</sub>

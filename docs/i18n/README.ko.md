@@ -55,9 +55,21 @@ open .build/OpenSkydive.app
 
 ## 파란 칸 클릭 반응 시간
 
-파란 칸을 클릭하면 다음 칸이 나타납니다. 왼쪽은 모델이 위치를 판단하고 오른쪽은 색상만 감지합니다. 두 그룹의 시간을 직접 비교할 수 없으며 OpenSkydive 자체를 측정한 결과도 아닙니다.
+OpenAI는 모델로 파란 칸을 찾고, Mac에서는 색상만 감지합니다. 두 방식의 시간을 직접 비교할 수 없으며 어느 쪽도 OpenSkydive 자체의 성능을 측정하지 않습니다.
+
+<p align="center">
+  <img src="../blue-grid/blue-square.svg" width="840" alt="파란 칸 위치를 8초간 재생합니다. 숫자는 각 테스트 전체의 평균 반응 시간입니다.">
+</p>
+
+<details>
+<summary>테스트 6개 동시 재생 · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>결과 및 측정 방법</summary>
 
 | 출처 | 테스트 대상 | 평균 반응 시간 |
 | --- | --- | ---: |
@@ -68,9 +80,13 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | 로컬 측정 | Cua Driver | 117.91 ms |
 | 로컬 측정 | Nexting Realtime | 26.43 ms |
 
+파란 칸을 클릭하면 다음 칸이 나타납니다. 애니메이션은 OpenAI 영상과 로컬 기록에서 8초 동안의 위치를 재현합니다. 평균값은 각 테스트 전체를 기준으로 계산했습니다.
+
 OpenAI 수치는 공식 영상 마지막에 나오는 60초 평균으로 모델의 판단 시간을 포함합니다. 로컬 테스트는 같은 Mac에서 16 × 16 격자에 같은 순서로 목표를 표시했습니다. 연습 3회 후 그리기 명령을 보낸 시점부터 테스트 창이 올바른 클릭을 받을 때까지의 시간을 평균했습니다.
 
 Nexting MCP는 수동 입력을 감지해 26.47초에 멈췄으며 130회 성공했습니다. Cua Driver와 Nexting Realtime은 각 60초 동안 각각 507회와 2,237회 성공했습니다. [측정 방법 및 데이터](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+</details>
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [데모 방식](../voice-demo.md)<br>
 <sub>합성 음성 명령 한 번으로 로컬 규칙 기반 클라이언트가 Mac 테스트 앱에서 세 번 클릭합니다.</sub>

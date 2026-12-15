@@ -62,9 +62,21 @@ When you change a command, the control loop replaces the turn ID before cancelli
 
 ## Blue square click test
 
-Click the blue square to reveal the next one. On the left, a model decides where to click. On the right, a local detector looks for blue pixels. **The times aren’t directly comparable. None of these runs measures OpenSkydive.**
+Each hit reveals a new square. OpenAI uses a model to locate it. The Mac tests use color alone. The average response times aren’t directly comparable and don’t measure OpenSkydive.
+
+<p align="center">
+  <img src="docs/blue-grid/blue-square.svg" width="840" alt="Blue square positions over 8 seconds and mean response times for the full runs">
+</p>
+
+<details>
+<summary>Watch all six runs · 1:03</summary>
 
 https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
+
+</details>
+
+<details>
+<summary>Results and test methods</summary>
 
 | Source | System | Mean response time |
 | --- | --- | ---: |
@@ -75,11 +87,15 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 | Local test | Cua Driver | 117.91 ms |
 | Local test | Nexting Realtime | 26.43 ms |
 
+The animation replays eight seconds of target positions from the OpenAI video and local logs. Each average covers the full run.
+
 - [OpenAI’s video](https://player.vimeo.com/video/1255220650?h=bb4965e9e1) reports the mean over 60 seconds, including model reasoning. We used the final scores.
 - We ran each **local test** separately on the same Mac with the same target sequence on a 16 × 16 grid. After three warm-up hits, we averaged the time from submitting each draw command to receiving the correct click in the test window.
 - **Nexting MCP** stopped after 130 hits at 26.47 seconds when it detected manual input. Cua Driver and Nexting Realtime ran for 60 seconds each, recording 507 and 2,237 hits respectively.
 
 For the **first 130 targets shared by all three local runs**, the local means were 203.20 ms for Nexting MCP, 125.19 ms for Cua Driver and 25.89 ms for Nexting Realtime. [Methods and per-click data](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+</details>
 
 [OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
 
