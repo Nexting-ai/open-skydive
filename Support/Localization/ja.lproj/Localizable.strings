@@ -515,3 +515,9 @@
 "Local input sent · %@. Check the result." = "ローカル入力を %@ 回送信しました。結果を確認してください。";
 "No unique target. No click sent." = "対象を特定できないためクリックしませんでした。";
 "Session expired." = "セッションの期限が切れました。";
+"Live audio" = "リアルタイム音声";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "マイクの音声と周囲の音をこのエージェントに送ります。デスクトップ共有中は画面も継続的に送信します。";
+"This agent does not support live media. Select text mode." = "このエージェントはリアルタイム配信に対応していません。リアルタイム音声をオフにしてください。";
+"Voice clips" = "音声クリップ";
+"Text only" = "テキストのみ";
+"Send voice clips with text when supported. Background sound may be included." = "対応時はテキストに音声を添付します。周囲の音が含まれる場合があります。";

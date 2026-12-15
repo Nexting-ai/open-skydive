@@ -1,0 +1,48 @@
+# Audio and desktop input for agents
+
+This feature branch adds two opt-in paths. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
+
+[OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as streaming desktop video and audio directly into the model during computer use. An adapter can deliver media in parallel with actions. Only an agent with a suitable inference backend can interpret those streams as they arrive.
+
+## Choose an input path
+
+| Client | How to enable | What reaches the agent |
+| --- | --- | --- |
+| Codex | On macOS 26+, open the floating session picker for Codex. Enable voice clips before selecting a chat. | A single text turn can include its matching WAV attachment. Desktop tools return images. |
+| Claude Code | Select an idle conversation or new chat. | Local dictation, cancellation and tool images. [Streaming input](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode) documents messages, images and interruption. |
+| Custom ACP program | In Agent settings choose Other Agent, enter a trusted executable path and turn on Live audio. | Filtered mic audio during the conversation. A separately authorized MCP desktop session can also deliver JPEG previews while actions run. |
+| Standard ACP and linked agents | Leave Live audio off. | Existing text and tool behavior. No new media notifications. |
+
+**Codex.** The app checks the provider and model returned by thread start or resume against the [model catalog](https://learn.chatgpt.com/docs/app-server#list-models-modellist). The selected model must explicitly advertise audio. With local SpeechAnalyzer, only a final, non-overlapping range of up to 15 seconds can accompany its text. Missing timestamps, older speech recognition and unverified models use text alone. The conversation panel shows Text only in that case. Local shortcuts, corrections discarded before submission and stop commands do not attach audio. The attachment uses the [audio URL input](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/json/v2/TurnStartParams.json) of the same turn. It can increase upload time and cost. The adapter never opens a separate realtime conversation or retries a failed turn.
+
+**Custom client.** Live audio sends ambient sounds, including during pauses and local commands, once the ACP session is ready. Switching off desktop sharing leaves audio active. Stop the microphone to close the client. The extension uses a new ACP session per mic session. It does not load an arbitrary old chat. A trusted adapter must bind the session to one model and one destination. OpenSkydive cannot audit what that program does internally.
+
+## Implement the live extension
+
+The following wire contract is specific to OpenSkydive. It uses [ACP extension points](https://agentclientprotocol.com/protocol/extensibility) and MCP experimental capabilities. Ordinary [ACP audio blocks](https://agentclientprotocol.com/protocol/content) do not imply streaming support.
+
+1. Read newline-delimited ACP JSON-RPC from stdin. Copy this entry from `initialize.params.clientCapabilities._meta` into `result.agentCapabilities._meta` only if the selected agent can consume it. The UUID changes on every connection. A missing or different reply stops live mode before it sends any audio.
+
+   ```json
+   {"org.openskydive/live-v1":{"streamId":"F7A5E752-FC54-4C51-B3B7-A85567DAA9C3","mode":"same-session","audio":"pcm16le-24000-mono","frames":"image/jpeg"}}
+   ```
+
+2. Return a unique `sessionId` from `session/new`. Run the supplied OpenSkydive MCP server with its exact arguments. To receive previews, copy the same entry into the MCP client's `initialize.params.capabilities.experimental` and verify the server echoes it. Complete MCP initialization. The stream ID correlates the two pipes and grants no permissions.
+3. While a turn is running, keep reading both pipes. Decode `_openskydive/audio` notifications using `params.sessionId`, `streamId`, `sampleOffset`, `uptimeMs` and base64 `data`. Samples are 24 kHz mono signed little-endian PCM16. Each packet holds at most 40 ms. The host limits pending writes to four packets. An offset gap means audio was dropped. Use the local monotonic timestamp at packet end to align with frames.
+4. Feed media as context. Only `session/prompt` commits a user instruction. Its `params._meta["org.openskydive/live-v1"]` carries `streamId` and `throughSample`, an exclusive sample count at submission. This is a transport boundary, not speech segmentation. The text controls the action. Never execute speculative audio, invent a prompt from a gap or submit the same instruction twice.
+5. Use `opensky_start` for desktop access. After the user grants sharing, the paired bridge can push `notifications/org.openskydive/frame` with `streamId`, `grantId`, `uptimeMs`, `mimeType` and base64 `data`. These are full main-display JPEGs, capped at five per second and 2 MiB each. Only one preview write can be outstanding for a grant. Use the latest preview for perception. To act, use a fresh single-use `frame_id` from a tool response. A preview has no action ticket.
+6. On `session/cancel`, stop pending work, discard speculative state and complete the interrupted prompt. A replacement waits for the old turn to finish. Discard old grants and stop consumers on disconnect. Do not log or persist media.
+
+## Verify without a desktop
+
+- Run `swift test` for session checks, capability mismatch, exact clip ranges, backpressure, preview lifetime and action tickets.
+- Run `Support/check-bar` without arguments. [The local ACP fixture](../Support/mock-live-acp) receives synthetic PCM from the real host writer. It checks session isolation, order, sample count and text-only behavior.
+- On a Mac with local Mandarin speech assets, run `Support/check-handsfree` without arguments for synthesized speech, correction, recall and stop.
+
+These checks do not establish a provider's audio acceptance, native streaming inference, screen capture performance or a speed comparison with ChatGPT.
+
+### Local observations
+
+With Codex CLI 0.169.0 and an isolated loopback Responses fixture, the client sent a user `input_audio` block with the original synthesized WAV data URL. The fixture terminated the request before inference. The separate resume tests use a simulated app server and reject an unexpected thread or extra tools.
+
+In one offline Mandarin replay, the recognizer returned three final ranges of 48,463, 175,201 and 78,720 samples at 24 kHz. The mock agent received three text turns, including a correction, and one cancellation. Spoken stop did not create a fourth prompt. The recognizer confused some Chinese homophones. This run checks timing boundaries and routing, not transcription accuracy.

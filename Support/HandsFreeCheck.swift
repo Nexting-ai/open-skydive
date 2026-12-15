@@ -54,7 +54,9 @@ import AssistantCore
         let files = try ["change", "recall", "stop"].map {
             try AVAudioFile(forReading: root.appendingPathComponent(".build/talk/audio/" + $0 + ".aiff"))
         }
-        try await Dictation.replay(files: files, language:"zh-CN", advance: { index in
+        let clips = enabled ? nil : SpeechClips()
+        var sampleCounts = [Int]()
+        try await Dictation.replay(files: files, language:"zh-CN", clips: clips, advance: { index in
             guard talk.active else { throw AssistantError(problem.isEmpty ? "Unexpected disconnect" : problem) }
             if desktop && index == 0 {
                 if talk.demos == 1 && talk.submitted == 2 && talk.interrupts == 1 && action == nil {
@@ -88,6 +90,7 @@ import AssistantCore
                 talk.speechBegan()
                 if talk.interrupts > before { stamp("interrupt requested") }
             }, onChange: { text in talk.change(text) }, onStable:{ text in
+                if let clips { sampleCounts.append((clips.current?.count ?? 0) / 2) }
                 stamp("stable " + text)
                 talk.stable(text)
             }, onStop:{
@@ -97,6 +100,13 @@ import AssistantCore
                 stamp("spoken stop")
                 talk.stop()
             })
+        if let clips {
+            stamp("Final 24 kHz clip sizes in samples: " + String(describing: sampleCounts))
+            guard clips.current == nil, sampleCounts.count == 3, sampleCounts.allSatisfy({ $0 > 0 }),
+                  sampleCounts[1] > sampleCounts[0], sampleCounts[1] > sampleCounts[2] else {
+                throw AssistantError("Missing, stale or mismatched final audio clip")
+            }
+        }
         guard spokenStop && !talk.active && talk.completed == 2 else { throw AssistantError("Wrong stop boundary") }
         guard !desktop || receipt else { throw AssistantError("Missing test window receipt") }
         talk.stable("late event")

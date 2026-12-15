@@ -5,6 +5,46 @@ import SwiftUI
 /// Run the actual floating view and model picker in memory, without acquiring
 /// the screen, a microphone, or a window in another application.
 @main @MainActor struct BarCheck {
+    static func checkLiveMedia() async throws {
+        let codec = ACPVoice(root: "/", bridge: "", owner: UUID(), liveMedia: true)
+        let early = codec.receive(["id":2,"result":["sessionId":"early"]])
+        precondition(early["error"] != nil && codec.audio == nil)
+        let ordinary = codec.receive(["id":1,"result":["protocolVersion":1,"agentCapabilities":["promptCapabilities":["audio":true]] as VoiceJSON] as VoiceJSON])
+        precondition(ordinary["error"] != nil && codec.audio == nil)
+        let peer = AgentDirectory()
+        let voice = VoiceAgent()
+        defer { voice.stop() }
+        func wait(_ test: () -> Bool) async throws {
+            let end = ContinuousClock.now + .seconds(6)
+            while !test() {
+                guard voice.active, ContinuousClock.now < end else { throw AssistantError("Live fixture timeout") }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        let path = URL(fileURLWithPath: "Support/mock-live-acp").path
+        let pcm = Data(repeating: 42, count: 960)
+        var previous = UUID()
+        for live in [false, true, true] {
+            let client = InstalledAgent(name: "Fixture", executable: path, company: "ACP", liveMedia: live)
+            let route = VoiceRoute.managed(client)
+            precondition(!route.usesMicAccess && route.liveMedia == live)
+            voice.connect(route, directory: peer)
+            let owner = voice.owner
+            voice.microphone(pcm, owner: owner)
+            try await wait { voice.ready }
+            voice.microphone(pcm, owner: previous)
+            voice.microphone(pcm, owner: owner)
+            voice.microphone(pcm, owner: owner)
+            voice.stable("test")
+            try await wait { voice.completed == 1 }
+            precondition(voice.answer == (live ? "960" : "0") && voice.submitted == 1)
+            voice.stop()
+            voice.microphone(pcm, owner: owner)
+            previous = owner
+        }
+        print("Live ACP passed: opt-in, session negotiation, packet order, prompt boundary, stop and stale mic.")
+    }
+
     static func checkAgentVoice(_ bar: BarController) async throws {
         let proc = Process(), input = Pipe(), output = Pipe()
         proc.executableURL = Bundle.main.executableURL
@@ -315,6 +355,7 @@ import SwiftUI
             catch { print("FAIL", error.localizedDescription); exit(1) }
             return
         }
+        try await checkLiveMedia()
         try await checkMicAccess()
         let settings = bar.settings
         precondition(settings.brain == .agent && settings.voice == .system && !settings.live)

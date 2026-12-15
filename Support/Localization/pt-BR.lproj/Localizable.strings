@@ -515,3 +515,9 @@
 "Local input sent · %@. Check the result." = "%@ entradas locais enviadas. Confira o resultado.";
 "No unique target. No click sent." = "Nenhum alvo único. Nenhum clique enviado.";
 "Session expired." = "A sessão expirou.";
+"Live audio" = "Áudio ao vivo";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "Este agente recebe o áudio do microfone e os sons do ambiente. Ao compartilhar a área de trabalho, as imagens também são transmitidas ao vivo.";
+"This agent does not support live media. Select text mode." = "Este agente não aceita mídia ao vivo. Desative o áudio ao vivo.";
+"Voice clips" = "Trechos de voz";
+"Text only" = "Só texto";
+"Send voice clips with text when supported. Background sound may be included." = "Enviar trechos de voz com o texto quando possível. Podem incluir sons do ambiente.";

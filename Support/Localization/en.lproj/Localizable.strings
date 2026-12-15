@@ -515,3 +515,9 @@
 "Local input sent · %@. Check the result." = "Local input sent · %@. Check the result.";
 "No unique target. No click sent." = "No unique target. No click sent.";
 "Session expired." = "Session expired.";
+"Live audio" = "Live audio";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "Shares mic and background sounds with this agent. Desktop sharing also streams images.";
+"This agent does not support live media. Select text mode." = "This agent does not support live media. Select text mode.";
+"Voice clips" = "Voice clips";
+"Text only" = "Text only";
+"Send voice clips with text when supported. Background sound may be included." = "Send voice clips with text when supported. Background sound may be included.";

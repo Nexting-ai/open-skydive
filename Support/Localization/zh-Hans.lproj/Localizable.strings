@@ -515,3 +515,9 @@
 "Local input sent · %@. Check the result." = "本机已发出 %@ 次输入，请核对结果。";
 "No unique target. No click sent." = "未找到唯一目标，未点击。";
 "Session expired." = "会话已过期。";
+"Live audio" = "实时音频";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "麦克风声音和环境音会发给此 Agent。允许共享桌面后，还会持续发送画面。";
+"This agent does not support live media. Select text mode." = "此 Agent 不支持实时音视频，请关闭实时音频后重试。";
+"Voice clips" = "语音片段";
+"Text only" = "仅文字";
+"Send voice clips with text when supported. Background sound may be included." = "支持时随文字发送语音片段，可能包含环境音。";

@@ -11,7 +11,11 @@ typealias VoiceJSON = [String: Any]
     let owner: UUID
     private var id = 2
     private(set) var session = ""
-    init(root: String, bridge: String, owner: UUID) {
+    private let offeredStream: UUID?
+    private var initialized = false
+    private(set) var audio: AgentAudioStream?
+    init(root: String, bridge: String, owner: UUID, liveMedia: Bool = false) {
+        offeredStream = liveMedia ? UUID() : nil
         self.root = root
         self.bridge = bridge
         self.owner = owner
@@ -22,11 +26,17 @@ typealias VoiceJSON = [String: Any]
         return message
     }
     func start() -> VoiceJSON {
-        request("initialize", ["protocolVersion":1,"clientCapabilities": VoiceJSON()], 1)
+        var caps = VoiceJSON()
+        if let offeredStream { caps["_meta"] = AgentMedia.offer(offeredStream) }
+        return request("initialize", ["protocolVersion":1,"clientCapabilities":caps], 1)
     }
     func submit(_ text: String) -> VoiceJSON {
         id += 1
-        return request("session/prompt", ["sessionId":session,"prompt":[["type":"text","text":text]]], id)
+        var params: VoiceJSON = ["sessionId":session,"prompt":[["type":"text","text":text]]]
+        if let audio {
+            params["_meta"] = [AgentMedia.key: ["streamId":audio.stream.uuidString, "throughSample":audio.samples] as VoiceJSON]
+        }
+        return request("session/prompt", params, id)
     }
     func interrupt() -> VoiceJSON { request("session/cancel", ["sessionId":session]) }
 
@@ -52,13 +62,24 @@ typealias VoiceJSON = [String: Any]
             return ["error":"Agent 请求失败，请检查 ACP 支持、登录和可用额度。"]
         }
         if rid == 1 {
+            guard !initialized else { return [:] }
+            if let offeredStream {
+                let caps = result["agentCapabilities"] as? VoiceJSON
+                guard AgentMedia.accepted(caps?["_meta"], stream: offeredStream) else {
+                    return ["error":L("This agent does not support live media. Select text mode.")]
+                }
+            }
+            initialized = true
             guard result["protocolVersion"] as? Int == 1 else { return ["error":"需要支持 ACP v1 的客户端。"] }
             let mcp: VoiceJSON = ["name":"openskydive", "command":bridge,
                                   "args":["--mcp","--voice-owner",owner.uuidString],"env":[]]
             return ["send":[request("session/new", ["cwd":root,"mcpServers":[mcp]], 2)]]
         }
-        if rid == 2, let sid = result["sessionId"] as? String, !sid.isEmpty {
+        if rid == 2 {
+            guard initialized, session.isEmpty, let sid = result["sessionId"] as? String,
+                  !sid.isEmpty, sid.utf8.count <= 4096 else { return ["error":"无效的 ACP 会话。"] }
             session = sid
+            if let offeredStream { audio = AgentAudioStream(stream: offeredStream, session: sid) }
             return ["ready":true]
         }
         return rid == id && !session.isEmpty ? ["result":""] : [:]
@@ -77,8 +98,20 @@ enum VoiceRoute: Equatable {
         guard case .managed(let item, _) = self else { return false }
         return item.executable == "codex" || item.executable == "claude"
     }
+    var sendClips: Bool {
+        guard case .managed(let item, _) = self else { return false }
+        return item.executable == "codex" && item.sendClips
+    }
+    var liveMedia: Bool {
+        guard case .managed(let item, nil) = self else { return false }
+        return item.liveMedia && item.executable.hasPrefix("/")
+    }
     var label: String {
-        switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
+        if liveMedia { return L("Live audio") }
+        if sendClips, case .managed(_, let session) = self {
+            return L("Voice clips") + (session.map { " · #" + $0.code } ?? "")
+        }
+        return switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
     }
 }
 
@@ -169,7 +202,11 @@ extension InstalledAgent {
     @ObservationIgnored private var reader: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var outbound: Task<Void, Never>?
-    @ObservationIgnored private var next: String?
+    @ObservationIgnored private var next: String? {
+        didSet { nextClip = nil }
+    }
+    @ObservationIgnored private var nextClip: Data?
+    private(set) var sentClip = false
     @ObservationIgnored private var codex: CodexVoice?
     @ObservationIgnored private var claude: ClaudeCodeVoice?
     @ObservationIgnored private var acp: ACPVoice?
@@ -214,7 +251,7 @@ extension InstalledAgent {
         let initial: VoiceJSON
         switch client.executable {
         case "codex":
-            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID)
+            let codec = CodexVoice(directory: dir.path, executable: bridge, owner: owner, demoOnly: demoOnly, resumeID: session?.sessionID, requestAudio: route?.sendClips == true)
             codex = codec
             child.arguments = codec.arguments
             initial = codec.start()
@@ -227,7 +264,7 @@ extension InstalledAgent {
             child.arguments = codec.arguments
             initial = codec.initialize()
         default:
-            let codec = ACPVoice(root: dir.path, bridge: bridge, owner: owner)
+            let codec = ACPVoice(root: dir.path, bridge: bridge, owner: owner, liveMedia: route?.liveMedia == true && !demoOnly)
             acp = codec
             child.arguments = client.executable == "gemini" ? ["--acp"] : client.executable == "opencode" ? ["acp"] : []
             initial = codec.start()
@@ -275,14 +312,22 @@ extension InstalledAgent {
             self?.fail(message)
         }
     }
-    private func write(_ object: VoiceJSON) {
+    func microphone(_ pcm: Data, owner generation: UUID) {
+        guard generation == owner, ready, let audio = acp?.audio else { return }
+        audio.append(pcm) { write($0, audio: audio) }
+    }
+
+    private func write(_ object: VoiceJSON, audio: AgentAudioStream? = nil) {
         guard let input, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else {
             fail("无法写入语音会话。"); return
         }
         data.append(10)
         let line = data, generation = owner
         writer.async { [weak self] in
-            do { try input.write(contentsOf: line) }
+            do {
+                try input.write(contentsOf: line)
+                if let audio { Task { @MainActor in audio.written() } }
+            }
             catch { Task { @MainActor in self?.disconnected(generation) } }
         }
     }
@@ -325,7 +370,7 @@ extension InstalledAgent {
 
     // An energy rise is only a brake. It never grants access or sends text.
     func voiceActivity() {
-        guard active, selectedSession != nil, desktopAllowed else { return }
+        guard active, selectedSession != nil || acp?.audio != nil, desktopAllowed else { return }
         stopLocalInput()
         if inFlight && (desktopSharing || desktopPending) {
             change("")
@@ -384,7 +429,9 @@ extension InstalledAgent {
         }
     }
 
-    func stable(_ text: String) {
+    func stable(_ text: String) { stable(text, clip: nil) }
+
+    func stable(_ text: String, clip: Data?) {
         guard active else { return }
         defer { speechTarget = nil }
         guard VoiceReceiver.valid(text) else {
@@ -424,6 +471,7 @@ extension InstalledAgent {
         // mic still owns focus, bind only that launch to our own process.
         launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
         next = text
+        if route?.sendClips == true { nextClip = clip }
         drain()
     }
 
@@ -561,7 +609,7 @@ extension InstalledAgent {
                 guard target.isActive, !target.isTerminated else {
                     throw AssistantError("前台应用已变化，本轮没有共享。")
                 }
-                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier, launch: launch)
+                try await VoiceReceiver.authorize(peer, owner: generation, target: target.processIdentifier, launch: launch, frames: self.acp?.audio?.stream)
             } catch {
                 if self.owner == generation && self.inFlight && !self.interrupting && !Task.isCancelled {
                     directory.revoke(peer)
@@ -573,6 +621,7 @@ extension InstalledAgent {
 
     private func drain() {
         guard ready, !inFlight, !revoking, let next else { return }
+        let clip = nextClip
         self.next = nil
         if queuedLocal {
             queuedLocal = false
@@ -594,7 +643,10 @@ extension InstalledAgent {
         // model call, screenshot, dictated content or cross-session history.
         let input = localReceipt.isEmpty ? next : "[OpenSkydive: " + localReceipt + "]\n" + next
         localReceipt = ""
-        if let object = codex?.submit(input) ?? claude?.submit(input) ?? acp?.submit(input) { write(object) }
+        if let object = codex?.submit(input, pcm: clip) ?? claude?.submit(input) ?? acp?.submit(input) {
+            sentClip = clip != nil && codex?.acceptsAudio == true
+            write(object)
+        }
     }
 
     private func push(_ kind: String, _ text: String) {
@@ -708,6 +760,7 @@ extension InstalledAgent {
             if let dir { _ = rmdir(dir.path) }
         }
         ready = false; inFlight = false; interrupting = false; lastPush = false; revoking = false
+        sentClip = false
         next = nil; claude = nil; codex = nil; acp = nil
     }
     private func fail(_ error: String) {

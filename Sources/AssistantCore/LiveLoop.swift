@@ -72,6 +72,7 @@ public enum LivePhase: Equatable, Sendable {
     public var active: Bool { phase != .off }
     @ObservationIgnored var onInvalidate: (() -> Void)?
     @ObservationIgnored var onFeedback: ((Action) -> Void)?
+    @ObservationIgnored var onSample: ((Frame) -> Void)?
     @ObservationIgnored var onDisconnect: (() -> Void)?
     @ObservationIgnored public var targetAvailable: (() -> Bool)?
     @ObservationIgnored private var handsBusyUntil: ContinuousClock.Instant?
@@ -235,6 +236,7 @@ public enum LivePhase: Equatable, Sendable {
     public func stop(_ reason: String = L("Stopped. Sent data and input cannot be recalled.")) {
         onDisconnect?()
         onDisconnect = nil
+        onSample = nil
         invalidate()
         goal = ""
         latest = nil
@@ -278,6 +280,8 @@ public enum LivePhase: Equatable, Sendable {
         }
         latest = sample
         frames += 1
+        onSample?(sample.frame)
+        guard active else { return }
         if frames == 1 { signal(.firstFrame) }
         if frames == 1 && onFeedback == nil { message = L("Display connected. Type or speak a command.") }
         if phase == .observing {

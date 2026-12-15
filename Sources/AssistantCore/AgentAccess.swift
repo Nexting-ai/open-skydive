@@ -30,6 +30,18 @@ import Foundation
         authorized = true
     }
 
+    /// Subscribe only inside the current grant. The server also checks the
+    /// live host and frontmost target at delivery time.
+    public func previewFrames(_ send: @escaping @MainActor (Frame) -> Void) throws {
+        guard authorized, loop.active, let pid = loop.latest?.frame.targetPID else {
+            throw AssistantError("尚未授权或已停止。")
+        }
+        loop.onSample = { [weak self] frame in
+            guard let self, self.authorized, self.loop.active, frame.targetPID == pid else { return }
+            send(frame)
+        }
+    }
+
     public func observe() throws -> (id: String, jpeg: Data) {
         guard authorized, loop.phase == .ready, let sample = loop.latest else {
             throw AssistantError("尚未授权、已停止或正在执行。")

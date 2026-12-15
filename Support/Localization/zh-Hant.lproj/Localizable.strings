@@ -515,3 +515,9 @@
 "Local input sent · %@. Check the result." = "本機已送出 %@ 次輸入，請核對結果。";
 "No unique target. No click sent." = "未找到唯一目標，未點擊。";
 "Session expired." = "工作階段已過期。";
+"Live audio" = "即時音訊";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "麥克風聲音和環境音會傳給此 Agent。允許共享桌面後，還會持續傳送畫面。";
+"This agent does not support live media. Select text mode." = "此 Agent 不支援即時影音，請關閉即時音訊後重試。";
+"Voice clips" = "語音片段";
+"Text only" = "僅文字";
+"Send voice clips with text when supported. Background sound may be included." = "支援時隨文字傳送語音片段，可能包含環境音。";

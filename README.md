@@ -42,6 +42,8 @@ Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it 
 | Codex and Claude Code | Choose an existing local conversation or a new voice session. |
 | Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
 
+Experimental branch · [Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
+
 ## OpenSkydive vs OpenAI Skydive
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) runs inside ChatGPT for Mac with live screen context. OpenSkydive runs as a standalone Swift app. You can use local commands offline, choose a vision endpoint or change the planner in [source](Sources/AssistantCore/ChatPlanner.swift).

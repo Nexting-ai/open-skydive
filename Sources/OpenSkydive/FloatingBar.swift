@@ -317,11 +317,27 @@ struct FloatingBar: View {
                         .foregroundStyle(scheme == .dark ? Color.black : .white)
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
-        }.help(bar.talk.active ? L("End conversation") : expanded ? L("Voice input") :
-            bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) ? L("Local voice draft") : bar.voiceRoute?.usesMicAccess == true
-            ? L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
-            : L("Continuous chat sends dictated text to the selected agent and uses its quota."))
+        }.help(microphoneHelp)
             .accessibilityLabel(listening ? L("Turn off mic") : L("Microphone"))
+    }
+
+    private var microphoneHelp: String {
+        if bar.talk.active { return L("End conversation") }
+        if expanded { return L("Voice input") }
+        if bar.waitingPeer != nil || (options.voiceRoute == nil && peer?.voiceTicket != nil) {
+            return L("Local voice draft")
+        }
+        if bar.voiceRoute?.sendClips == true {
+            return L("Allow %@ and its model to see the full main display, click and type in the active app until you turn off the mic.", "Codex")
+                + " " + L("Send voice clips with text when supported. Background sound may be included.")
+        }
+        if bar.voiceRoute?.usesMicAccess == true {
+            return L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
+        }
+        if bar.voiceRoute?.liveMedia == true {
+            return L("Shares mic and background sounds with this agent. Desktop sharing also streams images.")
+        }
+        return L("Continuous chat sends dictated text to the selected agent and uses its quota.")
     }
 }
 
@@ -356,6 +372,12 @@ struct AgentChooser: View {
                     Text(item.name).font(.headline)
                     Spacer()
                     newChat(item)
+                }
+                if #available(macOS 26.0, *), item.executable == "codex" {
+                    Toggle(isOn: Binding(get: { item.sendClips }, set: { client?.sendClips = $0 })) {
+                        Text(L("Send voice clips with text when supported. Background sound may be included."))
+                            .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Divider()
                 ScrollView {

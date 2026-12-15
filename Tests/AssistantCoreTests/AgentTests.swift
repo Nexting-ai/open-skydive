@@ -25,6 +25,29 @@ import Testing
         return (loop, AgentAccess(loop: loop))
     }
 
+    @Test func livePreviewRespectsGrantAndKeepsObservationTicket() async throws {
+        let (loop, bridge) = setup()
+        loop.ingest(try sample(1))
+        #expect(throws: AssistantError.self) { try bridge.previewFrames { _ in } }
+        try bridge.grant()
+        var previews = [Data]()
+        try bridge.previewFrames { previews.append($0.jpeg) }
+        let ticket = try bridge.observe()
+        loop.ingest(try sample(1))
+        let input = Task { try await bridge.perform(id: ticket.id, action: .type("one")) }
+        for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(loop.phase == .observing)
+        loop.ingest(try sample(222))
+        _ = try await input.value
+        #expect(device.issued == [.type("one")])
+        #expect(previews == [Data([1]), Data([222])])
+        loop.stop()
+        loop.start(planner: nil, live: true, automatic: true)
+        loop.ingest(try sample(9))
+        #expect(previews.count == 2 && !bridge.authorized)
+        loop.stop()
+    }
+
     @Test func firstFrameWaitDoesNotGrantAccess() async throws {
         let (loop, bridge) = setup()
         try await loop.waitForFirstFrame(timeout: .milliseconds(1))

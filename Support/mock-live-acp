@@ -1,0 +1,45 @@
+#!/usr/bin/python3
+"""Offline contract fixture. No model calls, capture, files or desktop actions."""
+import base64
+import json
+import sys
+
+KEY = "org.openskydive/live-v1"
+
+
+def send(**message):
+    print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
+
+
+count = 0
+for line in sys.stdin:
+    msg = json.loads(line)
+    method, p = msg["method"], msg["params"]
+    if method == "initialize":
+        meta = p["clientCapabilities"].get("_meta", {})
+        live = meta.get(KEY)
+        if live:
+            assert live["mode"] == "same-session"
+            assert live["audio"] == "pcm16le-24000-mono"
+            assert live["frames"] == "image/jpeg"
+        send(id=msg["id"], result=dict(protocolVersion=1, agentCapabilities={"_meta": meta}))
+    elif method == "session/new":
+        assert p["mcpServers"][0]["args"][:2] == ["--mcp", "--voice-owner"]
+        send(id=msg["id"], result=dict(sessionId="offline"))
+    elif method == "_openskydive/audio":
+        assert "id" not in msg and live and p["sessionId"] == "offline"
+        assert p["streamId"] == live["streamId"] and p["sampleOffset"] == count
+        assert base64.b64decode(p["data"], validate=True) == bytes([42]) * 960
+        count += 480
+    elif method == "session/prompt":
+        assert p["sessionId"] == "offline" and p["prompt"] == [{"type":"text","text":"test"}]
+        if live:
+            assert p["_meta"][KEY] == dict(streamId=live["streamId"], throughSample=960)
+            assert count == 960
+        else:
+            assert count == 0 and "_meta" not in p
+        update = dict(sessionUpdate="agent_message_chunk", content=dict(type="text", text=str(count)))
+        send(method="session/update", params=dict(sessionId="offline", update=update))
+        send(id=msg["id"], result=dict(stopReason="end_turn"))
+    else:
+        raise ValueError(method)

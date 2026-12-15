@@ -48,6 +48,52 @@ import Testing
         }
     }
 
+    @Test func speechUsesOnlyVerifiedModelOnResumedThread() throws {
+        for mode in ["audio", "unsupported", "other", "error", "default"] {
+            let selected = UUID()
+            let codec = CodexVoice(directory: "/fixture", executable: executable, owner: owner,
+                                   resumeID: selected, requestAudio: mode != "default")
+            let config = try outbound(reply(codec, codec.start()), "config/read")
+            let resume = try outbound(reply(codec, config, ["config": Object()]), "thread/resume")
+            let thread: Object = ["id": selected.uuidString, "status": ["type": "idle"]]
+            let check = try outbound(reply(codec, resume, ["thread":thread, "approvalPolicy":"never",
+                "sandbox":["type":"readOnly","networkAccess":false] as Object,
+                "model":"chosen","modelProvider":"fixture"]), "mcpServerStatus/list")
+            let app: Object = ["name":"osv_" + owner.uuidString.prefix(8).lowercased(),"runtimeStatus":"connected",
+                               "tools":Dictionary(uniqueKeysWithValues: allowed.map { ($0, Object()) })]
+            var ready = try reply(codec, check, ["data":[app]])
+            if mode != "default" {
+                let models = try outbound(ready, "model/list")
+                #expect((models["params"] as? Object)?["modelProvider"] as? String == "fixture")
+                #expect(codec.submit("before verification").isEmpty)
+                if mode == "error" {
+                    ready = codec.receive(["id":try #require(models["id"] as? Int), "error":["code":-32601]])
+                } else {
+                    let record: Object = ["model":mode == "other" ? "wrong" : "chosen",
+                                          "inputModalities":mode == "unsupported" ? ["text"] : ["text","audio"]]
+                    ready = try reply(codec, models, ["data":[record]])
+                }
+            }
+            #expect(ready["ready"] as? Bool == true)
+            let request = codec.submit("test", pcm: Data([1,2,3,4]))
+            #expect(request["method"] as? String == "turn/start")
+            let params = try #require(request["params"] as? Object)
+            #expect(params["threadId"] as? String == selected.uuidString)
+            let input = try #require(params["input"] as? [Object])
+            #expect(input.first?["text"] as? String == "test")
+            if mode == "audio" {
+                #expect(input.count == 2 && params["model"] as? String == "chosen")
+                #expect(input.last?["type"] as? String == "audio")
+                let url = try #require(input.last?["url"] as? String)
+                #expect(url.hasPrefix("data:audio/wav;base64,"))
+                let wave = try #require(Data(base64Encoded: String(url.dropFirst("data:audio/wav;base64,".count))))
+                #expect(wave.prefix(4) == Data("RIFF".utf8) && wave.dropFirst(44) == Data([1,2,3,4]))
+            } else {
+                #expect(input.count == 1 && params["model"] == nil)
+            }
+        }
+    }
+
     private func started(extra: Bool = false, extraTool: Bool = false) throws -> CodexVoice {
         let codec = CodexVoice(directory: "/fixture", executable: executable, owner: owner)
         #expect(codec.arguments.contains("stdio://"))

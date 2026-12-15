@@ -86,7 +86,9 @@ import SwiftUI
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
         let owner = talk.owner
-        session.voice.startContinuous(language: settings.language,
+        let clips = route.sendClips ? SpeechClips() : nil
+        session.voice.startContinuous(language: settings.language, clips: clips,
+            onMedia: { [weak self] in self?.talk.microphone($0, owner: owner) },
             onStarted: { [weak self] in
                 guard let self, self.talk.owner == owner else { return }
                 self.micAccess.start(for: route, current: { [weak self] in
@@ -98,7 +100,10 @@ import SwiftUI
             onActivity: { [weak self] in self?.talk.voiceActivity() },
             onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
             onChange: { [weak self] in self?.talk.change($0) },
-            onStable: { [weak self] in self?.talk.stable($0) },
+            onStable: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.stable($0, clip: clips?.current)
+            },
             onStop: { [weak self] in self?.stop() },
             onFailure: { [weak self] reason in self?.stop(); self?.notice = reason })
     }
@@ -410,12 +415,14 @@ struct BarSurface: View {
                         HStack(spacing: 6) {
                             Image(systemName: "waveform")
                             Text(route.name).fontWeight(.semibold)
-                            Text(route.label).foregroundStyle(.secondary)
+                            let textOnly = route.sendClips && bar.talk.submitted > 0 && !bar.talk.sentClip
+                            Text(textOnly ? L("Text only") : route.label).foregroundStyle(.secondary)
                             Spacer()
                             Text(session.voice.echoCancellation ? L("Echo cancellation on") : L("Headphones recommended"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }.lineLimit(1)
-                        Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? L("Preparing microphone…") : session.voice.hint) : bar.talk.heard)
+                        let hint = route.liveMedia && bar.talk.ready ? L("Live audio") : session.voice.hint
+                        Text(verbatim: bar.talk.heard.isEmpty ? (hint.isEmpty ? L("Preparing microphone…") : hint) : bar.talk.heard)
                             .font(.system(size: 15, weight: .medium)).lineLimit(2)
                         if !bar.talk.answer.isEmpty {
                             Divider()

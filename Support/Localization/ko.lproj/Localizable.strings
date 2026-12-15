@@ -515,3 +515,9 @@
 "Local input sent · %@. Check the result." = "로컬 입력 %@회 전송. 결과를 확인하세요.";
 "No unique target. No click sent." = "대상을 특정할 수 없어 클릭하지 않았습니다.";
 "Session expired." = "세션이 만료되었습니다.";
+"Live audio" = "실시간 오디오";
+"Shares mic and background sounds with this agent. Desktop sharing also streams images." = "마이크 소리와 주변 소리를 이 에이전트에 보냅니다. 데스크톱 공유 중에는 화면도 계속 전송됩니다.";
+"This agent does not support live media. Select text mode." = "이 에이전트는 실시간 미디어를 지원하지 않습니다. 실시간 오디오를 꺼 주세요.";
+"Voice clips" = "음성 클립";
+"Text only" = "텍스트만";
+"Send voice clips with text when supported. Background sound may be included." = "지원되는 경우 텍스트와 함께 음성 클립을 보냅니다. 주변 소리가 포함될 수 있습니다.";

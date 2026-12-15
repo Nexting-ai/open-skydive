@@ -14,6 +14,7 @@ import AssistantCore
     private var ticket: VoiceTicket?
     private var desktopTicket: VoiceTicket?
     private var activeHost: pid_t?
+    private var frameSubscription: UUID?
     private var push: AgentPush?
     private var pushTicket: VoiceTicket?
     private var pushReader: Task<Void,Never>?
@@ -199,7 +200,12 @@ import AssistantCore
             initialized = true
             push = AgentPush.negotiate(initialize: params, claudeChannelEnabled: CommandLine.arguments.dropFirst(2).first == "--claude-channel")
             var capabilities: Object = ["tools": ["listChanged": false]]
-            if let push { capabilities["experimental"] = push.experimentalCapabilities }
+            var experimental = push?.experimentalCapabilities ?? [:]
+            if voiceOwner != nil, let stream = AgentMedia.frameSubscription(params) {
+                frameSubscription = stream
+                experimental[AgentMedia.key] = AgentMedia.offer(stream)[AgentMedia.key]
+            }
+            if !experimental.isEmpty { capabilities["experimental"] = experimental }
             send(id, ["protocolVersion": supported.contains(requested) ? requested : supported[0],
                       "capabilities": capabilities,
                       "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.2"]])
@@ -345,7 +351,8 @@ import AssistantCore
             throw AssistantError("目标应用已变化，未共享屏幕。")
         }
         // A launch-only reply cannot fall through to a screenshot or input.
-        if fields.count == 3 {
+        let wantsFrames = fields.count == 3 && fields[2].hasPrefix("frames=")
+        if fields.count == 3 && !wantsFrames {
             let result = try await controller.launchOnce(scope: String(fields[2]), request: request)
             lastTool = "已打开应用"
             return Self.text(result)
@@ -368,6 +375,26 @@ import AssistantCore
         activeHost = host
         guard let access = controller.access else { throw AssistantError("桌面授权已结束。") }
         let first = try observation(access, receipt: controller.status)
+        if wantsFrames, let stream = frameSubscription, fields[2] == "frames=" + stream.uuidString {
+            let preview = AgentFrameStream(stream: stream, grant: request)
+            try access.previewFrames { [weak self, weak access] frame in
+                guard let self, let access, access === controller.access,
+                      controller.approved, controller.requestID == request else { return }
+                guard activeHost == host, VoiceProcess.host() == host,
+                      controller.desktop.targetAvailable(), CGPreflightScreenCaptureAccess() else {
+                    controller.stop()
+                    return
+                }
+                guard let packet = preview.packet(frame),
+                      let data = try? JSONSerialization.data(withJSONObject: packet, options: [.withoutEscapingSlashes])
+                else { return }
+                output.async {
+                    do { try FileHandle.standardOutput.write(contentsOf: data + [10]) }
+                    catch { DispatchQueue.main.async { NSApp.terminate(nil) } }
+                    Task { @MainActor in preview.written() }
+                }
+            }
+        }
         accepted = true
         return first
     }

@@ -42,6 +42,8 @@ open .build/OpenSkydive.app
 | Codex、Claude Code | 选好会话，点麦克风直接说「打开浏览器」。[连续对话](docs/agent.md#连续语音) |
 | 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
+实验分支支持[给 Codex 附上当句录音，以及向自定义 Agent 持续发送音频和画面](docs/live-agent.md)。两项默认关闭。
+
 ## 与 OpenAI Skydive 对比
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 在 Mac 版 ChatGPT 中运行，模型持续观察屏幕。OpenSkydive 是独立的 Swift 应用，你可以离线使用本机口令，自选视觉模型，或直接修改[规划逻辑](Sources/AssistantCore/ChatPlanner.swift)。

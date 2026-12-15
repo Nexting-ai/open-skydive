@@ -200,6 +200,7 @@ struct ModelSettingsView: View {
     @State private var copyResult = ""
     @State private var target: InstalledAgent?
     @State private var acpPath = ""
+    @State private var liveMedia = false
     @State private var microphones: [MicDevice] = []
 
     init(settings: ModelSettings, done: @escaping () -> Void, workbench: @escaping () -> Void) {
@@ -510,11 +511,13 @@ struct ModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("接入 ACP 语音 Agent").font(.headline)
                         TextField("受信任的 ACP 可执行文件绝对路径", text: $acpPath)
-                        Text("开麦时将运行此程序。只选择可信的本地程序，它会收到听写文字并按其自身权限运行。")
+                        Toggle(L("Live audio"), isOn: $liveMedia)
+                            .onChange(of: acpPath) { _, _ in liveMedia = false }
+                        Text(liveMedia ? L("Shares mic and background sounds with this agent. Desktop sharing also streams images.") : "开麦时将运行此程序。只选择可信的本地程序，它会收到听写文字并按其自身权限运行。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Button("设为语音 Agent") {
                             let name = URL(fileURLWithPath: acpPath).lastPathComponent
-                            chooseVoice(.managed(InstalledAgent(name: name, executable: acpPath, company: "ACP")))
+                            chooseVoice(.managed(InstalledAgent(name: name, executable: acpPath, company: "ACP", liveMedia: liveMedia)))
                         }.disabled(!acpPath.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: acpPath))
                     }.padding(.vertical, 12)
                 }
@@ -692,7 +695,13 @@ struct ModelSettingsView: View {
         case .native:
             note("麦克风声音和环境音直接发给「\(settings.provider)」。请先确认该模型支持音频输入。", symbol: "waveform")
         case .system:
-            note("在 Mac 上识别语音，仅使用转换后的文字。", symbol: "mic")
+            if settings.brain == .agent && settings.voiceRoute?.sendClips == true {
+                note(L("Send voice clips with text when supported. Background sound may be included."), symbol: "waveform")
+            } else if settings.brain == .agent && settings.voiceRoute?.liveMedia == true {
+                note(L("Shares mic and background sounds with this agent. Desktop sharing also streams images."), symbol: "waveform")
+            } else {
+                note("在 Mac 上识别语音，仅使用转换后的文字。", symbol: "mic")
+            }
             if settings.brain == .agent {
                 if AVCaptureDevice.authorizationStatus(for: .audio) == .denied ||
                    SFSpeechRecognizer.authorizationStatus() == .denied {

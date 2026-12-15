@@ -54,6 +54,8 @@ struct InstalledAgent: Sendable, Identifiable, Equatable {
     let name: String
     let executable: String
     let company: String
+    var liveMedia = false
+    var sendClips = false
     var id: String { name }
     static let other = InstalledAgent(name: "其他 Agent", executable: "", company: "MCP · stdio")
     static let known = [
