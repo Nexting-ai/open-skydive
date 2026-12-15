@@ -4,7 +4,9 @@
 
 <p align="center"><sub><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音指挥 [Codex、Claude Code](docs/session-link.md) 或[你自己的 Agent](docs/agent.md)。经你授权后，Agent 可以看屏、点击和打字。
+OpenSkydive 是给现有 Agent 加上**语音和电脑操作能力的开源模块（Harness）**。我们的目标是让你用任何 Agent 操作 Mac，都能像使用 Skydive 一样自然。选中 [Codex 或 Claude Code 的已有会话](docs/session-link.md)，直接说出需求，执行途中也可以改口。[其他 Agent 可以通过 MCP 或 ACP 接入](docs/agent.md)。
+
+OpenSkydive 负责收音、把语音转换成所选 Agent 能接收的格式，并在 Mac 上管理看屏、点击和输入。原来的 Agent 保留对话上下文，继续负责理解和决策。无需再启动一个大模型。
 
 <p align="center">
   <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="把封面换成雪山，标题居中，然后开始放映。">
@@ -36,25 +38,29 @@ Support/build-app && open .build/OpenSkydive.app
 | Codex、Claude Code | [新建或接续会话](docs/session-link.md#本机接续)，用语音[点击或输入](docs/session-link.md#本机快操作)。 |
 | 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
-实验选项支持[给 Codex 附上当句录音，以及向自定义 Agent 持续发送音频和画面](docs/live-agent.md)。两项默认关闭。
+**Agent 能听到什么？** 默认在本机听写，发送文字。Claude Code 目前接收文字和工具返回的图片。开启实验选项后，支持音频的 Codex 模型可以收到当句录音。实现实时扩展的自定义 ACP Agent 可以持续接收音频，另行授权后还可接收屏幕预览。[音频接入协议与隐私说明](docs/live-agent.md)。
+
+**操作有多快？** 在[真实会话后台测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results)中，支持的简单口令由本机执行，说完到点中虚拟目标约 620 毫秒。让模型看图决定点击位置需要数秒。[查看 170 毫秒目标、抢点反例和视觉反应测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency)。
 
 ## 与 OpenAI Skydive 对比
 
-[OpenAI Skydive](https://openai.com/index/meet-skydive/) 在 Mac 版 ChatGPT 中运行，模型持续观察屏幕。OpenSkydive 是独立的 Swift 应用，你可以离线使用本机口令，自选视觉模型，或直接修改[规划逻辑](Sources/AssistantCore/ChatPlanner.swift)。
-
-实时协作默认只预览。发送的截图可能覆盖整个主屏，停止无法撤回已经发出的输入。[权限与隐私](docs/GUIDE.zh-CN.md#权限与隐私)。
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) 将连续的屏幕视频和语音直接交给模型。OpenSkydive 根据所选 Agent 的接口传递信息。只支持文字的客户端需要先听写，支持录音附件的模型也未必能边听边推理。
 
 ## 架构与源码
 
 ```mermaid
 flowchart LR
-    A["语音或文字"] --> B["LiveLoop"]
-    B --> C["本机 OCR"]
-    B -->|同意发图| D["视觉模型"]
-    C --> E["预览"]
-    D --> E
-    E -->|确认| F["Mac 输入"]
+    A["麦克风"] --> B["语音检测和本机听写"]
+    B -->|支持的本机口令| C["本机执行器"]
+    B -->|其他指令| D["选定的 Agent 会话"]
+    A -->|可选的录音或音频流| D
+    D -->|工具请求| E["检查电脑操作权限"]
+    E -->|已授权的画面| D
+    C --> E
+    E -->|核对目标和焦点| F["在 Mac 上点击或输入"]
 ```
+
+开麦后，Agent 可能看到整个主屏。撤销电脑操作权限后仍可继续交谈。[权限与隐私](docs/GUIDE.zh-CN.md#权限与隐私)。
 
 你改口时，控制循环先更换本轮指令的标识，再取消旧任务。迟到的回复无法覆盖新建议。打字时，每输入一个字符都会重新检查指令标识和焦点。
 

@@ -4,7 +4,9 @@
 
 <p align="center"><sub><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive is an open-source alternative to OpenAI Skydive for macOS. Give [Codex, Claude Code](docs/session-link.md) or [your own agent](docs/agent.md) a voice command. With your permission, the agent can see the screen, click and type.
+OpenSkydive is an open-source **voice and computer-use harness for the agent you already use**. Our goal is to make controlling a Mac with any agent feel as natural as talking to Skydive. Pick a [Codex or Claude Code conversation](docs/session-link.md), speak, and change direction while it works. [Connect another agent](docs/agent.md) through MCP or ACP.
+
+OpenSkydive captures speech, passes it to the selected agent in a format it accepts, and handles screen access and input on the Mac. Your agent keeps its conversation and does the reasoning. No second language model is required.
 
 <p align="center">
   <img src="docs/floating-en.gif?v=voice-control" width="820" alt="Choose the mountains, center the title, and start the slideshow.">
@@ -36,25 +38,29 @@ With the mic on, the agent and its model can see your entire main display and co
 | Codex and Claude Code | [Start or resume a chat](docs/session-link.md#in-the-floating-bar). [Click and type by voice](docs/session-link.md#local-actions). |
 | Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
 
-Experimental options · [Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
+**What reaches the agent?** Local dictation sends text by default. With explicit opt-in, a compatible Codex model can receive a recording of each utterance. A custom ACP agent that implements the live extension can receive streaming audio and, with separate permission, screen previews. Claude Code currently gets the transcript and tool images. [Media formats, privacy and integration](docs/live-agent.md).
+
+**How fast is it?** In our [headless test with real sessions](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results), supported local commands hit a virtual target in about 620 ms after speech ended. Asking the model to interpret the board took seconds. Those timings cover different paths. [See the 170 ms goal, false starts and visual reaction tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency).
 
 ## OpenSkydive vs OpenAI Skydive
 
-[OpenAI Skydive](https://openai.com/index/meet-skydive/) runs inside ChatGPT for Mac with live screen context. OpenSkydive runs as a standalone Swift app. You can use local commands offline, choose a vision endpoint or change the planner in [source](Sources/AssistantCore/ChatPlanner.swift).
-
-Live mode defaults to preview. A shared image can include the entire main display. Stopping cannot undo input already sent. [Permissions and privacy](docs/GUIDE.md#permissions-and-privacy).
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) streams screen video and voice into its model. OpenSkydive adapts to each agent’s input and interruption capabilities. An agent that accepts text turns still needs a speech transcript. Attaching an audio clip does not give it continuous audio inference.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A["Voice or text"] --> B["LiveLoop"]
-    B --> C["Local OCR"]
-    B -->|Share a frame| D["Vision model"]
-    C --> E["Preview"]
-    D --> E
-    E -->|Approve| F["Mac input"]
+    A["Microphone"] --> B["Speech detection and dictation"]
+    B -->|Supported local command| C["Local executor"]
+    B -->|Other requests| D["Selected agent session"]
+    A -->|Optional clips or live audio| D
+    D -->|Tool request| E["Desktop access checks"]
+    E -->|Authorized images| D
+    C --> E
+    E -->|Check target and focus| F["Mac input"]
 ```
+
+The agent route can share the entire main display while listening. Revoke access to keep talking without desktop control. [Permissions and privacy](docs/GUIDE.md#permissions-and-privacy).
 
 When you change a command, the control loop replaces the turn ID before cancelling the old task. Late replies lose permission to update the current proposal. During typing, the app checks the turn and focus for each character.
 

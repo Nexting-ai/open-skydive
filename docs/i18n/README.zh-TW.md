@@ -10,7 +10,7 @@
 
 OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
-這個 OpenAI Skydive 開源替代方案支援本機指令，也能連接自選的視覺模型。你可以先確認按鈕位置，再批准點擊，輸入到一半也能改口。
+OpenSkydive 是為現有 Agent 加上語音輸入和 Mac 操作能力的開源模組。我們希望你用任何 Agent 都能像使用 Skydive 一樣自然。原本的 Agent 保留對話脈絡，預設收到聽寫文字。支援音訊的 Agent 也能在你啟用後接收錄音或音訊串流，不必另開一個語言模型。
 
 <p align="center">
   <img src="../floating-zh.gif?v=voice-control" width="820" alt="把封面換成雪山，標題置中，然後開始播放。">

@@ -10,7 +10,7 @@
 
 O OpenSkydive é um projeto independente, sem vínculo com a OpenAI.
 
-O OpenSkydive é uma alternativa de código aberto ao OpenAI Skydive. Use comandos locais ou conecte o modelo de visão de sua escolha. Confira onde o assistente vai clicar e mude a instrução enquanto ele digita.
+OpenSkydive é um módulo de código aberto que permite controlar o Mac por voz com o agente que você já usa. Queremos que usar qualquer agente seja tão natural quanto usar o Skydive. Seu agente mantém o contexto da conversa e recebe texto ou, se houver suporte e você ativar a opção, áudio. Não é preciso outro modelo de linguagem.
 
 <p align="center">
   <img src="../floating-en.gif?v=voice-control" width="820" alt="Escolher as montanhas, centralizar o título e iniciar a apresentação.">
