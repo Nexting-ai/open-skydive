@@ -1,4 +1,4 @@
-<h1 align="center">OpenSkydive</h1>
+<h1 align="center"><img src="docs/openskydive.png" width="36" height="36" align="middle" alt=""> OpenSkydive</h1>
 
 <p align="center"><strong>Bring Skydive to Any AI Agent.</strong></p>
 
