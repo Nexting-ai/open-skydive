@@ -7,7 +7,7 @@
 <p align="center"><strong>An open-source alternative to OpenAI Skydive for Mac.</strong><br>
 Find a button by name, preview a click, or change your mind while the assistant is typing.</p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#try-a-local-command">Local commands</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#faq">FAQ</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
+<p align="center"><a href="https://ericshang98.github.io/open-skydive/">Field notes</a> · <a href="https://ericshang98.github.io/open-skydive/interruption-tests/">Interruption tests</a> · <a href="#quick-start">Quick start</a> · <a href="#try-a-local-command">Local commands</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#faq">FAQ</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="310" alt="In Practice, the command click focus interrupts a note mid-sentence. The virtual Focus switch turns on and the unfinished note stays visible.">

@@ -1,0 +1,26 @@
+<svg viewBox="0 0 620 440" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#99cfff"/><stop offset=".84" stop-color="#f3faff"/></linearGradient>
+ <linearGradient id="wing" x2=".6" y2="1"><stop stop-color="#488bff"/><stop offset="1" stop-color="#123abd"/></linearGradient>
+ <g id="cloud" fill="white"><path d="M0 24q6-11 23-10 15-30 41-13 22-7 31 13 27-2 35 10Z"/><path d="M-12 31h70v2h-70zm84 0h21v2H72z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h620v440H0z"/>
+<circle cx="497" cy="101" r="54" fill="#fff6d3"/>
+<g opacity=".76"><use href="#cloud" x="24" y="100"/><use href="#cloud" x="448" y="155"/><use href="#cloud" transform="translate(113 240) scale(.56)"/></g>
+<path fill="#bccff0" d="M0 318l60-21 64 35 63-37 74 46 72-27 48 13 74-52 27 8 42-39 96 48v148H0Z"/>
+<path fill="#739fe4" d="M0 293l88 32 46 26 87 5 67 23 69-32 31 7 91-54 24 5 57-37 60-8v180H0Z"/>
+<path fill="#477ad5" d="M0 346l80 12 49 20 53-6 85 21 108-4 132-51 47-5 66-28v135H0Z"/>
+<path fill="#194ba5" d="M0 367l89 21 104 12 77 40H0Zm327 73 122-47 77-9 94-28v84Z"/>
+<path d="M17 195c125-15 81 137 171 129 88-8-36-124 89-49" stroke="#356dc9" stroke-width="2.2" stroke-dasharray="6 7" fill="none"/>
+<g transform="rotate(12 301 183)">
+<path d="M164 193l123 50m-76-78 76 78m-23-94 27 96m146-52-123 50m76-78-76 78m23-94-27 96" fill="none" stroke="#193861" stroke-width="1.9"/>
+<path d="M164 193C166 20 435 20 437 193Q417 165 390 173q-20-31-53-20-36-21-73 0-33-11-53 20-27-8-47 20Z" fill="url(#wing)"/>
+<path d="M164 193Q185 92 300 64q-80 24-89 109-27-8-47 20Zm273 0Q415 92 300 64q81 24 90 109 27-8 47 20Z" fill="#133ebc"/>
+<path d="M264 153q6-74 36-89 31 15 37 89-36-21-73 0Z" fill="#f6faff"/>
+<path d="M211 173Q230 88 300 64q-56 26-72 94Zm179 0Q371 88 300 64q56 26 72 94Z" fill="#84c6ff"/>
+<path d="M291 267l-8 19-24 7m51-26 1 18-17 14" fill="none" stroke="#112f5a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M284 238l17 15 16-16" fill="none" stroke="#fa6324" stroke-width="10" stroke-linecap="round"/>
+<rect x="287" y="247" width="27" height="29" rx="9" fill="#ff7029"/>
+<path d="M290 247l11 20 11-20m-23 23h24" fill="none" stroke="#123567" stroke-width="3"/>
+<circle cx="300" cy="235" r="11" fill="#142e55"/><path d="M290 234h12" stroke="#fff4dd" stroke-width="4" stroke-linecap="round"/>
+</g></svg>

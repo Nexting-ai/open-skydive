@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to build an interruptible Mac agent in Swift · OpenSkydive</title>
+<meta name="description" content="Follow a command through OpenSkydive’s Swift control loop, from a speech revision to a generation check just before keyboard input.">
+<link rel="canonical" href="https://ericshang98.github.io/open-skydive/interruptible-swift/">
+<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/interruptible-swift/">
+<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/interruptible-swift/">
+<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/interruptible-swift/">
+<meta property="og:title" content="How to build an interruptible Mac agent in Swift · OpenSkydive">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://ericshang98.github.io/open-skydive/interruptible-swift/">
+<meta property="og:description" content="Follow a command through OpenSkydive’s Swift control loop, from a speech revision to a generation check just before keyboard input.">
+<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/interruptible-swift/", "name": "How to build an interruptible Mac agent in Swift", "inLanguage": "en", "description": "Follow a command through OpenSkydive’s Swift control loop, from a speech revision to a generation check just before keyboard input.", "headline": "How to build an interruptible Mac agent in Swift", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+</head>
+<body>
+<nav><a class="brand" href="../"><img width="33" height="33" src="../icon.svg" alt="">OpenSkydive</a>
+<a class="wide" href="../#notes">Field notes</a>
+<a class="wide" href="../#start">Quick start</a>
+<a href="../zh/interruptible-swift/" hreflang="zh-Hans">中文</a>
+<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<main><article>
+<a class="return" href="../#notes">← All field notes</a>
+<header><span class="tag">Swift　 /　 2026.12.15</span>
+<h1>How to build an interruptible Mac agent in Swift</h1>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<p>A user says “stop” while a model is still proposing what to type. In OpenSkydive, every turn gets an identifier. A callback has to present the current identifier before it can change the proposal. The input device checks again as it types.</p>
+<h2 id="section-1">1. Retire the old command immediately</h2>
+<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L94-L106">LiveLoop.invalidate()</a> assigns a fresh UUID before it cancels the worker. It also clears the frozen image, draft and proposed action. This order matters when a worker finishes after cancellation.</p>
+<pre><code class="language-swift">// Inside invalidate()
+generation = UUID()
+worker?.cancel()
+worker = nil
+</code></pre>
+<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L174-L199">When a transcript changes</a>, the loop usually interrupts pending work immediately. With voice approval enabled, a partial match for the confirmation phrase gets special treatment so it can finish. Sharing an image still requires a separate button press.</p>
+<h2 id="section-2">2. Check both paths back into the UI</h2>
+<p>A streaming request produces fragments for display and a final action for review. Guarding only the final action leaves a way for stale words to appear under the new task. <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L279-L313">The stream handler</a> captures the identifier before starting the request and checks it on both paths.</p>
+<pre><code class="language-swift">// After awaiting the planner
+guard let self, self.generation == token else { return }
+try action.validate()
+</code></pre>
+<p>Try removing the fragment check in a disposable copy. Watch the draft assertion in the <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108">late reply test</a>. A leftover draft counts as a failure even if the keyboard never gets an event.</p>
+<h2 id="section-3">3. Consume approval before awaiting input</h2>
+<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L329-L348">approve()</a> requires a pending proposal, live input and a fresh image. It checks for a changed target and switches to <code>.executing</code> before starting asynchronous work. A second approval now finds the wrong phase and returns.</p>
+<p>The <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/OpenSkydive/MacDesktop.swift#L156-L175">Mac keyboard loop</a> verifies the current turn, checks the focused field and verifies again just before posting events. An interruption can stop the remaining characters. It cannot recall the prefix that has already reached an app.</p>
+<h2 id="section-4">4. Make the race reproducible</h2>
+<p>From the project root, run the two tests together. One deliberately delays the older reply. The other injects a transcript change during a simulated string of sixteen characters.</p>
+<pre><code class="language-bash">Support/swift-local test --filter 'lateNetworkCannotSupersedeNewPhrase|speechCanActBeforeFinalAndStopOrChangeMidTyping'
+</code></pre>
+<p>Expect two passes. A useful failure report includes the last accepted command, whether any old proposal appeared and which prefix was written. Use dummy text. <a href="../interruption-tests/">See the recorded runs</a>.</p>
+
+<aside>To cite this note, include the project owner, article URL and tested commit. <a href="https://ericshang98.github.io/open-skydive/interruptible-swift/">Article permalink</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<a class="next" href="../ocr-or-vision/">Next　Local OCR or a vision model for desktop automation? →</a>
+</article></main>
+<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>Independent project. Unaffiliated with OpenAI.</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+</body>
+</html>

@@ -7,7 +7,7 @@
 <p align="center"><strong>OpenAI Skydive 的开源替代方案，适用于 Mac。</strong><br>
 让助手圈出按钮，确认后再点。写到一半改了主意，也可以随时打断。</p>
 
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="#用自带的测试窗口试一次">本机口令</a> · <a href="#接入视觉模型">视觉模型</a> · <a href="#与-openai-skydive-对比">功能对比</a> · <a href="#常见问题">常见问题</a> · <a href="#用-nexting-远程管理-ai-智能体">Nexting</a></p>
+<p align="center"><a href="https://ericshang98.github.io/open-skydive/zh/">工程笔记</a> · <a href="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">中断实验</a> · <a href="#快速开始">快速开始</a> · <a href="#用自带的测试窗口试一次">本机口令</a> · <a href="#接入视觉模型">视觉模型</a> · <a href="#与-openai-skydive-对比">功能对比</a> · <a href="#常见问题">常见问题</a> · <a href="#用-nexting-远程管理-ai-智能体">Nexting</a></p>
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="310" alt="在虚拟桌面上写便签，中途切换指令后，指针转向专注开关，已输入的半句话保留下来。">

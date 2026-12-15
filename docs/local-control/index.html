@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to control your Mac without uploading screenshots · OpenSkydive</title>
+<meta name="description" content="Use OpenSkydive to point at a label with Apple Vision, preview a click and type into a disposable Mac window. See which permissions each step needs.">
+<link rel="canonical" href="https://ericshang98.github.io/open-skydive/local-control/">
+<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/local-control/">
+<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/local-control/">
+<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/local-control/">
+<meta property="og:title" content="How to control your Mac without uploading screenshots · OpenSkydive">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://ericshang98.github.io/open-skydive/local-control/">
+<meta property="og:description" content="Use OpenSkydive to point at a label with Apple Vision, preview a click and type into a disposable Mac window. See which permissions each step needs.">
+<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/local-control/", "name": "How to control your Mac without uploading screenshots", "inLanguage": "en", "description": "Use OpenSkydive to point at a label with Apple Vision, preview a click and type into a disposable Mac window. See which permissions each step needs.", "headline": "How to control your Mac without uploading screenshots", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+</head>
+<body>
+<nav><a class="brand" href="../"><img width="33" height="33" src="../icon.svg" alt="">OpenSkydive</a>
+<a class="wide" href="../#notes">Field notes</a>
+<a class="wide" href="../#start">Quick start</a>
+<a href="../zh/local-control/" hreflang="zh-Hans">中文</a>
+<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<main><article>
+<a class="return" href="../#notes">← All field notes</a>
+<header><span class="tag">Field guide　 /　 2026.12.15</span>
+<h1>How to control your Mac without uploading screenshots</h1>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<p>Choose <strong>实时协作 → 本机口令</strong> (Live → Local commands) in OpenSkydive. In this mode Apple Vision reads text on your Mac. You can point to a label without configuring a model endpoint. The app still needs to see your main display, so close sensitive windows first.</p>
+<h2 id="section-1">Start with a disposable target</h2>
+<p><a href="../#start">Build the app</a>, then run the following in a second terminal from the project directory. The <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Support/Target.swift">test window</a> has an Activate button and an empty field. Keep it on your main display.</p>
+<pre><code class="language-bash">Support/test-window
+</code></pre>
+<p>Use the keyboard for this exercise. The app UI and Live command verbs are Chinese. You can paste the examples below. The English label after the verb is exactly what appears in the test window.</p>
+<h2 id="section-2">Verify the boundary before typing</h2>
+<ol>
+<li>Leave real input off. Select <strong>同意读取主屏 · 仅预览</strong>. Grant screen recording access if prompted. Enter <code>指向 Activate</code>. A ring should appear. The test window should still say 等待点击 (waiting).</li>
+<li>Press <strong>停止</strong>. To try actual input, focus the test window, then return to OpenSkydive. Enable <strong>本次允许真实点击和打字</strong> for this session. macOS may request Accessibility access. Confirm the target app before continuing.</li>
+<li>Enter <code>点击 Activate</code>. Review the marker and choose <strong>确认执行这一步</strong> once. Wait for 已点击 (clicked). Only then enter <code>输入 Sky42</code> and approve again. Look for <code>matched</code> in the terminal.</li>
+<li>Press <strong>停止</strong> or Esc with the assistant focused. Close the test window to discard the sample text.</li>
+</ol>
+<h2 id="section-3">What if the ring is missing?</h2>
+<p>The <a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LiveLoop.swift#L214-L258">local command handler</a> requires one matching label. Check that the target is visible, stable and unique. If the foreground app changes, stop and restart with the disposable window. Avoid approving an uncertain target.</p>
+<h2 id="section-4">What stays local?</h2>
+<p><a href="https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Sources/AssistantCore/LocalGuidance.swift#L33-L46">Text recognition</a> uses the image on your Mac. Local commands need no model service. The separate streaming vision mode can send a full main-display image, including notifications, along with the task and history. Stay in local mode for this exercise.</p>
+<p>This walkthrough describes a manual test. The <a href="../interruption-tests/">published experiment</a> used a simulated device and an in-process text view. It does not certify real clicks in another app.</p>
+
+<aside>To cite this note, include the project owner, article URL and tested commit. <a href="https://ericshang98.github.io/open-skydive/local-control/">Article permalink</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<a class="next" href="../skydive-alternatives/">Next　OpenAI Skydive alternatives for Mac →</a>
+</article></main>
+<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>Independent project. Unaffiliated with OpenAI.</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+</body>
+</html>

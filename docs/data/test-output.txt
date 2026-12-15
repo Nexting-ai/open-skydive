@@ -1,0 +1,269 @@
+[simulated run 1]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.019 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.034 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.045 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.249 seconds.
+✔ Suite LiveLoopTests passed after 0.249 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.249 seconds.
+
+[loopback run 1]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=14ms complete=264ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.369 seconds.
+✔ Suite LiveLoopTests passed after 0.369 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.369 seconds.
+
+[simulated run 2]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.021 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.033 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.044 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.248 seconds.
+✔ Suite LiveLoopTests passed after 0.248 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.248 seconds.
+
+[loopback run 2]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=10ms complete=259ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.351 seconds.
+✔ Suite LiveLoopTests passed after 0.351 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.351 seconds.
+
+[simulated run 3]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.018 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.031 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.042 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.245 seconds.
+✔ Suite LiveLoopTests passed after 0.245 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.245 seconds.
+
+[loopback run 3]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=12ms complete=259ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.393 seconds.
+✔ Suite LiveLoopTests passed after 0.394 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.394 seconds.
+
+[simulated run 4]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.017 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.031 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.041 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.256 seconds.
+✔ Suite LiveLoopTests passed after 0.256 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.256 seconds.
+
+[loopback run 4]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=11ms complete=261ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.351 seconds.
+✔ Suite LiveLoopTests passed after 0.351 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.351 seconds.
+
+[simulated run 5]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.020 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.034 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.044 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.263 seconds.
+✔ Suite LiveLoopTests passed after 0.263 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.264 seconds.
+
+[loopback run 5]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=13ms complete=262ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.371 seconds.
+✔ Suite LiveLoopTests passed after 0.371 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.371 seconds.
+
+[simulated run 6]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.019 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.033 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.044 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.246 seconds.
+✔ Suite LiveLoopTests passed after 0.247 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.247 seconds.
+
+[loopback run 6]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=11ms complete=261ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.380 seconds.
+✔ Suite LiveLoopTests passed after 0.380 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.380 seconds.
+
+[simulated run 7]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.017 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.030 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.041 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.259 seconds.
+✔ Suite LiveLoopTests passed after 0.259 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.259 seconds.
+
+[loopback run 7]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=14ms complete=263ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.358 seconds.
+✔ Suite LiveLoopTests passed after 0.358 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.358 seconds.
+
+[simulated run 8]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.017 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.033 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.045 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.250 seconds.
+✔ Suite LiveLoopTests passed after 0.250 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.250 seconds.
+
+[loopback run 8]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=11ms complete=257ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.359 seconds.
+✔ Suite LiveLoopTests passed after 0.359 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.359 seconds.
+
+[simulated run 9]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.018 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.032 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.043 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.247 seconds.
+✔ Suite LiveLoopTests passed after 0.248 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.248 seconds.
+
+[loopback run 9]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=12ms complete=262ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.351 seconds.
+✔ Suite LiveLoopTests passed after 0.351 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.351 seconds.
+
+[simulated run 10]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() started.
+◇ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() started.
+◇ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() started.
+◇ Test lateNetworkCannotSupersedeNewPhrase() started.
+✔ Test changingTargetInvalidatesClickButNotUnrelatedMinorChanges() passed after 0.016 seconds.
+✔ Test streamRequiresOneFrozenFrameAndNeverExecutesADelta() passed after 0.030 seconds.
+✔ Test lateNetworkCannotSupersedeNewPhrase() passed after 0.041 seconds.
+✔ Test speechCanActBeforeFinalAndStopOrChangeMidTyping() passed after 0.254 seconds.
+✔ Suite LiveLoopTests passed after 0.255 seconds.
+✔ Test run with 4 tests in 1 suite passed after 0.255 seconds.
+
+[loopback run 10]
+◇ Test run started.
+↳ Testing Library Version: 2084
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite LiveLoopTests started.
+◇ Test localhostStreamIntoNativeTextView() started.
+Loopback SSE first=12ms complete=253ms
+✔ Test localhostStreamIntoNativeTextView() passed after 0.347 seconds.
+✔ Suite LiveLoopTests passed after 0.348 seconds.
+✔ Test run with 1 test in 1 suite passed after 0.348 seconds.

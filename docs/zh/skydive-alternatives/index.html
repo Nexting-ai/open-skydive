@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac 上有哪些 OpenAI Skydive 开源替代方案？ · OpenSkydive</title>
+<meta name="description" content="从任务、审核方式和平台选择三个开源桌面项目，区分两个都叫 OpenSkydive 的仓库。">
+<link rel="canonical" href="https://ericshang98.github.io/open-skydive/zh/skydive-alternatives/">
+<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/skydive-alternatives/">
+<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/skydive-alternatives/">
+<link rel="alternate" hreflang="x-default" href="https://ericshang98.github.io/open-skydive/skydive-alternatives/">
+<meta property="og:title" content="Mac 上有哪些 OpenAI Skydive 开源替代方案？ · OpenSkydive">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://ericshang98.github.io/open-skydive/zh/skydive-alternatives/">
+<meta property="og:description" content="从任务、审核方式和平台选择三个开源桌面项目，区分两个都叫 OpenSkydive 的仓库。">
+<meta property="og:image" content="https://ericshang98.github.io/open-skydive/practice.png">
+<link rel="icon" href="../../icon.svg">
+<link rel="stylesheet" href="../../style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "url": "https://ericshang98.github.io/open-skydive/zh/skydive-alternatives/", "name": "Mac 上有哪些 OpenAI Skydive 开源替代方案？", "inLanguage": "zh-Hans", "description": "从任务、审核方式和平台选择三个开源桌面项目，区分两个都叫 OpenSkydive 的仓库。", "headline": "Mac 上有哪些 OpenAI Skydive 开源替代方案？", "datePublished": "2026-12-15", "author": {"@type": "Organization", "name": "OpenSkydive contributors", "url": "https://github.com/ericshang98/open-skydive"}}</script>
+</head>
+<body>
+<nav><a class="brand" href="../"><img width="33" height="33" src="../../icon.svg" alt="">OpenSkydive</a>
+<a class="wide" href="../#notes">工程笔记</a>
+<a class="wide" href="../#start">快速开始</a>
+<a href="../../skydive-alternatives/" hreflang="en">English</a>
+<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<main><article>
+<a class="return" href="../#notes">← 全部文章</a>
+<header><span class="tag">项目对比　 /　 2026.12.15</span>
+<h1>Mac 上有哪些 OpenAI Skydive 开源替代方案？</h1>
+<div class="by">OpenSkydive contributors · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">ericshang98/open-skydive @ 23425d0</a></div></header>
+<p>先想清楚要验证的任务。开发者研究改口后旧指令会不会执行，需要读到控制循环。平时在几种操作系统间切换的人，更关心客户端支持哪些桌面环境。</p>
+<p><a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>运行在 ChatGPT 的 Mac 应用中，可用语音或文字交代任务，并在执行过程中改变方向。账号条件和权限请看<a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">官方设置指南</a>。</p>
+<h2 id="section-1">三个可查看源码的项目</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="数据表"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>适合尝试</th>
+<th>先核对这一点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a></td>
+<td>研究 Swift 助手如何处理迟到回复和本地 OCR。</td>
+<td>演练支持英文，实时本机口令使用中文动词。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/nafisfaysal/OpenSkydive/blob/31a802258e014d49736a31bfc43c8b57ef35be0b/README.md">nafisfaysal/OpenSkydive</a></td>
+<td>体验 Guide、Review 和 Assist 三种模式。</td>
+<td>Review 逐次确认桌面输入，Assist 允许基本导航。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/saadkamal/opensky/blob/388d47de5c195457b58e5c8b1df1779dd735cf38/README.md">saadkamal/opensky</a></td>
+<td>在 macOS、Windows 和 Linux 上尝试语音或文字操作。</td>
+<td>分别查看操作系统与连接方式的设置说明。</td>
+</tr>
+</tbody>
+</table></div>
+<p>两个项目都叫 OpenSkydive。本站介绍的是 <strong>ericshang98/open-skydive</strong>。上表依据 2026 年 12 月 15 日查阅的项目说明整理。我们没有运行另外两个客户端，也没有对它们做性能排名。</p>
+<h2 id="section-2">装好后用五分钟试一试</h2>
+<p>准备一个空白便签和一句无关紧要的话。先请助手指向标签，看看它有没有直接点击。接着让它输入这句话，中途改变口令。记下最后写入的字符，观察新动作是否需要确认。</p>
+<p>最后核对截图的去向。安装在本机的应用也可能调用远程模型。本项目的<a href="../local-control/">本机口令</a>无需模型密钥，可选的模型模式会逐张询问是否发送画面。</p>
+<h2 id="section-3">比较时应保留哪些信息？</h2>
+<p>记下仓库所有者、项目名、提交版本、操作系统、输入方式和确认设置。分别回答三个问题。旧动作是否停止？下一步是否等待审核？已经输入的文字能否撤回？</p>
+<p><a href="../interruption-tests/">复跑五组检查</a>可以看到前两个问题在代码中如何验证。取消动作会保留已写入的文字。</p>
+
+<aside>引用时请保留仓库所有者、本文链接和测试版本。 <a href="https://ericshang98.github.io/open-skydive/zh/skydive-alternatives/">本文固定链接</a> · <a href="https://github.com/ericshang98/open-skydive/tree/23425d0ded58352bca46afa9ca738cb64fc1a92b">23425d0</a></aside>
+<a class="next" href="../interruption-tests/">下一篇　用户改口后，Mac 助手还会执行旧指令吗？ →</a>
+</article></main>
+<footer><a href="https://github.com/ericshang98/open-skydive">ericshang98/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/ericshang98/open-skydive/blob/main/LICENSE">MIT</a></footer>
+</body>
+</html>
