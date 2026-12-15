@@ -54,6 +54,24 @@ Each line below is a separate example for `opensky_act`. Use a new frame ID for 
 
 These operations use the original six-input budget and reserve the last step so the session stays open for verification. Up to five clicks may be requested at a time. The harness cannot retract an input already sent. No further model call is needed between steps. The initial decision still waits for the selected agent.
 
+### Prepare for the next spoken request
+
+When you resume an existing Codex or Claude Code conversation with Quick actions, OpenSkydive looks up the local bridge as soon as the connection is ready and desktop control is enabled. This step reads connection metadata only. An idle listener waits for local socket events. The agent process and chat stay connected while each visual instruction uses a separate, short-lived input grant.
+
+For instance, “Check the Daily report” can produce this single call.
+
+```json
+{"frame_id":"<current>","action":"set_checked","ids":["c2"],"checked":true,"continue_ids":["c2","c4","c6"]}
+```
+
+Only `c2` may change now. The agent chooses up to 16 enabled, uniquely labelled checkboxes visible in that frame. It should choose ordinary options in the same group and exclude sensitive or destructive targets. That judgment belongs to the agent. Omit `continue_ids` or return an empty list to opt out. A proposal becomes usable only after the requested state is verified. The Mac retains a short-lived index of names and accessibility references in memory. It cannot replay the original grant or send an input from the index alone. No additional model is started.
+
+For at most 45 seconds, “Check the Weekly report” or “取消勾选周报” can resolve to an indexed control. The host requires a final on-device transcript, an explicit operation and an exact name, ignoring case, a leading English article and terminal punctuation. Pause-based legacy dictation cannot use the index. Every input still needs current desktop access, a newly authenticated request, the original app and focused window, a fresh observation and a verified accessibility target. A truncated scan, conflicting names or replacement of a known target can stop execution. Accessibility data only covers the supported roles the app exposes.
+
+The bridge checks the requested state after input. The bar shows a check mark for a verified result. A later agent turn can carry a brief status for the last local action. The local follow-up has no separate chat turn or image upload. An unmatched or expired request uses normal routing. Interruption, loss of access or a session change invalidates reuse. An issued click cannot be undone by cancellation.
+
+This optimization covers named checkbox state changes. New tasks, ambiguous language and other controls may still need the selected model. See the [four-request experiment](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results) for separate speech, agent and simulated-device timings.
+
 ## Implement the live extension
 
 The following wire contract is specific to OpenSkydive. It uses [ACP extension points](https://agentclientprotocol.com/protocol/extensibility) and MCP experimental capabilities. Ordinary [ACP audio blocks](https://agentclientprotocol.com/protocol/content) do not imply streaming support.

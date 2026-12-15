@@ -15,6 +15,14 @@ import AssistantCore
     private let app: AXUIElement
     private var bindings: [Binding] = []
     private var serial = 0
+    // A partial list may guide the agent but cannot establish a unique spoken name.
+    private(set) var complete = false
+
+    func validate(_ plan: VoiceBindings, phrase: String) throws {
+        guard complete, try plan.resolve(phrase, items: bindings.map(\.item)) != nil else {
+            throw CancellationError()
+        }
+    }
 
     // The single-use frame ID grants access. These short names only select
     // controls within the grant. Never recycle an ID for a replacement.
@@ -29,13 +37,23 @@ import AssistantCore
         app = AXUIElementCreateApplication(pid)
     }
 
+    func matches(pid: pid_t, window: AXUIElement) -> Bool {
+        self.pid == pid && CFEqual(self.window, window)
+    }
+
+    func keepOnly(_ ids: Set<String>) {
+        bindings.removeAll { !ids.contains($0.item.id) }
+    }
+
     func snapshot(bounds: CGRect) throws -> [WindowItem] {
+        complete = false
         let previous = bindings
         bindings = []
         let deadline = ContinuousClock.now + .milliseconds(60)
         try requireFocus()
         guard let frame = frame(of: window), frame.intersects(bounds) else { return [] }
         let visible = frame.intersection(bounds)
+        complete = true
         var next: [Binding] = []
         var queue = children(of: window, limit: maxNodes)
         var index = 0
@@ -43,7 +61,7 @@ import AssistantCore
             try Task.checkCancellation()
             let element = queue[index]
             index += 1
-            guard let role = scopedRole(of: element) else { continue }
+            guard let role = scopedRole(of: element) else { complete = false; continue }
             switch role {
             case kAXGroupRole, kAXTabGroupRole, kAXRadioGroupRole, kAXScrollAreaRole, kAXSplitGroupRole,
                  kAXToolbarRole, kAXTableRole, kAXRowRole, kAXCellRole, kAXListRole, kAXOutlineRole,
@@ -54,11 +72,12 @@ import AssistantCore
                 let id = previous.first { CFEqual($0.element, element) }?.item.id ?? nextID()
                 if let item = control(element, id: id, role: role, within: visible, at: nil, deadline: deadline) {
                     next.append(Binding(element: element, item: item))
-                }
+                } else if role == kAXCheckBoxRole { complete = false }
             default: continue
             }
         }
         try requireFocus()
+        complete = complete && index == queue.count && .now < deadline
         bindings = next
         return next.map(\.item)
     }
@@ -105,10 +124,11 @@ import AssistantCore
     private func children(of element: AXUIElement, limit: Int) -> [AXUIElement] {
         var result: CFArray?
         guard limit > 0, AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString,
-                                                       0, limit, &result) == .success,
-              let values = result as? [AnyObject] else { return [] }
+                                                       0, limit + 1, &result) == .success,
+              let values = result as? [AnyObject] else { complete = false; return [] }
+        if values.count > limit { complete = false }
         return values.prefix(limit).compactMap {
-            guard CFGetTypeID($0) == AXUIElementGetTypeID() else { return nil }
+            guard CFGetTypeID($0) == AXUIElementGetTypeID() else { complete = false; return nil }
             return ($0 as! AXUIElement)
         }
     }

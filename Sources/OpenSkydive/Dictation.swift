@@ -64,6 +64,7 @@ private final class AudioSink: @unchecked Sendable {
     private var prefix = ""
     @ObservationIgnored private var failure: (@MainActor (String) -> Void)?
     @ObservationIgnored private var continuous: ContinuousTurns?
+    var finalTranscriptsOnly: Bool { continuous?.requireFinal == true }
     @ObservationIgnored private var closeStream: (@MainActor () -> Void)?
     @ObservationIgnored private var legacySink: AudioSink?
     @ObservationIgnored private var round = UUID()

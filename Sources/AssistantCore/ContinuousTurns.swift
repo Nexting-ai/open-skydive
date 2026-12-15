@@ -4,7 +4,7 @@ import Foundation
 /// Speech sends cumulative hypotheses, including revisions to earlier words.
 /// The agent receives natural language, not a list of parsed desktop actions.
 @MainActor public final class ContinuousTurns {
-    private let requireFinal: Bool
+    public let requireFinal: Bool
     private let delay: Duration
     private let onSpeechBegan: @MainActor () -> Void
     private var began = false

@@ -19,6 +19,16 @@ import AssistantCore
     private var channel: LiveChannel?
     private var boundWindow: AXUIElement?
     private var windowElements: WindowElements?
+    private struct FollowUps {
+        let scope: UUID
+        let bindings: VoiceBindings
+        let elements: WindowElements
+        let ids: Set<String>
+    }
+    private var followUps: FollowUps?
+    private var bindingExpiry: Task<Void, Never>?
+    private var turnScope: UUID?
+    private var resolvingSpeech = false
     private var awaitingFirstAction = false
     private var activeHost: pid_t?
     private var frameSubscription: UUID?
@@ -48,6 +58,7 @@ import AssistantCore
                          desktopTicket: self.desktopTicket, liveTicket: self.liveTicket, desktopGoal: self.desktopTicket == nil ? nil : current.task)
     }, revoke: { [weak self] in
         self?.active?.task.cancel()
+        if self?.channel?.open == true { self?.clearFollowUps() }
         self?.ticket = nil
         self?.controller.stop()
         self?.lastTool = "已撤销"
@@ -180,6 +191,7 @@ import AssistantCore
         let params = rpc["params"] as? Object ?? [:]
         if method == "notifications/cancelled", let id = params["requestId"], active?.id == key(id) {
             active?.task.cancel()
+            clearFollowUps()
             controller.stop()
         }
         if initialized, method == "notifications/initialized", rpc["id"] == nil {
@@ -194,6 +206,7 @@ import AssistantCore
         if ready && method == "notifications/opensky/context" {
             var next = AgentIdentity()
             next.update(params)
+            if next.requiresRenewal(from: report) { clearFollowUps() }
             if next.requiresRenewal(from: report), controller.approved || desktopTicket != nil || ticket != nil {
                 active?.task.cancel()
                 controller.stop()
@@ -236,6 +249,10 @@ import AssistantCore
             lastTool = ["opensky_demo":"演练", "opensky_stop":"已停止", "opensky_observe":"观察", "opensky_act":"操作", "opensky_start":"请求访问"][name] ?? "已连接"
         }
         if name == "opensky_stop" {
+            // Normal tool completion releases the desktop grant, not the names
+            // indexed by its last verified action. In-flight work cannot survive a stop.
+            if active != nil || resolvingSpeech { clearFollowUps() }
+            controller.session.onLiveEnd = nil
             active?.task.cancel()
             controller.stop()
             send(id, Self.text("stopped")); return
@@ -245,7 +262,7 @@ import AssistantCore
                                   ["type": "text", "text": "OpenSkydive connection #" + controller.connectionCode]]])
             return
         }
-        guard active == nil else { failure(id, "Busy. Use opensky_status or opensky_stop."); return }
+        guard active == nil, !resolvingSpeech else { failure(id, "Busy. Use opensky_status or opensky_stop."); return }
         let task = Task { @MainActor in
             defer { active = nil }
             do {
@@ -329,12 +346,28 @@ import AssistantCore
             action.removeValue(forKey: "frame_id")
             if let name = action["action"] as? String, DesktopPolicy.names.contains(name) {
                 guard let link = channel else { throw AssistantError("Requires the current live desktop grant.") }
+                let extra = action.removeValue(forKey: "continue_ids")
                 let policy = try DesktopPolicy.parse(action)
+                var proposed: FollowUps?
+                if let extra {
+                    guard case .setChecked = policy, let ids = extra as? [String],
+                          ids.count <= VoiceBindings.limit, Set(ids).count == ids.count else {
+                        throw AssistantError("Invalid follow-up controls.")
+                    }
+                    // Future names are optional hints. They cannot change the action being executed.
+                    if let scope = turnScope, let elements = windowElements, elements.complete,
+                       let bindings = access.bindings(id: ticket, ids: ids) {
+                        proposed = FollowUps(scope: scope, bindings: bindings, elements: elements, ids: Set(ids))
+                    }
+                }
                 let receipt = try await access.perform(id: ticket, policy: policy, source: windowElements) { [weak self] in
                     guard let self, self.channel === link else { throw CancellationError() }
                     try self.checkLiveTurn()
                 }
+                guard channel === link else { throw CancellationError() }
                 try checkLiveTurn()
+                try Task.checkCancellation()
+                if let proposed { remember(proposed) }
                 return (try? observation(access, receipt: receipt)) ?? Self.text(receipt)
             }
             var following: [Position] = []
@@ -488,12 +521,15 @@ import AssistantCore
             props["ids"] = ["type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
                             "items":["type":"string","maxLength":64] as Object,
                             "description":"press: one visible control ID. set_checked: only the requested checkbox IDs from this frame."] as Object
+            props["continue_ids"] = ["type":"array","minItems":0,"maxItems":VoiceBindings.limit,"uniqueItems":true,
+                "items":["type":"string","maxLength":64] as Object,
+                "description":"For set_checked, nominate uniquely labelled enabled checkboxes in the same group for later explicit voice commands. No action on these IDs."] as Object
             props["checked"] = ["type":"boolean","description":"Required desired final state for set_checked."]
             props["region"] = ["type":"array","items":props["x"]!,"minItems":4,"maxItems":4,
                                "description":"follow: normalized [left,top,width,height] around one distinctive icon, including its edges."] as Object
             props["count"] = ["type":"integer","minimum":1,"maximum":5,
                               "description":"follow: explicit number of clicks. Only follow a moving icon if asked."] as Object
-            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked) and follow(region,count). Never mix actions. Check returned state."
+            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked,continue_ids) and follow(region,count). Never mix actions. Check returned state."
             schema["properties"] = props
             tools[index]["inputSchema"] = schema
         }
@@ -545,7 +581,7 @@ extension AgentServer {
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == request.pid,
                           CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), link.open else { continue }
                     try await liveTurn(link, request: request, host: host)
-                } catch { lastTool = "已停止" }
+                } catch { clearFollowUps(); lastTool = "已停止" }
             }
         }
     }
@@ -569,15 +605,47 @@ extension AgentServer {
               AXIsProcessTrusted() else { throw CancellationError() }
     }
 
+    private func clearFollowUps() {
+        bindingExpiry?.cancel()
+        bindingExpiry = nil
+        followUps = nil
+    }
+
+    private func remember(_ plan: FollowUps) {
+        clearFollowUps()
+        followUps = plan
+        bindingExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: VoiceBindings.lifetime) } catch { return }
+            self?.clearFollowUps()
+        }
+    }
+
     private func liveTurn(_ link: LiveChannel, request: LiveRequest, host: pid_t) async throws {
         let window = try focusedWindow(request.pid)
+        if let plan = followUps, plan.scope == request.scope, let phrase = request.phrase,
+           plan.bindings.recognizes(phrase), !plan.elements.matches(pid: request.pid, window: window) {
+            throw CancellationError()
+        }
         try controller.request(client: client, goal: "Live desktop", control: true)
         let grant = controller.requestID
         channel = link
         boundWindow = window
-        windowElements = WindowElements(pid: request.pid, window: window)
+        turnScope = request.scope
+        resolvingSpeech = true
+        if let plan = followUps, plan.scope == request.scope,
+           plan.elements.matches(pid: request.pid, window: window) {
+            windowElements = plan.elements
+        } else {
+            clearFollowUps()
+            windowElements = WindowElements(pid: request.pid, window: window)
+        }
         controller.session.stopOnTakeover = true
+        controller.session.onLiveEnd = { [weak self] in
+            // Escape, takeover, capture failure or a manual revoke while still linked.
+            if self?.channel?.open == true { self?.clearFollowUps() }
+        }
         defer {
+            controller.session.onLiveEnd = nil
             if controller.requestID == grant && !controller.task.isEmpty {
                 active?.task.cancel()
                 controller.stop()
@@ -585,12 +653,38 @@ extension AgentServer {
             controller.session.stopOnTakeover = false
             channel = nil
             boundWindow = nil
+            if let plan = followUps { plan.elements.keepOnly(plan.ids) }
             windowElements = nil
+            turnScope = nil
+            resolvingSpeech = false
             awaitingFirstAction = false
         }
         let access = try await openDesktop(target: request.pid, host: host, request: grant)
         try checkLiveTurn()
         guard let initial = controller.session.loop.latest else { throw CancellationError() }
+        if let plan = followUps, let phrase = request.phrase {
+            let rows = try currentControls()
+            if let policy = try plan.bindings.resolve(phrase, items: rows),
+               case .setChecked(_, let state) = policy {
+                try plan.elements.validate(plan.bindings, phrase: phrase)
+                let shot = try access.observe(items: rows)
+                _ = try await access.perform(id: shot.id, policy: policy, source: plan.elements) { [weak self] in
+                    guard let self, self.channel === link, self.followUps?.scope == plan.scope else {
+                        throw CancellationError()
+                    }
+                    try self.checkLiveTurn()
+                    try plan.elements.validate(plan.bindings, phrase: phrase)
+                }
+                try checkLiveTurn()
+                try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: state))
+                // Keep the socket open until the authenticated host consumes the receipt.
+                let limit = ContinuousClock.now + .seconds(2)
+                while link.open && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+                return
+            }
+        }
+        clearFollowUps()
+        resolvingSpeech = false
         func sendFrame() async throws {
             try checkLiveTurn()
             let items = try currentControls()
@@ -619,6 +713,7 @@ extension AgentServer {
                 updated = true
             }
         }
+        if controller.approved && !controller.session.loop.active { clearFollowUps() }
     }
 }
 

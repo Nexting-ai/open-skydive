@@ -204,9 +204,10 @@ extension InstalledAgent {
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var outbound: Task<Void, Never>?
     @ObservationIgnored private var next: String? {
-        didSet { nextClip = nil }
+        didSet { nextClip = nil; nextCanBind = false }
     }
     @ObservationIgnored private var nextClip: Data?
+    @ObservationIgnored private var nextCanBind = false
     private(set) var sentClip = false
     @ObservationIgnored private var codex: CodexVoice?
     @ObservationIgnored private var claude: ClaudeCodeVoice?
@@ -217,6 +218,7 @@ extension InstalledAgent {
     @ObservationIgnored private var revoking = false
     @ObservationIgnored private var discovery: Task<Void, Never>?
     @ObservationIgnored private var liveLink: LiveChannel?
+    @ObservationIgnored private var bindingScope = UUID()
     @ObservationIgnored private var frameTask: Task<Void, Never>?
     @ObservationIgnored private var preparingFrame = false
     @ObservationIgnored private var quickTurns = false
@@ -382,7 +384,28 @@ extension InstalledAgent {
         ready = true
         status = L("Listening")
         onReady?()
+        warmDiscovery()
         drain()
+    }
+
+    // Only discover local bridge metadata. No target, socket, frame or input grant
+    // is bound until a final visual instruction passes prepareFrame's checks.
+    private func warmDiscovery() {
+        guard quickTurns, ready, desktopAllowed, !inFlight, !revoking, discovery == nil,
+              codex?.acceptsScreen == true || claude != nil, let directory,
+              !directory.peers.contains(where: { $0.voiceOwner == owner }) else { return }
+        let generation = owner
+        discovery = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await directory.refresh(scan: false)
+            guard !Task.isCancelled, self?.owner == generation else { return }
+            self?.discovery = nil
+        }
+    }
+
+    private func cancelDiscovery() {
+        discovery?.cancel()
+        discovery = nil
     }
 
     // An energy rise is only a brake. It never grants access or sends text.
@@ -426,16 +449,8 @@ extension InstalledAgent {
         guard active else { return }
         heard = text
         if localInput || queuedLocal { stopLocalInput() }
-        // Warm discovery while the user speaks. Partial text cannot open
-        // the screen channel, reach a client or authorize input.
-        if quickTurns, ready, desktopAllowed, !inFlight, !revoking, Self.needsScreen(text),
-           let directory, !directory.peers.contains(where: { $0.voiceOwner == owner }), discovery == nil {
-            let generation = owner
-            discovery = Task { [weak self] in
-                await directory.refresh(scan: false)
-                if self?.owner == generation { self?.discovery = nil }
-            }
-        }
+        if Self.needsScreen(text) { warmDiscovery() }
+        else { cancelDiscovery() }
         if let session = selectedSession, let app = speechTarget,
            ready, desktopAllowed, !inFlight, !revoking, !demoOnly,
            SessionAction(text) != nil {
@@ -445,6 +460,7 @@ extension InstalledAgent {
         localID = UUID()
         next = nil
         if inFlight && !interrupting {
+            bindingScope = UUID()
             let preparing = preparingFrame
             endFrames()
             if preparing {
@@ -472,9 +488,11 @@ extension InstalledAgent {
 
     func stable(_ text: String) { stable(text, clip: nil) }
 
-    func stable(_ text: String, clip: Data?) {
+    func stable(_ text: String, clip: Data?, final: Bool = false) {
         guard active else { return }
         defer { speechTarget = nil }
+        let canBind = selectedSession != nil && Self.canIndex(text, final: final)
+        if !canBind { bindingScope = UUID() }
         guard VoiceReceiver.valid(text) else {
             stopLocalInput()
             next = nil
@@ -512,6 +530,7 @@ extension InstalledAgent {
         // mic still owns focus, bind only that launch to our own process.
         launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
         next = text
+        nextCanBind = canBind
         if route?.sendClips == true { nextClip = clip }
         drain()
     }
@@ -587,12 +606,15 @@ extension InstalledAgent {
                 _ = previous.activate()
             }
             checkConnection()
+            warmDiscovery()
         } else {
+            cancelDiscovery()
             stopLocalInput()
             speechTarget = nil
             target = nil
             launchFocus = nil
             localReceipt = ""
+            bindingScope = UUID()
             desktopAllowed = false
             grantedPeer = nil
             permitTask?.cancel()
@@ -662,7 +684,7 @@ extension InstalledAgent {
 
     private func drain() {
         guard ready, !inFlight, !revoking, let next else { return }
-        let clip = nextClip
+        let clip = nextClip, canBind = nextCanBind
         self.next = nil
         if queuedLocal {
             queuedLocal = false
@@ -686,18 +708,23 @@ extension InstalledAgent {
         localReceipt = ""
         let supported = quickTurns && (codex?.acceptsScreen == true || claude != nil)
         if supported, let virtualFrame, !desktopAllowed {
-            do { sendTurn(input, clip: clip, frame: try virtualFrame()) }
+            do { sendTurn(input, clip: clip, frame: try virtualFrame(), prepare: canBind) }
             catch { fail("Virtual screen failed.") }
         } else if supported, desktopAllowed, let target, target.isActive,
                   Self.needsScreen(next), let directory {
-            prepareFrame(input, clip: clip, target: target, directory: directory)
+            prepareFrame(input, phrase: canBind ? next : nil, clip: clip, target: target, directory: directory)
         } else {
+            bindingScope = UUID()
             sendTurn(input, clip: clip, frame: nil)
         }
     }
 
     // Only final, explicit visual commands can start sharing. Local commands
     // and launch-only requests have already returned before reaching drain.
+    static func canIndex(_ text: String, final: Bool) -> Bool {
+        final && needsScreen(text) && VoiceBindings.accepts(text)
+    }
+
     static func needsScreen(_ text: String) -> Bool {
         var phrase = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         for prefix in ["please ", "请帮我", "帮我", "请", "麻烦你"] where phrase.hasPrefix(prefix) {
@@ -708,9 +735,16 @@ extension InstalledAgent {
             .contains(where: phrase.hasPrefix)
     }
 
-    private func sendTurn(_ text: String, clip: Data?, frame: LiveFrame?) {
+    private func sendTurn(_ text: String, clip: Data?, frame: LiveFrame?, prepare: Bool = false) {
         guard inFlight, !interrupting else { return }
-        let input = frame.map { $0.context + "\n" + text } ?? text
+        let input = frame.map { frame in
+            let hint = prepare && !frame.controls.isEmpty ? """
+            \nContinuous voice mode: perform the requested change AND prepare an index of this group in one set_checked call.
+            Put only the current target in ids. In continue_ids list all ordinary, enabled, uniquely named checkboxes in its group (up to 16). Include siblings even though the user only named one. This list only indexes controls. Each later action needs its own explicit user instruction and access check.
+            Example: for three safe view filters A, B, C when asked to check B, use ids:["B"],checked:true,continue_ids:["A","B","C"]. Use actual frame IDs. Exclude sensitive, destructive and uncertain controls.
+            """ : ""
+            return frame.context + hint + "\n" + text
+        } ?? text
         guard let object = codex?.submit(input, pcm: clip, jpeg: frame?.jpeg)
                 ?? claude?.submit(input, jpeg: frame?.jpeg) ?? acp?.submit(input), !object.isEmpty else {
             fail("Agent 未接收本轮指令。")
@@ -738,7 +772,7 @@ extension InstalledAgent {
         preparingFrame = false
     }
 
-    private func prepareFrame(_ text: String, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory) {
+    private func prepareFrame(_ text: String, phrase: String?, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory) {
         let generation = owner
         preparingFrame = true
         frameTask = Task { [weak self] in
@@ -748,7 +782,8 @@ extension InstalledAgent {
                 self.desktopAllowed && self.target == app && app.isActive && !app.isHidden && !app.isTerminated &&
                 CGPreflightScreenCaptureAccess() && AXIsProcessTrusted()
             }
-            if !directory.peers.contains(where: { $0.voiceOwner == generation }) {
+            if let discovery { await discovery.value }
+            if !directory.peers.contains(where: { $0.voiceOwner == generation && !$0.busy }) {
                 await directory.refresh(scan: false)
             }
             guard current() else {
@@ -760,6 +795,7 @@ extension InstalledAgent {
                   let id = peer.connectionID, let process, process.isRunning,
                   VoiceProcess.ancestor(of: peer.pid, matching: { $0 == process.processIdentifier }) != nil else {
                 preparingFrame = false
+                bindingScope = UUID()
                 sendTurn(text, clip: clip, frame: nil)
                 return
             }
@@ -773,13 +809,30 @@ extension InstalledAgent {
                 liveLink = link
                 grantedPeer = peer
                 let updates = codex != nil
+                let follow = phrase != nil
+                let scope = self.bindingScope
                 try await link.write(LiveRequest(ticket: token.id, owner: generation, connection: id,
-                                                 pid: app.processIdentifier, updates: updates))
+                                                 pid: app.processIdentifier, updates: updates,
+                                                 scope: follow ? scope : nil, phrase: phrase))
                 let frame = try await link.read(LiveFrame.self, timeout: .seconds(6))
-                guard current(), link.open, !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
+                guard current(), link.open, self.bindingScope == scope else { throw CancellationError() }
+                if let checked = frame.verifiedState {
+                    guard let phrase, frame.jpeg.isEmpty, frame.controls.isEmpty else { throw CancellationError() }
+                    // No new model turn. Never resend a local input on a lost acknowledgement.
+                    self.localReceipt = "Last spoken checkbox request verified locally (checked=\(checked)). Do not repeat."
+                    self.answer = "✓ " + phrase
+                    self.status = L("Listening")
+                    self.watchdog?.cancel()
+                    self.directory?.awaitingDesktop = false
+                    self.inFlight = false
+                    self.endFrames()
+                    self.revokeOwned()
+                    return
+                }
+                guard !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
                 preparingFrame = false
                 desktopSharing = true
-                sendTurn(text, clip: clip, frame: frame)
+                sendTurn(text, clip: clip, frame: frame, prepare: follow)
                 // Claude gets fresh images as tool results. Do not enqueue a
                 // second uncorrelated Claude user turn while an action runs.
                 guard updates, let newer = try? await link.read(LiveFrame.self, timeout: .seconds(28)),
@@ -873,8 +926,7 @@ extension InstalledAgent {
 
     func stop() {
         endFrames()
-        discovery?.cancel()
-        discovery = nil
+        cancelDiscovery()
         virtualFrame = nil
         quickTurns = false
         stopLocalInput()
@@ -897,6 +949,7 @@ extension InstalledAgent {
             Task { try? await VoiceReceiver.deliver(#"{"kind":"stop","text":""}"#, to: peer, push: ticket) }
         }
         owner = UUID()
+        bindingScope = UUID()
         route = nil
         watchdog?.cancel(); reader?.cancel()
         watchdog = nil; reader = nil; outbound = nil

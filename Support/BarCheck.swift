@@ -365,8 +365,64 @@ import SwiftUI
         print("Mic access passed: both adapters, external isolation, sequential prompts, no repeats, recovery, revoke, stale owner and stop.")
     }
 
+    // No app, permissions or real client. Keep the listener hot across independent
+    // turn sockets, including a timeout, cancellation and synchronous EOF.
+    static func checkLiveSockets() async throws {
+        let receiver = VoiceReceiver()
+        defer { receiver.close() }
+        let ticket = try receiver.begin()
+        for turn in 0..<3 {
+            let connect = Task { @MainActor in try VoiceReceiver.connectLive(ticket, to: getpid()) }
+            let child = try await receiver.acceptLive(from: getpid())
+            defer { child.close() }
+            let host = try await connect.value
+            defer { host.close() }
+            do {
+                _ = try await host.read(LiveFrame.self, timeout: .milliseconds(10))
+                preconditionFailure("Unexpected data before the request")
+            } catch is CancellationError {}
+            let request = LiveRequest(ticket: ticket.id, owner: UUID(), connection: UUID(), pid: getpid(),
+                                      updates: false, scope: UUID(), phrase: "取消勾选日报")
+            try await host.write(request)
+            let incoming = try await child.read(LiveRequest.self)
+            precondition(incoming.scope == request.scope && incoming.phrase == request.phrase)
+            let original = turn == 0
+                ? LiveFrame(id: UUID(), jpeg: Data(repeating: UInt8(turn), count: 512000), rulers: false)
+                : LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: turn == 1)
+            let output = Task { try await child.write(original) }
+            let received = try await host.read(LiveFrame.self)
+            try await output.value
+            precondition(original.id == received.id && original.jpeg == received.jpeg)
+            precondition(original.verifiedState == received.verifiedState && received.controls.isEmpty)
+            let close = Task { @MainActor in
+                host.close()
+                precondition(!child.open)
+            }
+            do {
+                _ = try await host.read(LiveFrame.self)
+                preconditionFailure("Closed channel returned a frame")
+            } catch is CancellationError {}
+            await close.value
+        }
+        let waiting = Task { try await receiver.acceptLive(from: getpid()) }
+        await Task.yield()
+        waiting.cancel()
+        do {
+            _ = try await waiting.value
+            preconditionFailure("Cancelled listener accepted a channel")
+        } catch is CancellationError {}
+        let close = Task { @MainActor in receiver.close() }
+        do {
+            _ = try await receiver.acceptLive(from: getpid())
+            preconditionFailure("Closed listener accepted a channel")
+        } catch is CancellationError {}
+        await close.value
+        print("Live sockets passed: reuse, timeout, large frame, cancellation and immediate EOF.")
+    }
+
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == "--mcp" { AgentServer.run(); return }
+        if CommandLine.arguments.dropFirst().first == "--live-sockets-only" { try await checkLiveSockets(); return }
         _ = NSApplication.shared
         // Exercise the same standalone vector used by the packaged app. Rendering
         // stays in memory so an acceptance run never covers another window.
@@ -397,7 +453,7 @@ import SwiftUI
             let properties = schema["properties"] as! AgentServer.Object
             let action = properties["action"] as! AgentServer.Object
             precondition(action["enum"] as? [String] == ["click","type"] + (live ? DesktopPolicy.names : []))
-            for field in ["ids","checked","count","region","then_clicks"] {
+            for field in ["ids","checked","count","region","then_clicks","continue_ids"] {
                 precondition((properties[field] != nil) == live)
             }
         }
@@ -406,21 +462,14 @@ import SwiftUI
         precondition(VoiceAgent.needsScreen("Keep clicking the moving icon"))
         precondition(!VoiceAgent.needsScreen("不要勾选这一项"))
         precondition(!VoiceAgent.needsScreen("打开 Chrome"))
+        precondition(!VoiceAgent.needsScreen("check my code"))
+        precondition(!VoiceAgent.canIndex("勾选日报", final: false))
+        precondition(!VoiceAgent.canIndex("check my code", final: true))
+        precondition(!VoiceAgent.canIndex("勾旋日报", final: true))
+        precondition(VoiceAgent.canIndex("勾选日报", final: true))
+        precondition(VoiceAgent.needsScreen("Please check the Weekly Review"))
         precondition(!VoiceAgent.needsScreen("不要点击这里"))
-        let receiver = VoiceReceiver()
-        let ticket = try receiver.begin()
-        let hostLink = try VoiceReceiver.connectLive(ticket, to: getpid())
-        let child = try await receiver.acceptLive(from: getpid())
-        let original = LiveFrame(id: UUID(), jpeg: Data(repeating: 7, count: 512000), rulers: false)
-        let output = Task { try await child.write(original) }
-        let received = try await hostLink.read(LiveFrame.self)
-        try await output.value
-        precondition(original.id == received.id && original.jpeg == received.jpeg)
-        hostLink.close()
-        precondition(!child.open)
-        child.close()
-        receiver.close()
-        print("Live first frame passed: large frame, peer checks and immediate socket brake.")
+        try await checkLiveSockets()
         try await checkLiveIsolation()
         try await checkLiveMedia()
         try await checkMicAccess()

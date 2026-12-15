@@ -8,7 +8,42 @@ struct VoiceTicket: Codable, Equatable, Sendable {
     let path: String
 }
 
+/// Arm the kernel only when a nonblocking operation would wait. Dispatch owns
+/// a duplicate until cancellation completes, never a reused channel descriptor.
+@MainActor private final class LiveReadiness {
+    private var pending: AsyncStream<Void>.Continuation?
+
+    func cancel() { pending?.finish() }
+
+    func wait(_ fd: Int32, until deadline: ContinuousClock.Instant? = nil) async throws {
+        try Task.checkCancellation()
+        guard pending == nil else { throw CancellationError() }
+        let copy = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+        guard copy >= 0 else { throw AssistantError("Cannot monitor live socket.") }
+        let source = DispatchSource.makeReadSource(fileDescriptor: copy, queue: .main)
+        let (events, signal) = AsyncStream<Void>.makeStream()
+        pending = signal
+        source.setCancelHandler { Darwin.close(copy) }
+        source.setEventHandler { signal.finish() }
+        source.activate()
+        let timer = deadline.map { limit in
+            Task {
+                do { try await Task.sleep(until: limit, clock: .continuous) } catch { return }
+                signal.finish()
+            }
+        }
+        defer {
+            source.cancel()
+            timer?.cancel()
+            pending = nil
+        }
+        for await _ in events {}
+        try Task.checkCancellation()
+    }
+}
+
 @MainActor final class VoiceReceiver {
+    private let readiness = LiveReadiness()
     private var server: Int32 = -1
     private var bound: VoiceTicket?
 
@@ -58,6 +93,7 @@ struct VoiceTicket: Codable, Equatable, Sendable {
     }
 
     func close() {
+        readiness.cancel()
         if server >= 0 { Darwin.close(server); server = -1 }
         if let bound { unlink(bound.path); self.bound = nil }
     }
@@ -178,6 +214,8 @@ struct LiveFrame: Codable {
     let jpeg: Data
     let rulers: Bool
     var controls = ""
+    // A locally verified outcome never carries a screenshot or a model ticket.
+    var verifiedState: Bool? = nil
 
     var context: String {
         "OpenSkydive live desktop already open. frame_id=" + id.uuidString +
@@ -192,14 +230,20 @@ struct LiveRequest: Codable {
     let connection: UUID
     let pid: Int32
     let updates: Bool
+    var scope: UUID? = nil
+    var phrase: String? = nil
 }
 
 @MainActor final class LiveChannel {
+    private let readiness = LiveReadiness()
     private var descriptor: Int32
     fileprivate init(_ fd: Int32) { descriptor = fd }
 
     func close() {
         guard descriptor >= 0 else { return }
+        readiness.cancel()
+        // Deliver EOF immediately even if Dispatch is still releasing a duplicate.
+        shutdown(descriptor, SHUT_RDWR)
         Darwin.close(descriptor)
         descriptor = -1
     }
@@ -240,7 +284,8 @@ struct LiveRequest: Codable {
                 guard descriptor >= 0, ContinuousClock.now < deadline else { throw CancellationError() }
                 let n = recv(descriptor, &buffer, min(65536, count-result.count), 0)
                 if n > 0 { result.append(contentsOf: buffer.prefix(n)) }
-                else if n < 0 && (errno == EAGAIN || errno == EINTR) { try await Task.sleep(for: .milliseconds(8)) }
+                else if n < 0 && errno == EINTR { continue }
+                else if n < 0 && errno == EAGAIN { try await readiness.wait(descriptor, until: deadline) }
                 else { throw CancellationError() }
             }
             return result
@@ -253,12 +298,14 @@ struct LiveRequest: Codable {
 
 extension VoiceReceiver {
     func acceptLive(from pid: pid_t) async throws -> LiveChannel {
-        while server >= 0 {
+        guard let ticket = bound else { throw CancellationError() }
+        while server >= 0 && bound == ticket {
             try Task.checkCancellation()
             let fd = accept(server, nil, nil)
             if fd < 0 {
-                guard errno == EAGAIN || errno == EINTR else { throw CancellationError() }
-                try await Task.sleep(for: .milliseconds(25))
+                if errno == EINTR { continue }
+                guard errno == EAGAIN else { throw CancellationError() }
+                try await readiness.wait(server)
                 continue
             }
             guard Self.sameApp(fd, expected: pid) else { Darwin.close(fd); continue }

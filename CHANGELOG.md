@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Let a resumed Codex or Claude Code conversation index checkboxes during a verified action. Exact follow-up voice commands can use those controls for up to 45 seconds after rechecking the window, grant, identity and state.
+- Discover local bridge metadata when ready and wake on socket activity. The microphone session keeps one client process. Each authorized desktop request still opens a fresh, revocable channel.
+
 - In Quick actions, let the chosen Codex or Claude Code session select controls in the focused window and request a final checkbox state. Recheck identity and state after layout changes.
 - Follow a single distinctive moving icon locally for up to five requested clicks. Stop on a missing, ambiguous or repeated target.
 

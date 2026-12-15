@@ -44,6 +44,8 @@ Support/build-app && open .build/OpenSkydive.app
 
 **试用快速操作。** 连接前，在「语音」里打开「Codex 和 Claude Code 快速操作」。试着说“勾选日报、周报和月报”。如果应用提供了这些控件的信息，Agent 可以一次选好目标。OpenSkydive 会跳过已经勾选的项，列表重排后重新定位剩余选项，最后核对结果。对于外观独特的移动图标，也可以指定点击次数。
 
+**在同一个窗口接着说。** 开启快速操作后选一个已有的 Codex 或 Claude Code 会话。先说“勾选日报”，完成后再说“勾选周报”。Agent 第一次操作时可以标记同组复选框，标记最多保留 45 秒。后面明确说出动作和名称，本机会重新核对目标并检查结果，命中时省去一次模型等待。需要 macOS 26 以上的本机最终听写结果、能提供控件信息的应用，以及本次语音的桌面操作权限。[四句实测与失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results)。
+
 实验功能默认关闭。本次语音已授权桌面访问时，看屏指令可能立即把整个主屏画面、可见控件名称和状态发给所选 Agent。减少推理可能降低准确率。[共享范围和中断机制](docs/live-agent.md#quick-actions) · [后台实测](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies)。
 
 ## 与 OpenAI Skydive 对比

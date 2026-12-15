@@ -54,6 +54,13 @@ import Foundation
         return (id, sample.frame.jpeg)
     }
 
+    /// Resolve proposed names against the exact observation given to the agent.
+    /// The caller may retain the map only after that action succeeds.
+    public func bindings(id: String, ids: [String]) -> VoiceBindings? {
+        guard authorized, !executing, let ticket, ticket.id == id else { return nil }
+        return VoiceBindings(ids: ids, items: ticket.items)
+    }
+
     /// All coordinates must already be visible on one observation. No typing,
     /// navigation-dependent plans, automatic retries or new action budget.
     public func perform(id: String, action: Action, following: [Position] = [],

@@ -28,6 +28,7 @@ enum CaptureEncoder {
 
 @MainActor @Observable final class LiveSession {
     var stopOnTakeover = false
+    @ObservationIgnored var onLiveEnd: (@MainActor () -> Void)?
     let loop: LiveLoop
     private(set) var scope = InputScope(click: false, type: false)
     @ObservationIgnored private var lease: Int32 = -1
@@ -254,6 +255,7 @@ enum CaptureEncoder {
     }
 
     private func releaseResources() {
+        onLiveEnd?()
         if lease >= 0 { close(lease); lease = -1 }
         desktop.scope = InputScope()
         scope = InputScope(click: false, type: false)

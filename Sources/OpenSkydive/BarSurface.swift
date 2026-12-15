@@ -102,7 +102,7 @@ import SwiftUI
             onChange: { [weak self] in self?.talk.change($0) },
             onStable: { [weak self] in
                 guard let self, self.talk.owner == owner else { return }
-                self.talk.stable($0, clip: clips?.current)
+                self.talk.stable($0, clip: clips?.current, final: self.session.voice.finalTranscriptsOnly)
             },
             onStop: { [weak self] in self?.stop() },
             onFailure: { [weak self] reason in self?.stop(); self?.notice = reason })
