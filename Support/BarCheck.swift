@@ -389,7 +389,22 @@ import SwiftUI
             catch { print("FAIL", error.localizedDescription); exit(1) }
             return
         }
+        for live in [false, true] {
+            let tools = AgentServer.managedTools(live: live)
+            precondition(JSONSerialization.isValidJSONObject(tools))
+            let act = tools.first { $0["name"] as? String == "opensky_act" }!
+            let schema = act["inputSchema"] as! AgentServer.Object
+            let properties = schema["properties"] as! AgentServer.Object
+            let action = properties["action"] as! AgentServer.Object
+            precondition(action["enum"] as? [String] == ["click","type"] + (live ? DesktopPolicy.names : []))
+            for field in ["ids","checked","count","region","then_clicks"] {
+                precondition((properties[field] != nil) == live)
+            }
+        }
         precondition(VoiceAgent.needsScreen("请帮我点击右上角"))
+        precondition(VoiceAgent.needsScreen("勾选日报、周报和月报"))
+        precondition(VoiceAgent.needsScreen("Keep clicking the moving icon"))
+        precondition(!VoiceAgent.needsScreen("不要勾选这一项"))
         precondition(!VoiceAgent.needsScreen("打开 Chrome"))
         precondition(!VoiceAgent.needsScreen("不要点击这里"))
         let receiver = VoiceReceiver()

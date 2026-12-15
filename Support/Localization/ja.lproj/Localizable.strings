@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · 個別タスク";
 "New task for each step" = "ステップごとにリクエスト";
 "Quick actions for Codex and Claude Code (experimental)" = "Codex と Claude Code の高速操作（試験機能）";
-"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "次回の接続から、画面操作の指示と同時にメイン画面を送信し、最大3回のクリックをまとめることがあります。推論量が減り精度が下がる場合があります。";
+"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "再接続後、画面操作の指示と同時にメイン画面と表示中のコントロールの名前や状態が送信されることがあります。1 回の要求で最大 5 回クリックします。推論を減らすと精度が下がることがあります。";

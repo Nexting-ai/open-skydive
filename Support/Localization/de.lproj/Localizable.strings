@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · Eigene Aufgabe";
 "New task for each step" = "Eine Anfrage pro Schritt";
 "Quick actions for Codex and Claude Code (experimental)" = "Schnellaktionen für Codex und Claude Code (experimentell)";
-"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "Ab der nächsten Verbindung können Bildschirmanfragen sofort den Hauptbildschirm senden und bis zu drei Klicks bündeln. Weniger Nachdenken kann die Genauigkeit verringern.";
+"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "Nach dem erneuten Verbinden können visuelle Befehle sofort den Hauptbildschirm sowie Namen und Zustände sichtbarer Bedienelemente teilen. Bis zu fünf Klicks pro Anfrage. Weniger Nachdenken kann die Genauigkeit verringern.";

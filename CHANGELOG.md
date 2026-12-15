@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In Quick actions, let the chosen Codex or Claude Code session select controls in the focused window and request a final checkbox state. Recheck identity and state after layout changes.
+- Follow a single distinctive moving icon locally for up to five requested clicks. Stop on a missing, ambiguous or repeated target.
+
 - Include the first authorized main-display image in supported visual commands. Interrupting the command closes the local input channel before waiting for the client to stop.
 - Allow up to three independent visible clicks in one managed plan. Recheck the window, focus, target, session and observed feedback before continuing.
 - On a large screen change before the first action, Codex can receive one replacement image for the same turn. Claude Code receives subsequent images in tool results.

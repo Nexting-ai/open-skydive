@@ -6,12 +6,14 @@ import Foundation
     private let loop: LiveLoop
     private let scope: InputScope
     public private(set) var authorized = false
-    private var ticket: (id: String, sample: LiveSample)?
+    private var ticket: (id: String, sample: LiveSample, items: [WindowItem])?
+    private var executing = false
+    private var revision = 0
     public init(loop: LiveLoop, scope: InputScope = InputScope()) {
         self.scope = scope
         self.loop = loop
         loop.useContinuousModel()
-        loop.onInvalidate = { [weak self] in self?.ticket = nil }
+        loop.onInvalidate = { [weak self] in self?.ticket = nil; self?.revision += 1 }
         loop.onDisconnect = { [weak self] in self?.revoke() }
         loop.onFeedback = { _ in } // wait for an explicit new observation
     }
@@ -42,13 +44,13 @@ import Foundation
         }
     }
 
-    public func observe() throws -> (id: String, jpeg: Data) {
-        guard authorized, loop.phase == .ready, let sample = loop.latest else {
+    public func observe(items: [WindowItem] = []) throws -> (id: String, jpeg: Data) {
+        guard authorized, !executing, loop.phase == .ready, let sample = loop.latest else {
             throw AssistantError("尚未授权、已停止或正在执行。")
         }
         try sample.frame.requireFresh()
         let id = UUID().uuidString
-        ticket = (id, sample)
+        ticket = (id, sample, Array(items.prefix(48)))
         return (id, sample.frame.jpeg)
     }
 
@@ -56,11 +58,13 @@ import Foundation
     /// navigation-dependent plans, automatic retries or new action budget.
     public func perform(id: String, action: Action, following: [Position] = [],
                         validate: @escaping @MainActor () throws -> Void = {}) async throws -> String {
-        guard authorized, loop.live, loop.automatic, loop.phase == .ready,
+        guard authorized, !executing, loop.live, loop.automatic, loop.phase == .ready,
               let current = ticket, id == current.id else {
             throw AssistantError("需要本轮控制授权和最新的未使用画面编号。")
         }
         ticket = nil
+        executing = true
+        defer { executing = false }
         if case .done = action { throw AssistantError("仅支持单击或单行输入。") }
         try action.validate()
         try scope.validate(action)
@@ -122,6 +126,142 @@ import Foundation
         try Task.checkCancellation()
         guard loop.completedAction(token), authorized, loop.history.count == count + 1 else {
             throw AssistantError(loop.message + " 请重新检查实际结果，勿自动重试。")
+        }
+    }
+}
+
+extension AgentAccess {
+    public func perform(id: String, policy: DesktopPolicy, source: (any WindowSource)?,
+                        validate: @escaping @MainActor () throws -> Void = {}) async throws -> String {
+        guard authorized, !executing, loop.live, loop.automatic, loop.phase == .ready,
+              let observed = ticket, id == observed.id else { throw AssistantError("Expired frame or grant.") }
+        ticket = nil
+        executing = true
+        let prior = loop.inputGuard
+        defer { executing = false; loop.inputGuard = prior }
+        let original = observed.sample.frame
+        let budget = TaskLoop.maxActions - loop.history.count
+        func check() throws {
+            try Task.checkCancellation()
+            try original.requireFresh()
+            try validate()
+            guard authorized, loop.active, loop.live, loop.automatic, loop.phase == .ready else { throw CancellationError() }
+        }
+        try check()
+        var confirmed = 0
+        do {
+            switch policy {
+            case .press, .setChecked:
+                let ids: [String], desired: Bool?
+                switch policy {
+                case .press(let id): ids = [id]; desired = nil
+                case .setChecked(let list, let value): ids = list; desired = value
+                default: throw AssistantError("Invalid control request.")
+                }
+                guard let source, (1...5).contains(ids.count), Set(ids).count == ids.count else {
+                    throw AssistantError("Invalid control selection.")
+                }
+                func find(_ id: String, in rows: [WindowItem]) throws -> WindowItem {
+                    let matches = rows.filter { $0.id == id }
+                    guard matches.count == 1, let item = matches.first, item.enabled,
+                          desired == nil || (item.role == "checkbox" && item.checked != nil) else {
+                        throw AssistantError("Control missing, disabled or ambiguous.")
+                    }
+                    return item
+                }
+                let selected = try ids.map { try find($0, in: observed.items) }
+                func refreshed(_ item: WindowItem, in rows: [WindowItem]) throws -> WindowItem {
+                    let now = try find(item.id, in: rows)
+                    guard now.role == item.role, now.label == item.label else {
+                        throw AssistantError("Control identity changed.")
+                    }
+                    _ = try now.position(in: original.bounds)
+                    return now
+                }
+                // Validate the entire requested set before the first input.
+                var rows = try source.snapshot(bounds: original.bounds)
+                let checked = try selected.map { try refreshed($0, in: rows) }
+                let needed = checked.filter { desired == nil || $0.checked != desired }
+                guard needed.count < budget else { throw AssistantError("Insufficient steps left to verify this plan.") }
+                for item in needed {
+                    try check()
+                    let current = try refreshed(item, in: rows)
+                    if let desired, current.checked == desired { continue }
+                    let point = try current.position(in: original.bounds)
+                    let absolute = try point.point(in: original.bounds)
+                    guard let sample = loop.latest else { throw CancellationError() }
+                    loop.inputGuard = {
+                        try validate()
+                        try source.verify(current.id, at: absolute)
+                        try validate()
+                    }
+                    try scope.validate(.click(point))
+                    try await issue(.click(point), sample: sample)
+                    try check()
+                    if let desired {
+                        // One new scan verifies this step and locates the next one.
+                        rows = try source.snapshot(bounds: original.bounds)
+                        let after = try refreshed(item, in: rows)
+                        guard after.checked == desired else { throw AssistantError("Change not verified.") }
+                    }
+                    confirmed += 1
+                }
+                if let desired {
+                    try check()
+                    for item in selected {
+                        guard try refreshed(item, in: rows).checked == desired else {
+                            throw AssistantError("A checkbox changed again.")
+                        }
+                    }
+                    return "Verified \(selected.count) checkbox states. Clicks sent: \(confirmed)."
+                }
+                return "One control clicked. Inspect the resulting frame."
+            case .follow(let box, let count):
+                guard (1...5).contains(count), count < budget else { throw AssistantError("Invalid tracking budget.") }
+                let expected = revision
+                let tracker = try await Task.detached(priority: .userInitiated) {
+                    try VisualTracker(jpeg: original.jpeg, region: box)
+                }.value
+                guard revision == expected else { throw CancellationError() }
+                let priorTracking = loop.followsMovingTarget
+                loop.followsMovingTarget = true
+                defer { loop.followsMovingTarget = priorTracking }
+                var visited = [CGPoint]()
+                var last: Frame?
+                for _ in 0..<count {
+                    try check()
+                    guard let sample = loop.latest else { throw CancellationError() }
+                    if let last {
+                        guard sample.frame.capturedAt > last.capturedAt, sample.frame.jpeg != last.jpeg else {
+                            throw AssistantError("Missing screen update.")
+                        }
+                    }
+                    let token = revision
+                    let point = try await Task.detached(priority: .userInitiated) {
+                        try tracker.locate(in: sample.frame.jpeg)
+                    }.value
+                    try check()
+                    guard token == revision else { throw CancellationError() }
+                    let absolute = try point.point(in: original.bounds)
+                    guard !visited.contains(where: { hypot($0.x-absolute.x, $0.y-absolute.y) < 10 }) else {
+                        throw AssistantError("Stationary or repeated target.")
+                    }
+                    try scope.validate(.click(point))
+                    loop.inputGuard = { [weak self] in
+                        try validate()
+                        guard let self, self.loop.latest?.frame.jpeg == sample.frame.jpeg else {
+                            throw AssistantError("Screen changed during tracking.")
+                        }
+                    }
+                    try await issue(.click(point), sample: sample)
+                    visited.append(absolute)
+                    last = sample.frame
+                    confirmed += 1
+                }
+                return "Tracked clicks sent: \(confirmed). Inspect the resulting frame."
+            }
+        } catch {
+            throw AssistantError("Policy stopped after \(confirmed) completed steps. Further input may have been sent. Check current state and do not retry. " + error.localizedDescription)
         }
     }
 }

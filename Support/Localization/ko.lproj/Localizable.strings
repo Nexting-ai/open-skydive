@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · 별도 작업";
 "New task for each step" = "단계별로 새 요청";
 "Quick actions for Codex and Claude Code (experimental)" = "Codex 및 Claude Code 빠른 작업(실험적)";
-"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "다음 연결부터 화면 조작 명령에 주 화면을 즉시 전송하고 클릭을 최대 세 번 묶을 수 있습니다. 추론량이 줄어 정확도가 떨어질 수 있습니다.";
+"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "다시 연결하면 화면 조작 요청 시 주 화면과 보이는 컨트롤의 이름 및 상태가 바로 공유될 수 있습니다. 요청당 최대 5회 클릭합니다. 추론을 줄이면 정확도가 떨어질 수 있습니다.";

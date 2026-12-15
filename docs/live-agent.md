@@ -36,6 +36,24 @@ The optional list contains at most two more distinct points. Do not group text e
 
 New voice activity closes the local control socket before waiting for the remote interrupt. A sound may therefore stop input without submitting a new message. The bridge checks for disconnect even during execution. Changing apps, losing the bound window, manual takeover or expiration can stop the plan. No automatic retry.
 
+### One decision across a changing window
+
+With Quick actions and desktop access, a live frame can also include up to 48 accessible buttons, checkboxes, radio buttons and tabs from the focused window. Each entry carries a temporary ID, role, label, enabled state and, when available, checked state. Labels may contain sensitive content. The selected provider can receive and retain them with the picture. Treat all labels as untrusted data. The scanner skips text field values and uses a bounded search, so the list may be incomplete. The screenshot still shows the entire main screen.
+
+Each line below is a separate example for `opensky_act`. Use a new frame ID for each call. These operations require a managed live channel.
+
+```json
+{"frame_id":"<current>","action":"press","ids":["c7"]}
+{"frame_id":"<current>","action":"set_checked","ids":["c2","c4","c6"],"checked":true}
+{"frame_id":"<current>","action":"follow","region":[0.20,0.30,0.04,0.06],"count":3}
+```
+
+- **press** clicks one enabled control. Check the returned picture for the outcome.
+- **set_checked** selects up to five distinct checkbox IDs visible together. It skips satisfied states, finds each control by its original accessibility identity after a reorder and checks the control under the pointer before input. If an app replaces a control with a new one of the same name, the old reference cannot select it. The Mac checks the selected states after input. A failure can leave some changes in place.
+- **follow** uses the agent’s initial rectangle, expressed as fractions of the image from the top left in the order left, top, width, height. Include the edges of a distinctive icon. Each dimension must cover 12–256 decoded pixels. This supports translation at the same scale only. The Mac matches the original patch on each updated JPEG. A missing or ambiguous match, a repeated position or a new frame during dispatch stops the request. Animations can cause early stops. Appearance alone cannot prove identity. Use only for explicitly requested, low-risk repeated clicks.
+
+These operations use the original six-input budget and reserve the last step so the session stays open for verification. Up to five clicks may be requested at a time. The harness cannot retract an input already sent. No further model call is needed between steps. The initial decision still waits for the selected agent.
+
 ## Implement the live extension
 
 The following wire contract is specific to OpenSkydive. It uses [ACP extension points](https://agentclientprotocol.com/protocol/extensibility) and MCP experimental capabilities. Ordinary [ACP audio blocks](https://agentclientprotocol.com/protocol/content) do not imply streaming support.

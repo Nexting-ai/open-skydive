@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · 獨立任務";
 "New task for each step" = "每一步單獨請求";
 "Quick actions for Codex and Claude Code (experimental)" = "Codex 和 Claude Code 快速操作（實驗）";
-"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "下次連線起，視覺操作可能隨指令立即傳送主螢幕畫面，並一次規劃最多三次點擊。減少推理可能降低準確率。";
+"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "重新連線後，看畫面指令可能立即傳送主螢幕畫面、可見控制項名稱和狀態。一次請求最多執行五次點擊。減少推理可能降低準確率。";

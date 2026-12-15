@@ -703,8 +703,8 @@ extension InstalledAgent {
         for prefix in ["please ", "请帮我", "帮我", "请", "麻烦你"] where phrase.hasPrefix(prefix) {
             phrase.removeFirst(prefix.count)
         }
-        return ["点击","单击","点一下","点开","选择","选中","看一下屏幕","看看屏幕","把这个","把选中","把当前",
-                "click ","select ","look at the screen","change this ","edit this ","change the selected "]
+        return ["点击","单击","点一下","点开","选择","选中","勾选","取消勾选","连续点击","跟着点击","看一下屏幕","看看屏幕","把这个","把选中","把当前",
+                "click ","select ","check the ","uncheck ","keep clicking ","look at the screen","change this ","edit this ","change the selected "]
             .contains(where: phrase.hasPrefix)
     }
 

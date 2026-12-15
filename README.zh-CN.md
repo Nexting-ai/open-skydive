@@ -42,7 +42,9 @@ Support/build-app && open .build/OpenSkydive.app
 
 **操作有多快？** 在[真实会话后台测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results)中，支持的简单口令由本机执行，说完到点中虚拟目标约 620 毫秒。让模型看图决定点击位置需要数秒。[查看 170 毫秒目标、抢点反例和视觉反应测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency)。
 
-**试用快速操作。** 连接前，在「语音」里打开「Codex 和 Claude Code 快速操作」。本次语音已授权桌面访问时，看屏指令可随第一条消息发送主屏画面。两个 Agent 都能在同一窗口中一次规划最多三次独立点击。实验功能默认关闭，准确率可能下降。[画面共享与中断机制](docs/live-agent.md#quick-actions) · [后台实测](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-frames)。
+**试用快速操作。** 连接前，在「语音」里打开「Codex 和 Claude Code 快速操作」。试着说“勾选日报、周报和月报”。如果应用提供了这些控件的信息，Agent 可以一次选好目标。OpenSkydive 会跳过已经勾选的项，列表重排后重新定位剩余选项，最后核对结果。对于外观独特的移动图标，也可以指定点击次数。
+
+实验功能默认关闭。本次语音已授权桌面访问时，看屏指令可能立即把整个主屏画面、可见控件名称和状态发给所选 Agent。减少推理可能降低准确率。[共享范围和中断机制](docs/live-agent.md#quick-actions) · [后台实测](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies)。
 
 ## 与 OpenAI Skydive 对比
 

@@ -42,7 +42,9 @@ With the mic on, the agent and its model can see your entire main display and co
 
 **How fast is it?** In our [headless test with real sessions](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results), supported local commands hit a virtual target in about 620 ms after speech ended. Asking the model to interpret the board took seconds. Those timings cover different paths. [See the 170 ms goal, false starts and visual reaction tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency).
 
-**Try quick actions.** In Voice, enable **Quick actions for Codex and Claude Code** before connecting. During an authorized voice session, a visual command can send the main screen with the instruction. Both agents can plan up to three independent clicks on one window. This experiment can reduce accuracy. [How sharing and interruption work](docs/live-agent.md#quick-actions) · [Headless measurements](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-frames).
+**Try quick actions.** In Voice, enable **Quick actions for Codex and Claude Code** before connecting. Say “Check the daily, weekly and monthly reports.” When the app exposes those controls, the agent can name them once. OpenSkydive skips checked boxes, finds each remaining control again after a reorder and verifies the result. It can also follow a distinct moving icon for a specified number of clicks.
+
+This experiment defaults to off. During an authorized voice session, a visual request may send the entire main display and visible control labels and states to the selected agent. Lower reasoning effort may reduce accuracy. [Scope and interruption](docs/live-agent.md#quick-actions) · [Background tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies).
 
 ## OpenSkydive vs OpenAI Skydive
 

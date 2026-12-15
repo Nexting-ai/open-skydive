@@ -528,4 +528,4 @@
 "Codex · Separate task" = "Codex · Separate task";
 "New task for each step" = "New task for each step";
 "Quick actions for Codex and Claude Code (experimental)" = "Quick actions for Codex and Claude Code (experimental)";
-"On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy." = "On the next connection, visual commands may send the main screen immediately and group up to three clicks. Less reasoning may reduce accuracy.";
+"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy.";

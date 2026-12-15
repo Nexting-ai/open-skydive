@@ -18,6 +18,7 @@ import AssistantCore
     private var liveListener: Task<Void, Never>?
     private var channel: LiveChannel?
     private var boundWindow: AXUIElement?
+    private var windowElements: WindowElements?
     private var awaitingFirstAction = false
     private var activeHost: pid_t?
     private var frameSubscription: UUID?
@@ -325,6 +326,17 @@ import AssistantCore
             awaitingFirstAction = false
             try checkLiveTurn()
             var action = args
+            action.removeValue(forKey: "frame_id")
+            if let name = action["action"] as? String, DesktopPolicy.names.contains(name) {
+                guard let link = channel else { throw AssistantError("Requires the current live desktop grant.") }
+                let policy = try DesktopPolicy.parse(action)
+                let receipt = try await access.perform(id: ticket, policy: policy, source: windowElements) { [weak self] in
+                    guard let self, self.channel === link else { throw CancellationError() }
+                    try self.checkLiveTurn()
+                }
+                try checkLiveTurn()
+                return (try? observation(access, receipt: receipt)) ?? Self.text(receipt)
+            }
             var following: [Position] = []
             if let extra = action.removeValue(forKey: "then_clicks") {
                 guard channel != nil, let points = extra as? [Object], (1...2).contains(points.count) else {
@@ -341,7 +353,6 @@ import AssistantCore
                     following.append(position)
                 }
             }
-            action.removeValue(forKey: "frame_id")
             let data = try JSONSerialization.data(withJSONObject: action)
             let parsed = try Action.parse(String(decoding: data, as: UTF8.self))
             let connection = channel
@@ -358,16 +369,25 @@ import AssistantCore
         }
     }
 
+    private func currentControls() throws -> [WindowItem] {
+        guard let windowElements, let bounds = controller.session.loop.latest?.frame.bounds else { return [] }
+        try checkLiveTurn()
+        let items = try windowElements.snapshot(bounds: bounds)
+        try checkLiveTurn()
+        return items
+    }
+
     private func observation(_ access: AgentAccess, receipt: String? = nil) throws -> Object {
         if let activeHost, VoiceProcess.host() != activeHost || !controller.desktop.targetAvailable() {
             controller.stop()
             throw AssistantError("前台应用或语音会话已变化，已停止共享。")
         }
-        let frame = try access.observe()
+        let items = try currentControls()
+        let frame = try access.observe(items: items)
         let guided = voiceOwner != nil && CommandLine.arguments.last == "--rulers"
             ? VisualGuide.render(frame.jpeg) : nil
         let note = guided == nil ? "" : "\n" + VisualGuide.instruction
-        var content: [Object] = [["type":"text","text":"frame_id=" + frame.id + note],
+        var content: [Object] = [["type":"text","text":"frame_id=" + frame.id + note + WindowItem.context(items)],
                                  ["type":"image","mimeType":"image/jpeg","data":(guided ?? frame.jpeg).base64EncodedString()]]
         if let receipt { content.insert(["type":"text","text":receipt], at:0) }
         return ["content":content]
@@ -450,16 +470,30 @@ import AssistantCore
     // Never advertise or accept another blocking listener on this channel.
     private var availableTools: [Object] {
         guard voiceOwner != nil else { return Self.tools }
+        return Self.managedTools(live: liveTicket != nil)
+    }
+
+    static func managedTools(live: Bool) -> [Object] {
         var tools = Self.tools.filter { $0["name"] as? String != "opensky_listen" }
         if let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_start" }) {
             tools[index]["description"] = "Request the current voice task. To open an app only, use control with the exact command, e.g. Open Google Chrome. An opened app receipt ends the task without a screenshot. Never ask for a popup approval or retry a refusal."
         }
-        if liveTicket != nil, let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_act" }),
+        if live, let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_act" }),
            var schema = tools[index]["inputSchema"] as? Object, var props = schema["properties"] as? Object {
             let point: Object = ["type":"object","properties":["x":props["x"]!, "y":props["y"]!],
                                  "required":["x","y"], "additionalProperties":false]
             props["then_clicks"] = ["type":"array","minItems":1,"maxItems":2,"items":point,
                 "description":"Only with an attached live frame. Optional independent visible clicks on the SAME unchanged window. Never use for navigation, typing or dependent targets."] as Object
+            props["action"] = ["type":"string","enum":["click","type"] + DesktopPolicy.names] as Object
+            props["ids"] = ["type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
+                            "items":["type":"string","maxLength":64] as Object,
+                            "description":"press: one visible control ID. set_checked: only the requested checkbox IDs from this frame."] as Object
+            props["checked"] = ["type":"boolean","description":"Required desired final state for set_checked."]
+            props["region"] = ["type":"array","items":props["x"]!,"minItems":4,"maxItems":4,
+                               "description":"follow: normalized [left,top,width,height] around one distinctive icon, including its edges."] as Object
+            props["count"] = ["type":"integer","minimum":1,"maximum":5,
+                              "description":"follow: explicit number of clicks. Only follow a moving icon if asked."] as Object
+            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked) and follow(region,count). Never mix actions. Check returned state."
             schema["properties"] = props
             tools[index]["inputSchema"] = schema
         }
@@ -541,6 +575,7 @@ extension AgentServer {
         let grant = controller.requestID
         channel = link
         boundWindow = window
+        windowElements = WindowElements(pid: request.pid, window: window)
         controller.session.stopOnTakeover = true
         defer {
             if controller.requestID == grant && !controller.task.isEmpty {
@@ -550,6 +585,7 @@ extension AgentServer {
             controller.session.stopOnTakeover = false
             channel = nil
             boundWindow = nil
+            windowElements = nil
             awaitingFirstAction = false
         }
         let access = try await openDesktop(target: request.pid, host: host, request: grant)
@@ -557,10 +593,11 @@ extension AgentServer {
         guard let initial = controller.session.loop.latest else { throw CancellationError() }
         func sendFrame() async throws {
             try checkLiveTurn()
-            let shot = try access.observe()
+            let items = try currentControls()
+            let shot = try access.observe(items: items)
             let guided = CommandLine.arguments.last == "--rulers" ? VisualGuide.render(shot.jpeg) : nil
             guard let id = UUID(uuidString: shot.id) else { throw CancellationError() }
-            try await link.write(LiveFrame(id: id, jpeg: guided ?? shot.jpeg, rulers: guided != nil))
+            try await link.write(LiveFrame(id: id, jpeg: guided ?? shot.jpeg, rulers: guided != nil, controls: WindowItem.context(items)))
         }
         awaitingFirstAction = true
         try await sendFrame()
@@ -584,3 +621,5 @@ extension AgentServer {
         }
     }
 }
+
+extension WindowElements: WindowSource {}

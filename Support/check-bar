@@ -10,6 +10,6 @@ export CLANG_MODULE_CACHE_PATH="$PWD/.build/local/modules"
 inputs=("$bin/AssistantCore.o")
 if [[ ! -f "${inputs[0]}" ]]; then inputs=("$bin"/AssistantCore.build/*.swift.o); fi
 swiftc -target "$(uname -m)-apple-macosx14.0" -swift-version 6 -parse-as-library -I "$bin" "${inputs[@]}" \
-    Sources/OpenSkydive/{MacDesktop,GuideSession,Dictation,RealtimeMic,LiveSession,SessionControl,FloatingBar,BarSurface,ModelSettings,AgentSync,AgentVoice,AgentPanel,AgentServer,VoiceAgent,AgentTerminal}.swift \
+    Sources/OpenSkydive/{MacDesktop,GuideSession,Dictation,RealtimeMic,LiveSession,SessionControl,FloatingBar,BarSurface,ModelSettings,AgentSync,AgentVoice,AgentPanel,AgentServer,WindowElements,VoiceAgent,AgentTerminal}.swift \
     Support/{BarCheck,AcceptanceTarget,ManagedAccessCheck}.swift -o .build/BarCheck
 exec .build/BarCheck "$@"
