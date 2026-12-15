@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**Mac で使えるオープンソースの OpenAI Skydive 代替アプリです。** ボタンの名前を伝えて場所を確認し、クリックするかどうかを自分で決められます。入力の途中で指示を変えることもできます。
+**どの AI エージェントからでも Mac をリアルタイムで操作できる環境を目指しています。**
+
+OpenSkydive は、OpenAI Skydive の代わりに使えるオープンソースの Mac アプリです。ローカルコマンドを使うか、画像対応モデルを自分で選べます。クリック前に位置を確認でき、入力の途中でも指示を変更できます。
+
+バージョン 0.2.0 には、外部エージェントがデスクトップを操作するための MCP サーバーや CLI はまだありません。 [連携の進捗（英語）](../../README.md#bring-your-own-agent)
 
 Swift と SwiftUI で開発した試作版です。画面は簡体字中国語のため、以下の手順では実際のボタン名を併記しています。
 

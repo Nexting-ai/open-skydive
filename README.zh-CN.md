@@ -4,17 +4,46 @@
   <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<p align="center"><strong>OpenAI Skydive 的开源替代方案，适用于 Mac。</strong><br>
-让助手圈出按钮，确认后再点。写到一半改了主意，也可以随时打断。</p>
+<p align="center"><strong>我们的目标是让任何 AI Agent 都能实时操作 Mac。</strong><br>
+先让助手指出按钮，核对后再点。即使已经开始打字，你也可以随时改口。</p>
 
-<p align="center"><a href="https://ericshang98.github.io/open-skydive/zh/">工程笔记</a> · <a href="https://ericshang98.github.io/open-skydive/zh/interruption-tests/">中断实验</a> · <a href="#快速开始">快速开始</a> · <a href="#用自带的测试窗口试一次">本机口令</a> · <a href="#接入视觉模型">视觉模型</a> · <a href="#与-openai-skydive-对比">功能对比</a> · <a href="#常见问题">常见问题</a> · <a href="#用-nexting-远程管理-ai-智能体">Nexting</a></p>
+OpenSkydive 是面向 macOS 的 **OpenAI Skydive 开源替代方案**。我们希望你继续用熟悉的 Agent，让它保留原来的任务和对话，把看屏幕、听你改口和操作电脑交给 OpenSkydive。
+
+**现在就能用** · 在 Mac 应用里用语音或键盘下达本机口令，或接入自己选择的视觉模型。[让外部 Agent 直接调用](#接入你自己的-agent)是下一步目标。
+
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="#接入你自己的-agent">Agent 接入进度</a> · <a href="#与-openai-skydive-对比">功能对比</a> · <a href="#接入视觉模型">视觉模型</a> · <a href="https://ericshang98.github.io/open-skydive/zh/">工程笔记</a> · <a href="#用-nexting-远程管理-ai-智能体">Nexting</a></p>
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="310" alt="在虚拟桌面上写便签，中途切换指令后，指针转向专注开关，已输入的半句话保留下来。">
   <br><em>还没写完 Saturday，助手就收到新口令，转去打开虚拟专注开关。</em>
 </p>
 
-OpenSkydive 是用 Swift 和 SwiftUI 开发的 macOS 原生桌面助手原型。它可以在本机识别屏幕文字，接受语音或键盘指令，每次真实点击和输入前都会请你确认。常用口令可以离线运行，复杂任务可以接入视觉模型。
+## 接入你自己的 Agent
+
+设想你的编程 Agent 刚写好一个 Mac 应用。你让它测试设置页，发现它圈出了“重置”，赶紧说“等等，点旁边那个”。原来的点击立即失效，Agent 知道你刚才打断了它，你们可以接着原来的对话继续测试。
+
+这是我们想实现的协作方式。**OpenSkydive 0.2.0** 的接入进度见下表。
+
+| 谁发起操作 | 当前进度 |
+| --- | --- |
+| 你用语音或键盘下指令 | [本机口令](#用自带的测试窗口试一次)用本地 OCR 查找文字。可以先指向、确认后点击，也可以中途打断输入。无需模型密钥。 |
+| OpenSkydive 向模型询问下一步 | [选择兼容的视觉模型接口](#接入视觉模型)。你逐张检查并同意发送截图，再单独确认点击或输入。 |
+| 外部 Agent 调用 OpenSkydive | **计划中。** 此版本尚未提供 MCP 服务或控制桌面的命令行接口。计划接入的客户端包括 Codex、Claude Code 和 OpenClaw。 |
+
+**改口后，旧回复还会触发打字吗？** 在 [10 次模拟改口实验](https://ericshang98.github.io/open-skydive/zh/interruption-tests/)中，旧请求每次都返回了有效的打字指令，模拟设备执行旧指令的次数为零。[查看 Swift 测试](https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) · [下载实验记录](https://ericshang98.github.io/open-skydive/data/results.csv)
+
+## 与 OpenAI Skydive 对比
+
+两者都能在任务中途打断。对开发者来说，主要区别在于任务从哪里发起、哪些环节可以自己修改。
+
+| | OpenSkydive 0.2.0 | OpenAI Skydive |
+| --- | --- | --- |
+| 从哪里开始 | 用 [MIT 许可的源码](LICENSE)构建独立 Mac 应用。 | 用符合条件的账号，在 Mac 版 ChatGPT 中打开 Skydive。 |
+| 谁决定下一步 | 离线使用本机口令，自选视觉模型接口，或直接修改 [Swift 规划逻辑](Sources/AssistantCore/ChatPlanner.swift)。 | 用语音或文字给 ChatGPT 交代任务。 |
+| 模型能看到什么 | 本机 OCR 无需调用模型。每次视觉请求附一张你同意发送的 JPEG、任务和动作历史。 | 模型通过实时桌面视频持续观察屏幕。 |
+| 什么时候会动手 | 默认只预览。本次会话启用真实输入后，每次点击或输入短文本都要确认。 | 可以中途干预，执行部分操作前会请用户确认。 |
+
+OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 [Mac 使用指南](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)。OpenSkydive 独立于 ChatGPT 运行。
 
 ## 快速开始
 
@@ -111,16 +140,6 @@ open .build/OpenSkydive.app
 
 当前只支持本机 Mac 主屏上的单击和短文本输入。窗口、焦点和屏幕内容都可能变化，模型也可能被画面里的文字误导。请用无敏感信息的测试窗口，避免处理密码、支付、删除和对外发送等操作。
 
-## 与 OpenAI Skydive 对比
-
-| | OpenSkydive 0.2.0 | OpenAI Skydive |
-| --- | --- | --- |
-| 怎么开始 | 从源码构建 Mac 应用。本机口令无需 ChatGPT 账号或 API 密钥。 | 用符合条件的账号，在 Mac 版 ChatGPT 桌面应用中打开 Skydive。 |
-| 模型能看到什么 | 可在本机识别文字。使用视觉模型时，每次请求只附一张你同意发送的截图。 | 模型通过实时桌面视频持续观察屏幕。 |
-| 什么时候会动手 | 默认只预览。本次启用真实输入后，每次点击或输入短文本都要确认。 | 可以中途打断，执行部分操作前会暂停让用户检查。 |
-
-OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 [Mac 使用指南](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)。OpenSkydive 独立运行，不会打开或控制你的 ChatGPT 会话。
-
 ## 常见问题
 
 ### 支持哪些语言？
@@ -166,7 +185,9 @@ Support/check-live
 
 ## 后续方向与贡献
 
-目前最需要验证的是不同视觉模型的兼容性、独立测试窗口里的真实键鼠输入，以及用户打断后多久能停止打字。
+下一个目标是打通外部 Agent 的一次完整调用。Agent 请求预览，等待你的决定，再收到明确的执行结果。它应该能区分已完成、已拒绝和输入中途被打断。即使旧回复迟到，已取消的动作也不能重新开始。
+
+测试接入时，请注明客户端版本、连接方式，以及你接管后 Agent 收到了什么结果。也欢迎提交视觉模型兼容性报告和打断后的停止耗时。
 
 欢迎[提交测试结果或问题](https://github.com/ericshang98/open-skydive/issues)。请附上 macOS 和 Swift 版本、所用页签、复现步骤和实际结果。公开前请移除令牌、个人信息和敏感截图。
 

@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**Une alternative open source à OpenAI Skydive sur Mac.** À la voix ou au clavier, demandez à l’assistant de vous montrer un bouton avant de cliquer. Vous pouvez changer de consigne en pleine saisie.
+**Notre objectif est de permettre à tout agent IA de piloter un Mac en temps réel.**
+
+OpenSkydive est une alternative open source à OpenAI Skydive. Utilisez des commandes locales ou choisissez votre modèle de vision. Vérifiez la cible avant de cliquer et changez de consigne en pleine saisie.
+
+La version 0.2.0 ne propose pas encore de serveur MCP ni d’interface en ligne de commande pour piloter le Mac depuis un agent externe. [État des intégrations en anglais](../../README.md#bring-your-own-agent)
 
 Ce prototype est écrit en Swift et SwiftUI. L’interface est en chinois simplifié. Les libellés ci-dessous reprennent ceux de l’application pour vous aider à vous repérer.
 

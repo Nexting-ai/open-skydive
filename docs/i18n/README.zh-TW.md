@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**OpenAI Skydive 的開源替代方案，適用於 Mac。** 用語音或鍵盤請助手找出按鈕，確認後再點。打字到一半也能改口。
+**我們希望讓任何 AI Agent 都能即時操作 Mac。**
+
+這個 OpenAI Skydive 開源替代方案支援本機指令，也能連接自選的視覺模型。你可以先確認按鈕位置，再批准點擊，輸入到一半也能改口。
+
+0.2.0 版尚未提供讓外部 Agent 直接操作桌面的 MCP 伺服器或命令列介面。 [查看整合進度（英文）](../../README.md#bring-your-own-agent)
 
 這是以 Swift 和 SwiftUI 開發的原型。應用程式介面為簡體中文，以下保留畫面上的按鈕名稱，方便對照。
 

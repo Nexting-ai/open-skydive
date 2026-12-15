@@ -4,17 +4,46 @@
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<p align="center"><strong>An open-source alternative to OpenAI Skydive for Mac.</strong><br>
-Find a button by name, preview a click, or change your mind while the assistant is typing.</p>
+<p align="center"><strong>Building real-time computer use for any AI agent.</strong><br>
+Ask your Mac to point to a button. Check where it will click. Change your mind while it types.</p>
 
-<p align="center"><a href="https://ericshang98.github.io/open-skydive/">Field notes</a> · <a href="https://ericshang98.github.io/open-skydive/interruption-tests/">Interruption tests</a> · <a href="#quick-start">Quick start</a> · <a href="#try-a-local-command">Local commands</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#faq">FAQ</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
+OpenSkydive is an **open-source alternative to OpenAI Skydive for macOS**. Our goal is to let the agent you already use keep its task and conversation while OpenSkydive handles screen access, voice corrections and desktop input.
+
+**Available today** · Run the Mac app with local voice or keyboard commands or connect a vision model you choose. [Direct control from external agents](#bring-your-own-agent) is planned.
+
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#bring-your-own-agent">Agent support</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="https://ericshang98.github.io/open-skydive/">Field notes</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="310" alt="In Practice, the command click focus interrupts a note mid-sentence. The virtual Focus switch turns on and the unfinished note stays visible.">
   <br><em>In Practice, “click focus” interrupts the note and leaves the last word unfinished.</em>
 </p>
 
-OpenSkydive is a native Swift and SwiftUI prototype for **local, real-time computer use on macOS**. It recognizes text on your screen, takes voice or keyboard commands, and asks before each real click or text entry. You can use it offline or connect a vision model.
+## Bring your own agent
+
+Imagine your coding agent has just built a Mac app. You ask it to test the settings screen. It highlights **Reset**. You say, “Wait, the other button.” OpenSkydive cancels the pending click and tells your agent you interrupted it. You keep working in the same conversation.
+
+That’s the workflow we’re building. Here’s where things stand in **OpenSkydive 0.2.0**.
+
+| Who starts the action? | What works today |
+| --- | --- |
+| You, by voice or keyboard | [Local commands](#try-a-local-command) use on-device OCR to find a label. Preview a target, approve a click or interrupt typing. No model key required. |
+| OpenSkydive, asking a model for a suggestion | [Choose a compatible vision endpoint](#connect-a-vision-model). You review each screenshot before it leaves the app and approve the resulting click or text entry separately. |
+| An external agent calling OpenSkydive | **Planned.** Version 0.2.0 has no MCP server or command-line interface (CLI) for desktop control. Codex, Claude Code and OpenClaw are integration targets. |
+
+**What happens to a late reply?** In [ten simulated interruptions](https://ericshang98.github.io/open-skydive/interruption-tests/), the old request returned a valid typing action every time. The test device executed it zero times. [Read the Swift test](https://github.com/ericshang98/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) or [download the observations](https://ericshang98.github.io/open-skydive/data/results.csv).
+
+## OpenSkydive vs OpenAI Skydive
+
+Both let you interrupt a task. The biggest difference for developers is where the task runs and what you can change.
+
+| | OpenSkydive 0.2.0 | OpenAI Skydive |
+| --- | --- | --- |
+| Where you start | Build the standalone Mac app from [MIT-licensed source](LICENSE). | Open Skydive inside ChatGPT for Mac with an eligible account. |
+| How the next step is chosen | Use local commands offline, choose a vision endpoint or modify the [Swift planner](Sources/AssistantCore/ChatPlanner.swift). | Give ChatGPT a task by voice or text. |
+| What the model sees | Local OCR needs no model request. Each vision request includes one approved JPEG, the task and its action history. | A live desktop video feed gives the model continuous screen context. |
+| Who approves input | Preview is the default. Enable real input for the session and confirm each click or short text entry. | You can intervene during a task. Skydive asks for confirmation before certain actions. |
+
+See OpenAI’s [announcement](https://openai.com/index/meet-skydive/) and [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). OpenSkydive runs independently of ChatGPT.
 
 ## Quick start
 
@@ -111,16 +140,6 @@ Screenshots cover the **entire main display**. The assistant excludes its window
 
 **Stopping cannot undo clicks, typing or network requests already sent.** Real input is limited to single clicks and short text on the local Mac's main display. Focus can move, windows can change and on-screen text can mislead a model. Use a disposable test window. Avoid passwords, payments, deletions and sending messages.
 
-## OpenSkydive vs OpenAI Skydive
-
-| | OpenSkydive 0.2.0 | OpenAI Skydive |
-| --- | --- | --- |
-| Getting started | Build this Mac app from source. Local commands require no ChatGPT account or API key. | Open Skydive in the ChatGPT desktop app for Mac with an eligible account. |
-| Screen context | Local text recognition or one approved JPEG per model request. | A live desktop video feed gives the model continuous context. |
-| Taking action | Preview by default. Enable real input for the session and approve each click or short text entry. | Users can interrupt actions. Skydive pauses for review before certain actions. |
-
-The OpenAI column follows its [product announcement](https://openai.com/index/meet-skydive/) and [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). OpenSkydive has its own implementation and does not open or control a ChatGPT session.
-
 ## FAQ
 
 ### Which languages does OpenSkydive support?
@@ -166,7 +185,9 @@ The first command runs the Swift tests. The second requires Python 3. A temporar
 
 ## Roadmap and contributions
 
-The most useful next steps are reproducible model compatibility reports, tests of real input in the disposable window, and measurements of how quickly typing stops after an interruption. These are open areas for testing.
+The next milestone is a round trip with an external agent. It should be able to request a preview, wait for your decision and learn whether an action finished, was declined or was interrupted after partial input. A late response must never restart a cancelled action.
+
+When testing an integration, include the client version, connection method and what the agent received after you took over. Model compatibility reports and measurements of how quickly typing stops are also welcome.
 
 [Report a result or issue](https://github.com/ericshang98/open-skydive/issues) with your macOS and Swift versions, the tab you used, steps to reproduce, and what happened. Remove tokens, personal information and sensitive screenshots before posting.
 

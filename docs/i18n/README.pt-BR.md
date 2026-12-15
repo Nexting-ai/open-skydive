@@ -4,7 +4,11 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Português (Brasil)</strong>
 </p>
 
-**Uma alternativa de código aberto ao OpenAI Skydive para Mac.** Peça por voz ou pelo teclado para o assistente apontar um botão e decida se quer que ele clique. Você pode mudar a instrução até no meio da digitação.
+**Queremos que qualquer agente de IA possa controlar seu Mac em tempo real.**
+
+O OpenSkydive é uma alternativa de código aberto ao OpenAI Skydive. Use comandos locais ou conecte o modelo de visão de sua escolha. Confira onde o assistente vai clicar e mude a instrução enquanto ele digita.
+
+A versão 0.2.0 ainda não oferece um servidor MCP nem uma interface de linha de comando para que agentes externos controlem o Mac. [Andamento das integrações em inglês](../../README.md#bring-your-own-agent)
 
 O protótipo foi desenvolvido em Swift e SwiftUI. A interface está em chinês simplificado. Os nomes dos botões abaixo aparecem exatamente como no aplicativo.
 
