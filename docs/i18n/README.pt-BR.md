@@ -18,6 +18,8 @@ O protótipo foi desenvolvido em Swift e SwiftUI. A interface está em chinês s
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="Um novo comando interrompe a digitação de uma nota e ativa o modo Foco na mesa virtual."></p>
 
+[Arquitetura e organização do código-fonte (em inglês)](../../README.md#architecture)
+
 ## Compilar o aplicativo
 
 Você precisa do macOS 14 ou posterior, do Swift 6 e do SDK do macOS. Para praticar com o teclado, não é preciso ter conta, chave de API ou permissão para gravar a tela.

@@ -18,6 +18,8 @@ Ce prototype est écrit en Swift et SwiftUI. L’interface est en chinois simpli
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="Une nouvelle consigne interrompt la saisie d’une note et active le mode Concentration sur le bureau virtuel."></p>
 
+[Architecture et organisation du code source (en anglais)](../../README.md#architecture)
+
 ## Compiler l’application
 
 Il vous faut macOS 14 ou une version ultérieure, Swift 6 et le SDK macOS. L’essai au clavier se fait sans compte, sans clé API et sans autorisation d’enregistrer l’écran.

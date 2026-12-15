@@ -18,6 +18,8 @@ Swift と SwiftUI で開発した試作版です。画面は簡体字中国語�
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="仮想デスクトップでメモの入力を中断し、集中モードのスイッチをオンにする様子。"></p>
 
+[アーキテクチャとソースコードの構成（英語）](../../README.md#architecture)
+
 ## ソースからビルドする
 
 macOS 14 以降、Swift 6、macOS SDK が必要です。キーボードで練習するだけならアカウント、API キー、画面収録の許可は不要です。

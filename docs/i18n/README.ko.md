@@ -18,6 +18,8 @@ Swift와 SwiftUI로 만든 프로토타입입니다. 앱 화면은 중국어 간
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="가상 데스크톱에서 메모 입력을 중단하고 집중 모드 스위치를 켜는 모습"></p>
 
+[아키텍처 및 소스 코드 구조(영어)](../../README.md#architecture)
+
 ## 소스에서 빌드하기
 
 macOS 14 이상, Swift 6, macOS SDK가 필요합니다. 키보드로 연습할 때는 계정, API 키, 화면 기록 권한이 필요 없습니다.

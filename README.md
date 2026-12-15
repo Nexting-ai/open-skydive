@@ -15,7 +15,7 @@ OpenSkydive is an independent, **open-source alternative to OpenAI Skydive for m
 
 **Available today** · Use local voice or keyboard commands in the Mac app, or connect a vision model of your choice. [Direct access for external agents](#bring-your-own-agent) is planned.
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#bring-your-own-agent">Agent support</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="https://ericshang98.github.io/open-skydive/">Field notes</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#bring-your-own-agent">Agent support</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="#architecture">Architecture</a> · <a href="https://ericshang98.github.io/open-skydive/">Field notes</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
 
 <p align="center">
   <img src="docs/practice-demo.gif" width="310" alt="In Practice, the command click focus interrupts a note mid-sentence. The virtual Focus switch turns on and the unfinished note stays visible.">
@@ -129,6 +129,63 @@ Return one JSON object per turn. Omit Markdown fences, extra fields and tool cal
 
 </details>
 
+## Architecture
+
+**Live mode follows one rule.** A local command or a model can propose a click. Only [`LiveLoop`](Sources/AssistantCore/LiveLoop.swift) can accept your approval and ask macOS to perform it. Screen capture runs on your Mac even while a model request is in flight.
+
+```mermaid
+flowchart TD
+    A["Voice or keyboard"] --> C["LiveLoop · current turn"]
+    B["ScreenCaptureKit"] --> C
+    C -->|Local commands| D["OCR or text input"]
+    C -->|Vision model| E["Review a frozen frame"]
+    E -->|You approve sharing| F["Validate the full reply"]
+    D -->|Click or type| G["Preview the action"]
+    F -->|Click or type| G
+    G -->|You approve one action| H["Recheck frame and focus"]
+    H -->|MacDesktop sends input| J["Observe screen changes"]
+    classDef control fill:#1649a8,color:#fff,stroke:#1649a8
+    classDef review fill:#fff4d6,color:#583a03,stroke:#c8912e
+    classDef step fill:#edf5ff,color:#153580,stroke:#7496ce
+    class C control
+    class E,G review
+    class A,B,D,F,H,J step
+```
+
+### How it works
+
+1. **Capture the screen.** [LiveSession](Sources/OpenSkydive/LiveSession.swift) encodes each frame as a JPEG and a 192 × 108 grayscale copy. The app compares the small images locally to detect changes near a click or across the screen. The OCR queue keeps only the newest pending frame.
+2. **Choose a target.** For `点击 Activate`, [Apple Vision OCR](Sources/AssistantCore/LocalGuidance.swift) must find one matching label. The app uses the center of its box and flips the vertical coordinate because Vision measures from the bottom. `指向 Activate` just draws a marker. `输入 Sky42` supplies text directly.
+3. **Or ask a model.** In vision mode, sending one reviewed JPEG, task and action history requires a button press. [StreamingPlanner](Sources/AssistantCore/StreamingPlanner.swift) shows fragments as a draft. Only a complete stream with `finish_reason: "stop"` followed by `[DONE]` reaches the [action parser](Sources/AssistantCore/Planning.swift). A `done` reply displays a message and ends the turn.
+4. **Approve once.** Real input must be enabled. The frame must be less than 30 seconds old and pass the screen comparison. The loop switches to `executing` before starting input, so a second approval cannot repeat it. [MacDesktop](Sources/OpenSkydive/MacDesktop.swift) uses Accessibility to check the target app and the element at the click location or the focused text field before posting input events.
+5. **Look for feedback.** A changed JPEG prompts you to check the result. A notification can also change the picture. If no change is detected within 900 ms of waiting, the loop returns to `ready` without retrying. In vision mode the next frame needs fresh consent.
+
+<details>
+<summary>How does the app detect a stale click?</summary>
+
+[Scene.differs](Sources/AssistantCore/LiveLoop.swift) counts grayscale samples whose brightness has changed by more than 18 on a 0–255 scale. Five such samples in a 13 × 9 area around the target, or more than 4% across the image, invalidate the click. A small change elsewhere can pass. This comparison can miss a subtle change, so check the marker before approving.
+
+</details>
+
+### What if you change your mind?
+
+Say “换成指向设置” (point to Settings instead) while the old request is pending. [VoiceTurns](Sources/AssistantCore/VoiceTurns.swift) signals a correction as the transcript changes. The loop replaces the turn ID **before** cancelling the worker. Both the streaming draft and final reply must match that ID. A late reply from the previous turn is discarded.
+
+The default **350 ms** pause helps decide when a new phrase is stable. A final transcript can arrive sooner, and a stop command skips the wait. During typing, the app rechecks the turn and focus for each character. Text already sent stays in the field. [Inspect the interruption tests](Tests/AssistantCoreTests/LiveLoopTests.swift).
+
+### Source map
+
+[Package.swift](Package.swift) defines the Mac app, its core logic and a test target. Start at [Entry.swift](Sources/OpenSkydive/Entry.swift) to see how the app wires the UI to the control loops and the desktop.
+
+| Directory | What to read |
+| --- | --- |
+| [Sources/OpenSkydive](Sources/OpenSkydive) | [WorkspaceView](Sources/OpenSkydive/WorkspaceView.swift) routes the four tabs. [Dictation](Sources/OpenSkydive/Dictation.swift) handles on-device speech. [GuideSession](Sources/OpenSkydive/GuideSession.swift) provides the screen stream and text highlights. |
+| [Sources/AssistantCore](Sources/AssistantCore) | `LiveLoop` runs Live mode. [Playground](Sources/AssistantCore/Playground.swift) simulates a desktop. [TaskLoop](Sources/AssistantCore/TaskLoop.swift) runs the separate, single-frame Task assistant. |
+| [Tests/AssistantCoreTests](Tests/AssistantCoreTests) | Simulated devices and delayed responses exercise interruption, approval and stale frames. |
+| [Support](Support) | Build scripts, a [loopback server](Support/check-live) and a [disposable test window](Support/Target.swift). |
+
+**For agent developers** · [ChatPlanner](Sources/AssistantCore/ChatPlanner.swift) calls a vision endpoint through `StreamingPlanner`. `MacDesktop` implements `LiveDevice`. These are Swift interfaces inside the app. [External agent access](#bring-your-own-agent) is planned.
+
 ## Permissions and privacy
 
 Grant permissions as needed under **System Settings → Privacy & Security**. Reopen `.build/OpenSkydive.app` if prompted. If permissions stop working after a rebuild, check the authorized app path.
@@ -171,12 +228,6 @@ OpenSkydive 0.2.0 operates on the main display of the Mac running it. It has no 
 Stepping away while Codex or Claude Code is working on your computer? [Use Nexting to manage your AI agents from your phone →](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_en)
 
 Nexting is a separate product. OpenSkydive sessions cannot be transferred to it.
-
-## How it works
-
-- [LiveLoop.swift](Sources/AssistantCore/LiveLoop.swift) handles observation, interruption and approvals. [VoiceTurns.swift](Sources/AssistantCore/VoiceTurns.swift) processes speech revisions.
-- [ChatPlanner.swift](Sources/AssistantCore/ChatPlanner.swift) builds requests. [StreamingPlanner.swift](Sources/AssistantCore/StreamingPlanner.swift) reads the stream and [Planning.swift](Sources/AssistantCore/Planning.swift) validates actions.
-- [MacDesktop.swift](Sources/OpenSkydive/MacDesktop.swift) checks the target and delivers input. The [tests](Tests/AssistantCoreTests) cover stale frames, late replies, duplicate approvals and manual takeover.
 
 ## Development
 

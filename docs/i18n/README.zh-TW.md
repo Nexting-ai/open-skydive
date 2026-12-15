@@ -18,6 +18,8 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="輸入便條時切換指令，游標轉向虛擬的專注模式開關。"></p>
 
+[架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码)
+
 ## 從原始碼建置
 
 需要 macOS 14 以上版本、Swift 6 和 macOS SDK。用鍵盤在虛擬桌面練習時，無須帳號、API 金鑰或螢幕錄製權限。

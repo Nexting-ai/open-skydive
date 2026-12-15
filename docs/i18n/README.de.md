@@ -18,6 +18,8 @@ Der Prototyp ist in Swift und SwiftUI geschrieben. Die Oberfläche ist auf verei
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein."></p>
 
+[Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture)
+
 ## Aus dem Quellcode bauen
 
 Du brauchst macOS 14 oder neuer, Swift 6 und das macOS SDK. Für die Übung mit der Tastatur brauchst du weder ein Konto noch einen API-Schlüssel oder Zugriff auf die Bildschirmaufnahme.

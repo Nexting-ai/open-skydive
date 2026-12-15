@@ -18,6 +18,8 @@ Es un prototipo desarrollado en Swift y SwiftUI. La interfaz está en chino simp
 
 <p align="center"><img src="../practice-demo.gif" width="310" alt="Una orden interrumpe la escritura de una nota y activa el interruptor de concentración del escritorio virtual."></p>
 
+[Arquitectura y guía del código fuente (en inglés)](../../README.md#architecture)
+
 ## Compilar desde el código fuente
 
 Necesitas macOS 14 o posterior, Swift 6 y el SDK de macOS. Para practicar con el teclado no hace falta una cuenta, una clave de API ni permiso para grabar la pantalla.
