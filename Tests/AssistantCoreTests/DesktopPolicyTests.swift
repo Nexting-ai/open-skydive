@@ -32,7 +32,7 @@ private func control(_ id: String, x: CGFloat, checked: Bool? = false, enabled: 
         return (loop, access, try access.observe(items: rows).id)
     }
 
-    private func refresh() throws {
+    func refresh() throws {
         let level = UInt8(clicks.count)
         let frame = Frame(jpeg: Data([level]), bounds: display, targetPID: 42)
         loop?.ingest(LiveSample(frame: frame, scene: try Scene(Array(repeating: level, count: Scene.width * Scene.height))))
@@ -62,6 +62,80 @@ private func control(_ id: String, x: CGFloat, checked: Bool? = false, enabled: 
 }
 
 @MainActor struct DesktopPolicyTests {
+    @Test func queuedFrameIsConsumedEvenWhenCancelledBeforeDispatch() async throws {
+        let board = PolicyBoard([control("a", x: 32)])
+        let (loop, access, frame) = try board.start()
+        defer { loop.stop() }
+        let jobs = DesktopJobs(), other = DesktopJobs()
+        let policy = DesktopPolicy.setChecked(["a"], true)
+        var verified = 0
+        let id = try access.enqueueChecked(id: frame, policy: policy, source: board, jobs: jobs,
+                                           validate: {}, verified: { verified += 1 })
+        #expect(jobs.receipt(id)?.state == .pending)
+        #expect(throws: AssistantError.self) { try access.observe(items: board.rows) }
+        #expect(throws: AssistantError.self) {
+            try access.enqueueChecked(id: frame, policy: policy, source: board, jobs: other, validate: {})
+        }
+        jobs.cancel()
+        #expect(throws: AssistantError.self) { try access.observe(items: board.rows) }
+        await #expect(throws: AssistantError.self) {
+            try await access.perform(id: frame, policy: policy, source: board)
+        }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while jobs.busy && .now < deadline { await Task.yield() }
+        try #require(!jobs.busy)
+        #expect(jobs.receipt(id)?.state == .cancelled)
+        let point = try board.rows[0].position(in: board.display)
+        await #expect(throws: AssistantError.self) { try await access.perform(id: frame, action: .click(point)) }
+        #expect(throws: AssistantError.self) {
+            try access.enqueueChecked(id: frame, policy: policy, source: board, jobs: other, validate: {})
+        }
+        #expect(board.clicks.isEmpty && verified == 0)
+        let fresh = try access.observe(items: board.rows)
+        board.afterClick = { $0.rows = [control("a", x: 32, checked: true)] }
+        _ = try await access.perform(id: fresh.id, policy: policy, source: board)
+        #expect(board.clicks == ["a"])
+    }
+
+    @Test func queuedWorkRequiresTheOriginalGrantFrameAndControl() async throws {
+        for change in ["refresh", "takeover", "revoke", "replace"] {
+            let board = PolicyBoard([control("a", x: 32)])
+            let (loop, access, frame) = try board.start()
+            defer { loop.stop() }
+            let jobs = DesktopJobs()
+            var verified = false
+            let id = try access.enqueueChecked(id: frame, policy: .setChecked(["a"], true), source: board,
+                                               jobs: jobs, validate: {}, verified: { verified = true })
+            switch change {
+            case "refresh": try board.refresh()
+            case "takeover": loop.userTookOver()
+            case "revoke": loop.stop()
+            default: board.rows = [control("replacement", x: 32)]
+            }
+            let result = try await jobs.wait(id, timeout: .seconds(2))
+            #expect(result.state == (change == "replace" ? .failed : .cancelled))
+            #expect(!verified && board.clicks.isEmpty)
+        }
+    }
+
+    @Test func queuedVerifiedHookRequiresObservedSuccess() async throws {
+        for success in [false, true] {
+            let board = PolicyBoard([control("a", x: 32)])
+            let (loop, access, frame) = try board.start()
+            defer { loop.stop() }
+            let jobs = DesktopJobs()
+            var verified = 0
+            if success { board.afterClick = { $0.rows = [control("a", x: 32, checked: true)] } }
+            let id = try access.enqueueChecked(id: frame, policy: .setChecked(["a"], true), source: board,
+                                               jobs: jobs, validate: {}, verified: { verified += 1 })
+            let result = try await jobs.wait(id, timeout: .seconds(2))
+            #expect(result.state == (success ? .verified : .failed))
+            #expect(verified == (success ? 1 : 0))
+            #expect(board.clicks == ["a"])
+            #expect(!jobs.busy)
+        }
+    }
+
     @Test func reordersSameLabelControlsAndSkipsAlreadyChecked() async throws {
         let board = PolicyBoard([control("a", x: -48), control("b", x: 32, checked: true), control("c", x: 112)])
         let (loop, access, id) = try board.start()
@@ -130,14 +204,55 @@ private func control(_ id: String, x: CGFloat, checked: Bool? = false, enabled: 
         }
     }
 
-    @Test func missingResultOrRepeatedLocationStopsAfterOneClick() async throws {
+    @Test func reorderingCanPlaceAnotherVerifiedCheckboxAtTheSamePoint() async throws {
+        let board = PolicyBoard([control("a", x: 32), control("b", x: 112)])
+        let (loop, access, id) = try board.start()
+        defer { loop.stop() }
+        board.afterClick = {
+            $0.rows = [control("a", x: 112, checked: true), control("b", x: 32, checked: $0.clicks.contains("b"))]
+        }
+        let result = try await access.perform(id: id, policy: .setChecked(["a", "b"], true), source: board)
+        #expect(result.contains("Verified 2"))
+        #expect(board.clicks == ["a", "b"])
+        #expect(board.points == [CGPoint(x: 32, y: 100), CGPoint(x: 32, y: 100)])
+        #expect(Set(board.verified) == ["a", "b"])
+        #expect(loop.history.count == 2)
+    }
+
+    @Test func repeatedPositionStillBlockedAcrossPlansAndForPressAndRawClick() async throws {
+        let board = PolicyBoard([control("a", x: 32), control("b", x: 112)])
+        let (loop, access, id) = try board.start()
+        defer { loop.stop() }
+        board.afterClick = { $0.rows = [control("a", x: 112, checked: true), control("b", x: 32)] }
+        _ = try await access.perform(id: id, policy: .setChecked(["a"], true), source: board)
+        for policy in [DesktopPolicy.setChecked(["b"], true), .press("b")] {
+            let frame = try access.observe(items: board.rows)
+            await #expect(throws: AssistantError.self) {
+                try await access.perform(id: frame.id, policy: policy, source: board)
+            }
+        }
+        let frame = try access.observe(items: board.rows)
+        let point = try board.rows[1].position(in: board.display)
+        await #expect(throws: AssistantError.self) {
+            try await access.perform(id: frame.id, action: .click(point))
+        }
+        #expect(board.clicks == ["a"])
+        #expect(loop.history.count == 1)
+    }
+
+    @Test func missingResultOrReplacedIdentityAtReusedPointStopsAfterOneClick() async throws {
         for moved in [false, true] {
             let board = PolicyBoard([control("a", x: 32), control("b", x: 112)])
             let (loop, access, id) = try board.start()
             defer { loop.stop() }
-            // A changed frame alone cannot prove success. A different ID at the old point
-            // must still respect the live loop's repeated-input protection.
-            if moved { board.afterClick = { $0.rows = [control("a", x: 112, checked: true), control("b", x: 32)] } }
+            if moved {
+                board.afterClick = { $0.rows = [control("a", x: 112, checked: true), control("b", x: 32)] }
+                // The planned checkbox moved into the old point, then a same-label
+                // replacement took its place after the snapshot but before input.
+                board.beforeValidation = { device in
+                    if device.clicks == ["a"] { device.rows = [control("other", x: 32)] }
+                }
+            }
             await #expect(throws: AssistantError.self) {
                 try await access.perform(id: id, policy: .setChecked(["a", "b"], true), source: board)
             }

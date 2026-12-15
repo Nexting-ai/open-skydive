@@ -19,6 +19,23 @@ import AssistantCore
     private var liveTicket: VoiceTicket?
     private var liveListener: Task<Void, Never>?
     private var channel: LiveChannel?
+    private let jobs = DesktopJobs()
+    private var jobScope: UUID?
+    private var submission: (request: String, job: UUID)?
+
+    private func beginWork(_ scope: UUID?) {
+        jobs.invalidate()
+        submission = nil
+        jobScope = scope
+    }
+
+    private var desktopOutcome: DesktopOutcome? {
+        guard let jobScope else { return nil }
+        guard let submission else { return DesktopOutcome(scope: jobScope, state: .idle) }
+        let state = jobs.receipt(submission.job)?.state
+        return DesktopOutcome(scope: jobScope, state: state.flatMap { DesktopOutcome.State(rawValue: $0.rawValue) } ?? .failed)
+    }
+
     private var boundWindow: AXUIElement?
     private var windowElements: WindowElements?
     private struct FollowUps {
@@ -54,11 +71,13 @@ import AssistantCore
         else if sharing { mode = control ? current.session.scope.label : "仅共享" }
         else { mode = current.task.isEmpty ? "已连接" : "待授权" }
         return AgentPeer(pid: getpid(), id: self.ticket?.id ?? current.requestID, connectionID: current.connectionID, client: self.client, identity: self.report,
-                         phase: self.ticket == nil ? mode : "等待语音", busy: !current.task.isEmpty || self.ticket != nil, shared: sharing, control: control,
+                         phase: self.ticket == nil ? mode : "等待语音", busy: !current.task.isEmpty || self.ticket != nil || self.jobs.busy,
+                         shared: sharing, control: control,
                          activity: self.lastTool, seconds: current.session.seconds,
                          voiceTicket: self.ticket, supportsVoice: true, pushTicket: self.pushTicket, voiceOwner: self.voiceOwner,
                          desktopTicket: self.desktopTicket, desktopRevision: self.desktopTicket == nil ? nil : self.desktopRevision,
-                         liveTicket: self.liveTicket, desktopGoal: self.desktopTicket == nil ? nil : current.task)
+                         liveTicket: self.liveTicket, desktopGoal: self.desktopTicket == nil ? nil : current.task,
+                         desktopOutcome: self.desktopOutcome)
     }, revoke: { [weak self] in
         self?.active?.task.cancel()
         if self?.channel?.open == true { self?.clearFollowUps() }
@@ -69,7 +88,7 @@ import AssistantCore
     private var initialized = false
     private var ready = false
     private var client = "Agent"
-    private var active: (id: String, task: Task<Void, Never>)?
+    private var active: (id: String, name: String, task: Task<Void, Never>)?
 
     static func run() {
         let app = NSApplication.shared
@@ -195,7 +214,14 @@ import AssistantCore
             send(NSNull(), ["code": -32600, "message": "Invalid request"], error: true); return
         }
         let params = rpc["params"] as? Object ?? [:]
-        if method == "notifications/cancelled", let id = params["requestId"], active?.id == key(id) {
+        if method == "notifications/cancelled", let id = params["requestId"],
+           active?.id == key(id) || (jobs.busy && submission?.request == key(id)) {
+            if active?.name == "opensky_status", active?.id == key(id) {
+                // Cancelling one reader does not revoke the writer.
+                active?.task.cancel()
+                return
+            }
+            jobs.cancel()
             active?.task.cancel()
             clearFollowUps()
             controller.stop()
@@ -241,7 +267,7 @@ import AssistantCore
             if !experimental.isEmpty { capabilities["experimental"] = experimental }
             send(id, ["protocolVersion": supported.contains(requested) ? requested : supported[0],
                       "capabilities": capabilities,
-                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.5"]])
+                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.6"]])
             return
         }
         guard ready else { send(id, ["code": -32002, "message": "Initialize first"], error: true); return }
@@ -257,18 +283,27 @@ import AssistantCore
         if name == "opensky_stop" {
             // Normal tool completion releases the desktop grant, not the names
             // indexed by its last verified action. In-flight work cannot survive a stop.
-            if active != nil || resolvingSpeech { clearFollowUps() }
+            if active != nil || resolvingSpeech || jobs.busy { clearFollowUps() }
+            jobs.cancel()
             controller.session.onLiveEnd = nil
             active?.task.cancel()
             controller.stop()
             send(id, Self.text("stopped")); return
         }
-        if name == "opensky_status" {
+        if name == "opensky_status", args.isEmpty {
             send(id, ["content": [["type": "text", "text": controller.status],
                                   ["type": "text", "text": "OpenSkydive connection #" + controller.connectionCode]]])
             return
         }
-        guard active == nil, !resolvingSpeech else { failure(id, "Busy. Use opensky_status or opensky_stop."); return }
+        guard active == nil, !resolvingSpeech, !jobs.busy || name == "opensky_status" else {
+            failure(id, "Busy. Use opensky_status or opensky_stop.")
+            return
+        }
+        if name != "opensky_status", let outcome = desktopOutcome,
+           outcome.state == .failed || outcome.state == .cancelled, channel != nil {
+            failure(id, "Unverified plan. Stop this request and inspect the result. Do not repeat it.")
+            return
+        }
         let task = Task { @MainActor in
             defer { active = nil }
             do {
@@ -281,7 +316,7 @@ import AssistantCore
                 failure(id, Task.isCancelled ? cancelled : error.localizedDescription)
             }
         }
-        active = (key(id), task)
+        active = (key(id), name, task)
     }
 
     private func key(_ id: Any) -> String { (id is String ? "s" : "n") + String(describing: id) }
@@ -296,6 +331,19 @@ import AssistantCore
             throw AssistantError("语音窗口已退出，已停止共享。")
         }
         switch name {
+        case "opensky_status":
+            guard jobScope != nil, args.count == 1, let value = args["job_id"] as? String,
+                  let id = UUID(uuidString: value), submission?.job == id else {
+                throw AssistantError("Unknown desktop job. Do not retry the action.")
+            }
+            let receipt: DesktopJobs.Receipt
+            do { receipt = try await jobs.wait(id, timeout: .seconds(6)) }
+            catch {
+                try Task.checkCancellation()
+                guard jobs.receipt(id)?.state == .pending else { throw error }
+                return Self.text("state=pending job_id=\(id). Wait with opensky_status again. Do not resubmit.")
+            }
+            return Self.text("state=\(receipt.state.rawValue) job_id=\(id). \(receipt.detail)")
         case "opensky_demo":
             guard args.isEmpty else { throw AssistantError("No arguments expected.") }
             let lab = Playground()
@@ -354,6 +402,7 @@ import AssistantCore
             action.removeValue(forKey: "frame_id")
             if let name = action["action"] as? String, DesktopPolicy.names.contains(name) {
                 guard let link = channel else { throw AssistantError("Requires the current live desktop grant.") }
+                let background = try Self.takeBackground(&action)
                 let extra = action.removeValue(forKey: "continue_ids")
                 let policy = try DesktopPolicy.parse(action)
                 var proposed: FollowUps?
@@ -367,6 +416,22 @@ import AssistantCore
                        let bindings = access.bindings(id: ticket, ids: ids) {
                         proposed = FollowUps(scope: scope, bindings: bindings, elements: elements, ids: Set(ids))
                     }
+                }
+                if background {
+                    // Exactly one async plan per grant. A later utterance gets a
+                    // new scope, not permission to reuse this frame or job.
+                    guard let scope = jobScope, let elements = windowElements, submission == nil,
+                          let request = active?.id else { throw AssistantError("Background plan unavailable. Do not retry.") }
+                    let grant = controller.requestID
+                    let job = try access.enqueueChecked(id: ticket, policy: policy, source: elements, jobs: jobs) { [weak self] in
+                        guard let self, self.jobScope == scope, self.channel === link,
+                              self.controller.requestID == grant else { throw CancellationError() }
+                        try self.checkLiveTurn()
+                    } verified: { [weak self, proposed] in
+                        if let proposed { self?.remember(proposed) }
+                    }
+                    submission = (request, job)
+                    return Self.text("state=pending job_id=\(job). Accepted only. Use opensky_status(job_id) before dependent work, reporting success or stopping. Never repeat the action.")
                 }
                 let receipt = try await access.perform(id: ticket, policy: policy, source: windowElements) { [weak self] in
                     guard let self, self.channel === link else { throw CancellationError() }
@@ -500,6 +565,7 @@ import AssistantCore
             desktopRevision = nil
             receiver.close()
             try bindDesktopLease(link, pid: grant.pid, request: request)
+            beginWork(grant.workScope)
             let access = try await openDesktop(target: grant.pid, host: host, request: request)
             guard channel === link else { throw CancellationError() }
             try checkLiveTurn()
@@ -570,6 +636,7 @@ import AssistantCore
     }
 
     private func releaseDesktopLease() {
+        jobs.cancel()
         if desktopTicket != nil, liveTicket != nil {
             // Escape can dismiss a request before the host connects.
             desktopTicket = nil
@@ -595,6 +662,15 @@ import AssistantCore
         return Self.managedTools(live: liveTicket != nil)
     }
 
+    static func takeBackground(_ fields: inout Object) throws -> Bool {
+        guard let option = fields.removeValue(forKey: "background") else { return false }
+        guard fields["action"] as? String == "set_checked",
+              CFGetTypeID(option as CFTypeRef) == CFBooleanGetTypeID(), let flag = option as? Bool else {
+            throw AssistantError("background requires a boolean and set_checked.")
+        }
+        return flag
+    }
+
     static func managedTools(live: Bool) -> [Object] {
         var tools = Self.tools.filter { $0["name"] as? String != "opensky_listen" }
         if let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_start" }) {
@@ -605,6 +681,12 @@ import AssistantCore
                 schema["properties"] = props
                 tools[index]["inputSchema"] = schema
             }
+        }
+        if live, let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_status" }),
+           var schema = tools[index]["inputSchema"] as? Object {
+            schema["properties"] = ["job_id":["type":"string", "format":"uuid",
+                "description":"Wait for this accepted plan. Only verified means success. On pending wait again. Never resubmit."]]
+            tools[index]["inputSchema"] = schema
         }
         if live, let index = tools.firstIndex(where: { $0["name"] as? String == "opensky_act" }),
            var schema = tools[index]["inputSchema"] as? Object, var props = schema["properties"] as? Object {
@@ -619,6 +701,8 @@ import AssistantCore
             props["continue_ids"] = ["type":"array","minItems":0,"maxItems":VoiceBindings.limit,"uniqueItems":true,
                 "items":["type":"string","maxLength":64] as Object,
                 "description":"For set_checked, nominate uniquely labelled enabled checkboxes in the same group for later explicit voice commands. No action on these IDs."] as Object
+            props["background"] = ["type":"boolean",
+                "description":"Default false. Only use for one live set_checked plan if independent work can overlap verification. Returns pending, not completion. Wait using opensky_status(job_id) before dependent work, stop or reporting success."]
             props["checked"] = ["type":"boolean","description":"Required desired final state for set_checked."]
             props["region"] = ["type":"array","items":props["x"]!,"minItems":4,"maxItems":4,
                                "description":"follow: normalized [left,top,width,height] around one distinctive icon, including its edges."] as Object
@@ -672,7 +756,7 @@ extension AgentServer {
                     let request = try await link.read(LiveRequest.self, timeout: .seconds(1))
                     guard request.ticket == liveTicket?.id, request.owner == owner,
                           request.connection == controller.connectionID, VoiceProcess.host() == host,
-                          active == nil, channel == nil, controller.task.isEmpty, request.pid > 1,
+                          active == nil, !jobs.busy, channel == nil, controller.task.isEmpty, request.pid > 1,
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == request.pid,
                           CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), link.open else { continue }
                     try await liveTurn(link, request: request, host: host)
@@ -726,6 +810,7 @@ extension AgentServer {
         }
         try controller.request(client: client, goal: "Live desktop", control: true)
         let grant = controller.requestID
+        beginWork(request.workScope)
         channel = link
         boundWindow = window
         turnScope = request.scope
@@ -743,6 +828,7 @@ extension AgentServer {
             if self?.channel?.open == true { self?.clearFollowUps() }
         }
         defer {
+            jobs.cancel()
             controller.session.onLiveEnd = nil
             if controller.requestID == grant && !controller.task.isEmpty {
                 active?.task.cancel()
@@ -789,7 +875,8 @@ extension AgentServer {
             let shot = try access.observe(items: items)
             let guided = CommandLine.arguments.last == "--rulers" ? VisualGuide.render(shot.jpeg) : nil
             guard let id = UUID(uuidString: shot.id) else { throw CancellationError() }
-            try await link.write(LiveFrame(id: id, jpeg: guided ?? shot.jpeg, rulers: guided != nil, controls: WindowItem.context(items)))
+            try await link.write(LiveFrame(id: id, jpeg: guided ?? shot.jpeg, rulers: guided != nil, controls: WindowItem.context(items),
+                                           supportsJobs: jobScope != nil && !items.isEmpty))
         }
         awaitingFirstAction = true
         try await sendFrame()
@@ -800,7 +887,7 @@ extension AgentServer {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == request.pid else {
                 throw CancellationError()
             }
-            guard request.updates, !updated, awaitingFirstAction, active == nil,
+            guard request.updates, !updated, awaitingFirstAction, active == nil, !jobs.busy,
                   let latest = controller.session.loop.latest else { continue }
             // Coalesce animation and ignore minor changes. Do not stream a
             // backlog of stale pictures or replace a ticket during an action.

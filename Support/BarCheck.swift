@@ -380,6 +380,17 @@ import SwiftUI
         var peer = AgentPeer(pid: getpid(), id: UUID(), connectionID: connection, client: "test",
                              identity: AgentIdentity(), phase: "", busy: true, shared: false, control: false,
                              activity: "", seconds: 0, voiceOwner: owner, desktopTicket: ticket, desktopGoal: "点击右上角")
+        let workScope = UUID()
+        let original = peer
+        for state in [DesktopOutcome.State.idle, .pending, .verified, .cancelled, .failed] {
+            peer.desktopOutcome = DesktopOutcome(scope: workScope, state: state)
+            let decoded = try JSONDecoder().decode(AgentPeer.self, from: JSONEncoder().encode(peer))
+            precondition(decoded.outcome(for: workScope, owner: owner, from: original) == state)
+            precondition(decoded.outcome(for: UUID(), owner: owner, from: original) == nil)
+            precondition(decoded.outcome(for: workScope, owner: UUID(), from: original) == nil)
+        }
+        let legacy = try JSONDecoder().decode(AgentPeer.self, from: JSONEncoder().encode(original))
+        precondition(legacy.outcome(for: workScope, owner: owner, from: original) == nil)
         precondition(peer.liveDesktopScope == nil)
         peer.liveTicket = VoiceTicket(id: UUID(), path: ticket.path)
         for speechID in [nil, revision] {
@@ -391,8 +402,9 @@ import SwiftUI
             let child = try await receiver.acceptLive(from: getpid(), timeout: .seconds(1))
             defer { child.close() }
             try await host.write(LiveRequest(ticket: ticket.id, owner: owner, connection: connection,
-                                             pid: getpid(), updates: false, scope: peer.liveDesktopScope))
+                                             pid: getpid(), updates: false, scope: peer.liveDesktopScope, workScope: workScope))
             let received = try await child.read(LiveRequest.self)
+            precondition(received.workScope == workScope)
             precondition(received.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: scope))
             let monitor = Task { try await child.waitForRelease() }
             await Task.yield()
@@ -510,14 +522,29 @@ import SwiftUI
                     preconditionFailure("Accepted invalid voice update")
                 } catch is AssistantError {}
             }
+            let status = tools.first { $0["name"] as? String == "opensky_status" }!
+            let statusSchema = status["inputSchema"] as! AgentServer.Object
+            let statusProps = statusSchema["properties"] as! AgentServer.Object
+            precondition((statusProps["job_id"] != nil) == live)
             let act = tools.first { $0["name"] as? String == "opensky_act" }!
             let schema = act["inputSchema"] as! AgentServer.Object
             let properties = schema["properties"] as! AgentServer.Object
             let action = properties["action"] as! AgentServer.Object
             precondition(action["enum"] as? [String] == ["click","type"] + (live ? DesktopPolicy.names : []))
-            for field in ["ids","checked","count","region","then_clicks","continue_ids"] {
+            for field in ["ids","checked","count","region","then_clicks","continue_ids","background"] {
                 precondition((properties[field] != nil) == live)
             }
+        }
+        for raw in ["true", "false", "1", "0", "null", "\"true\""] {
+            let bytes = Data("{\"action\":\"set_checked\",\"background\":\(raw)}".utf8)
+            var fields = try JSONSerialization.jsonObject(with: bytes) as! AgentServer.Object
+            let flag = try? AgentServer.takeBackground(&fields)
+            precondition(flag == Bool(raw))
+            precondition(fields.count == 1)
+        }
+        for action in ["press", "follow", "click", "type"] {
+            var fields: AgentServer.Object = ["action":action, "background":true]
+            precondition((try? AgentServer.takeBackground(&fields)) == nil)
         }
         precondition(VoiceAgent.needsScreen("请帮我点击右上角"))
         precondition(VoiceAgent.needsScreen("勾选日报、周报和月报"))

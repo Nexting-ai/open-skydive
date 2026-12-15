@@ -2,6 +2,14 @@ import AppKit
 import AssistantCore
 import Observation
 
+// Only the grant nonce and outcome cross the local directory. No control
+// labels, action parameters, frame IDs or receipt text are published here.
+struct DesktopOutcome: Codable, Sendable, Equatable {
+    enum State: String, Codable, Sendable { case idle, pending, verified, failed, cancelled }
+    let scope: UUID
+    let state: State
+}
+
 struct AgentPeer: Codable, Sendable, Equatable, Identifiable {
     let pid: Int32
     // id changes on each permission request. The connection survives a stop.
@@ -27,6 +35,14 @@ struct AgentPeer: Codable, Sendable, Equatable, Identifiable {
     var desktopRevision: UUID? = nil
     var liveTicket: VoiceTicket? = nil
     var desktopGoal: String? = nil
+    var desktopOutcome: DesktopOutcome? = nil
+
+    func outcome(for grant: UUID, owner: UUID, from original: AgentPeer) -> DesktopOutcome.State? {
+        guard let connectionID, connectionID == original.connectionID, voiceOwner == owner,
+              pid == original.pid, client == original.client, !identity.requiresRenewal(from: original.identity),
+              desktopOutcome?.scope == grant else { return nil }
+        return desktopOutcome?.state
+    }
 
     // A quick bridge holds the initial desktop grant open too. Its first
     // request predates any speech update, so bind that grant to the request ID.

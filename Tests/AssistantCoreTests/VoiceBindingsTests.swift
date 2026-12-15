@@ -77,6 +77,95 @@ private func box(_ id: String, _ label: String, x: CGFloat = 64, checked: Bool? 
         }
     }
 
+    @Test func aSingleExplicitStateAppliesToTheWholeListInSpokenOrder() throws {
+        let start = ContinuousClock.now
+        let items = [box("a", "日报"), box("b", "周报"), box("c", "月报"), box("d", "Daily"),
+                     box("e", "Weekly"), box("f", "Monthly"), box("g", "Yearly"), box("h", "Candy")]
+        let bindings = try #require(VoiceBindings(ids: items.map(\.id), items: items, now: start))
+        for (phrase, expected, checked) in [
+            ("请勾选日报、周报和月报。", ["a", "b", "c"], true),
+            ("取消勾选月报，日报", ["c", "a"], false),
+            ("Uncheck Daily, Weekly and Monthly", ["d", "e", "f"], false),
+            ("Please check the Weekly and the Daily!", ["e", "d"], true),
+            ("Check Candy, Daily, Weekly, Monthly, and Yearly.", ["h", "d", "e", "f", "g"], true)
+        ] {
+            #expect(VoiceBindings.accepts(phrase))
+            #expect(bindings.recognizes(phrase, now: start))
+            let policy = try #require(try bindings.resolve(phrase, items: items.reversed(), now: start))
+            guard case .setChecked(let ids, let desired) = policy else {
+                Issue.record("Expected a single checkbox policy")
+                continue
+            }
+            #expect(ids == expected && desired == checked)
+            #expect(try bindings.resolve(phrase, items: items, now: start + VoiceBindings.lifetime) == nil)
+        }
+        for phrase in ["勾选日报和日报", "勾选日报、、周报", "勾选日报、周报、", "勾选日报和",
+                       "Check the Daily and DAILY", "Check Daily, Weekly, Monthly, Yearly, Candy, 日报",
+                       "Uncheck Daily,,Weekly", "Check Daily and Weekly?", "Check Daily\nand Weekly"] {
+            #expect(!VoiceBindings.accepts(phrase))
+            #expect(try bindings.resolve(phrase, items: items) == nil)
+        }
+    }
+
+    @Test func groupDetectionDoesNotWidenSingleCheckOrAcceptUnrelatedClauses() {
+        for phrase in ["Check Daily and Weekly", "Uncheck Daily, Weekly and Monthly", "勾选日报、周报"] {
+            #expect(VoiceBindings.acceptsGroup(phrase))
+        }
+        for phrase in ["check my code", "check the weekly report", "勾选日报", "check my code and fix it",
+                       "check daily and close the window", "勾选日报，然后关闭", "勾选日报、打开浏览器"] {
+            #expect(!VoiceBindings.acceptsGroup(phrase))
+        }
+    }
+
+    @Test func noSubsetOrSecondInstructionCanBecomeAList() throws {
+        // A window can expose misleading names. A match alone cannot authorize a second command.
+        let labels = ["日报", "周报", "取消勾选周报", "不要周报", "周报吗", "如果需要", "然后退出",
+                      "Daily", "Weekly", "Uncheck Weekly", "Not Weekly", "If Ready", "Exit"]
+        let items = labels.enumerated().map { box(String($0.offset), $0.element) }
+        let bindings = try #require(VoiceBindings(ids: items.map(\.id), items: items + [box("x", "月报")]))
+        for phrase in ["勾选日报、月报", "勾选日报、周报和不存在的选项", "勾选日报、取消勾选周报",
+                       "勾选日报，不要周报", "勾选日报和周报吗", "勾选日报，如果需要", "勾选日报，然后退出",
+                       "Check Daily and uncheck Weekly", "Check Daily, not Weekly", "Check Daily if ready",
+                       "Check Daily, if ready", "Check Daily and exit", "Check Daily and Next"] {
+            #expect(!bindings.recognizes(phrase))
+            #expect(try bindings.resolve(phrase, items: items) == nil)
+        }
+    }
+
+    @Test func compoundLabelsAndChangedTargetsBlockTheEntireList() throws {
+        let items = [box("a", "Daily"), box("b", "Weekly"), box("c", "Monthly")]
+        let phrase = "Check Daily, Weekly and Monthly"
+        let bindings = try #require(VoiceBindings(ids: items.map(\.id), items: items))
+        for changed in [Array(items.prefix(2)), items + [box("x", "Monthly")], items + [box("c", "Other")],
+                        items + [box("x", "The Weekly and Monthly")], items + [box("x", "Daily, Weekly")],
+                        [items[0], items[1], box("x", "Monthly")], [items[0], items[1], box("c", "Monthly", enabled: false)]] {
+            #expect(throws: AssistantError.self) { try bindings.resolve(phrase, items: changed) }
+        }
+        for (first, second, compound, command) in [("日报", "周报", "日报和周报", "勾选日报和周报"),
+                                                   ("Daily", "Weekly", "Daily and Weekly", "Check Daily and Weekly")] {
+            let rows = [box("a", first), box("b", second), box("x", compound)]
+            for ids in [["x"], ["a", "b"], ["a", "b", "x"]] {
+                let plan = try #require(VoiceBindings(ids: ids, items: rows))
+                #expect(!plan.recognizes(command))
+                #expect(try plan.resolve(command, items: rows) == nil)
+            }
+        }
+    }
+
+    @Test func listExecutionSkipsSatisfiedStatesAndVerifiesTheRemainder() async throws {
+        let window = VoiceWindow()
+        window.items = [box("daily", "日报", x: 40), box("weekly", "周报", x: 120, checked: true),
+                        box("monthly", "月报", x: 200)]
+        let (loop, access) = try window.start()
+        defer { loop.stop() }
+        let frame = try access.observe(items: window.items)
+        let plan = try #require(access.bindings(id: frame.id, ids: window.items.map(\.id)))
+        let policy = try #require(try plan.resolve("勾选日报、周报和月报", items: window.items))
+        _ = try await access.perform(id: frame.id, policy: policy, source: window)
+        #expect(window.hits == ["daily", "monthly"])
+        #expect(window.items.allSatisfy { $0.checked == true })
+    }
+
     @Test func expiryIsAbsoluteAndCannotBeExtendedByUse() throws {
         let start = ContinuousClock.now
         let items = [box("a", "日报")]

@@ -31,7 +31,7 @@ Support/build-app && open .build/OpenSkydive.app
 
 ## 接入你自己的 Agent
 
-| 接入方式 | OpenSkydive 0.8.5 |
+| 接入方式 | OpenSkydive 0.8.6 |
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
@@ -46,7 +46,9 @@ Support/build-app && open .build/OpenSkydive.app
 
 **上一句还没做完，也可以接着说。** 在 macOS 26 或更高版本上打开快速操作，从浮窗选一个已有的 Codex 或 Claude Code 会话，使用本机听写。试试“勾选每日新闻”“再加上天气预报”“不对，把天气预报换成电影推荐”。检测到新发声时，OpenSkydive 会先停下旧的桌面操作，再把定稿文字按顺序送进原会话。由所选 Agent 判断哪些内容要保留。即使保持同一个连接，模型仍可能分几次回答。[工作原理](docs/live-agent.md#changing-a-request-in-progress) · [实测和失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/stream-results)。
 
-**在同一个窗口接着说。** 开启快速操作后选一个已有的 Codex 或 Claude Code 会话。先说“勾选日报”，完成后再说“勾选周报”。Agent 第一次操作时可以标记同组复选框，标记最多保留 45 秒。后面明确说出动作和名称，本机会重新核对目标并检查结果，命中时省去一次模型等待。需要 macOS 26 以上的本机最终听写结果、能提供控件信息的应用，以及本次语音的桌面操作权限。[四句实测与失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results)。
+**改口时会怎样？** 新发声会停止后续桌面输入。已经点过的选项可能保留。处理一组复选框时，工具可以先接收任务，浮窗会等本机核验结果再显示答复。普通操作仍按顺序执行。[取消和失败测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/verified-plan)。
+
+**在同一个窗口接着说。** 开启快速操作后选一个已有的 Codex 或 Claude Code 会话。先说“勾选日报”，完成后再说“勾选周报和月报”。Agent 第一次操作时可以标记同组复选框，标记最多保留 45 秒。后面每句可以点名最多五个选项，统一勾选或取消。只有所有名称都能唯一对应，才会直接在本机执行。每次点击前核对控件身份，点击后检查结果。需要 macOS 26 以上的本机最终听写结果、能提供控件信息的应用，以及本次语音的桌面操作权限。[四句实测与失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results)。
 
 实验功能默认关闭。本次语音已授权桌面访问时，看屏指令可能立即把整个主屏画面、可见控件名称和状态发给所选 Agent。减少推理可能降低准确率。[共享范围和中断机制](docs/live-agent.md#quick-actions) · [后台实测](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies)。
 

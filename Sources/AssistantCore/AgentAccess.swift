@@ -6,7 +6,12 @@ import Foundation
     private let loop: LiveLoop
     private let scope: InputScope
     public private(set) var authorized = false
-    private var ticket: (id: String, sample: LiveSample, items: [WindowItem])?
+    private typealias Observation = (id: String, sample: LiveSample, items: [WindowItem])
+    private var ticket: Observation?
+    // The worker can be cancelled before its closure ever runs. The writer's
+    // lifetime, not a defer inside that closure, releases the reservation.
+    private weak var reservation: DesktopJobs?
+    private var available: Bool { !executing && reservation?.busy != true }
     private var executing = false
     private var revision = 0
     public init(loop: LiveLoop, scope: InputScope = InputScope()) {
@@ -45,7 +50,7 @@ import Foundation
     }
 
     public func observe(items: [WindowItem] = []) throws -> (id: String, jpeg: Data) {
-        guard authorized, !executing, loop.phase == .ready, let sample = loop.latest else {
+        guard authorized, available, loop.phase == .ready, let sample = loop.latest else {
             throw AssistantError("尚未授权、已停止或正在执行。")
         }
         try sample.frame.requireFresh()
@@ -57,7 +62,7 @@ import Foundation
     /// Resolve proposed names against the exact observation given to the agent.
     /// The caller may retain the map only after that action succeeds.
     public func bindings(id: String, ids: [String]) -> VoiceBindings? {
-        guard authorized, !executing, let ticket, ticket.id == id else { return nil }
+        guard authorized, available, let ticket, ticket.id == id else { return nil }
         return VoiceBindings(ids: ids, items: ticket.items)
     }
 
@@ -65,7 +70,7 @@ import Foundation
     /// navigation-dependent plans, automatic retries or new action budget.
     public func perform(id: String, action: Action, following: [Position] = [],
                         validate: @escaping @MainActor () throws -> Void = {}) async throws -> String {
-        guard authorized, !executing, loop.live, loop.automatic, loop.phase == .ready,
+        guard authorized, available, loop.live, loop.automatic, loop.phase == .ready,
               let current = ticket, id == current.id else {
             throw AssistantError("需要本轮控制授权和最新的未使用画面编号。")
         }
@@ -123,12 +128,12 @@ import Foundation
         return "Inputs sent: \(actions.count). Verify the new image."
     }
 
-    private func issue(_ action: Action, sample: LiveSample) async throws {
+    private func issue(_ action: Action, sample: LiveSample, checkbox: LiveLoop.Checkbox? = nil) async throws {
         try sample.frame.requireFresh()
         try Task.checkCancellation()
         let count = loop.history.count
         let token = loop.beginModelTurn("Agent", frame: sample)
-        try loop.modelResult(action, start: .now, token: token)
+        try loop.modelResult(action, start: .now, token: token, checkbox: checkbox)
         try await loop.waitForAction(token)
         try Task.checkCancellation()
         guard loop.completedAction(token), authorized, loop.history.count == count + 1 else {
@@ -138,11 +143,55 @@ import Foundation
 }
 
 extension AgentAccess {
+    /// Consume the ticket synchronously when accepted, even if the job never
+    /// starts. The worker can only use the private snapshot it reserved.
+    public func enqueueChecked(id: String, policy: DesktopPolicy, source: any WindowSource,
+                               jobs: DesktopJobs, validate: @escaping @MainActor () throws -> Void,
+                               verified: @escaping @MainActor () -> Void = {}) throws -> UUID {
+        guard authorized, available, loop.live, loop.automatic, loop.phase == .ready,
+              let observed = ticket, observed.id == id, case .setChecked(let ids, _) = policy,
+              (1...5).contains(ids.count), Set(ids).count == ids.count else {
+            throw AssistantError("A current live frame and an explicit checkbox selection are required.")
+        }
+        for key in ids {
+            let matches = observed.items.filter { $0.id == key }
+            guard matches.count == 1, let item = matches.first, item.enabled,
+                  item.role == "checkbox", item.checked != nil else {
+                throw AssistantError("Control missing, disabled or ambiguous.")
+            }
+        }
+        let expected = revision
+        try observed.sample.frame.requireFresh()
+        try validate()
+        guard authorized, available, ticket?.id == id, revision == expected,
+              let queuedAt = loop.latest?.frame.capturedAt else { throw CancellationError() }
+        let job = try jobs.start(frame: id) { [weak self] in
+            guard let self, self.authorized, self.revision == expected,
+                  self.loop.latest?.frame.capturedAt == queuedAt else { throw CancellationError() }
+            let result = try await self.execute(observed, policy: policy, source: source, validate: validate)
+            try Task.checkCancellation()
+            let completed = self.revision
+            try validate()
+            try Task.checkCancellation()
+            guard self.authorized, self.revision == completed else { throw CancellationError() }
+            verified()
+            return result
+        }
+        ticket = nil
+        reservation = jobs
+        return job
+    }
+
     public func perform(id: String, policy: DesktopPolicy, source: (any WindowSource)?,
                         validate: @escaping @MainActor () throws -> Void = {}) async throws -> String {
-        guard authorized, !executing, loop.live, loop.automatic, loop.phase == .ready,
+        guard authorized, available, loop.live, loop.automatic, loop.phase == .ready,
               let observed = ticket, id == observed.id else { throw AssistantError("Expired frame or grant.") }
         ticket = nil
+        return try await execute(observed, policy: policy, source: source, validate: validate)
+    }
+
+    private func execute(_ observed: Observation, policy: DesktopPolicy, source: (any WindowSource)?,
+                         validate: @escaping @MainActor () throws -> Void) async throws -> String {
         executing = true
         let prior = loop.inputGuard
         defer { executing = false; loop.inputGuard = prior }
@@ -151,8 +200,10 @@ extension AgentAccess {
         func check() throws {
             try Task.checkCancellation()
             try original.requireFresh()
+            let expected = revision
             try validate()
-            guard authorized, loop.active, loop.live, loop.automatic, loop.phase == .ready else { throw CancellationError() }
+            guard authorized, revision == expected, loop.active, loop.live, loop.automatic,
+                  loop.phase == .ready else { throw CancellationError() }
         }
         try check()
         var confirmed = 0
@@ -203,7 +254,8 @@ extension AgentAccess {
                         try validate()
                     }
                     try scope.validate(.click(point))
-                    try await issue(.click(point), sample: sample)
+                    let checkbox: LiveLoop.Checkbox? = desired == nil ? nil : (observed.id, current.id)
+                    try await issue(.click(point), sample: sample, checkbox: checkbox)
                     try check()
                     if let desired {
                         // One new scan verifies this step and locates the next one.

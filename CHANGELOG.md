@@ -1,6 +1,9 @@
 # OpenSkydive releases
 
-## Unreleased
+## 0.8.6
+
+- Check or uncheck up to five indexed options in one explicit follow-up. Recheck the control under the pointer even when a different option moves into a previous position.
+- Let a managed live agent submit one independent checkbox plan in the background. Keep a single writer, consume the frame at submission and withhold the final answer until verification. Stop remaining inputs on cancellation. Changes already made can remain.
 
 - Keep listening in a resumed Codex or Claude Code chat while a request is running. Quick actions can deliver additions and corrections as finalized text with on-device transcription on macOS 26+. Stop the old desktop channel on voice activity and require a fresh, matching request before any further input.
 - Keep partial recognition separate from queued instructions. Verify client receipts, suppress superseded replies and stop on uncertain delivery without replaying a request.

@@ -184,6 +184,8 @@ extension InstalledAgent {
     @ObservationIgnored private var target: NSRunningApplication?
     @ObservationIgnored private var launchFocus: NSRunningApplication?
     @ObservationIgnored private var grantedPeer: AgentPeer?
+    @ObservationIgnored private var workScope: UUID?
+    @ObservationIgnored private var receiptTask: Task<Void, Never>?
     @ObservationIgnored private var lastDecision: UUID?
     @ObservationIgnored private var localID = UUID()
     private(set) var answer = ""
@@ -380,40 +382,83 @@ extension InstalledAgent {
         if let message = event["send"] as? VoiceJSON { write(message) }
         if let error = event["error"] as? String { fail(error); return }
         if event["ready"] as? Bool == true, !ready { becameReady() }
-        guard inFlight else { return }
+        guard inFlight, receiptTask == nil else { return }
         if event["steered"] as? Bool == true && !interrupting { acknowledgedFrames += 1 }
         if !interrupting && (event["speechUnconfirmed"] as? Bool == true || event["speechRejected"] as? Bool == true) {
             fail("未能确认补充指令已送达，已停止本次操作。请核对结果。")
             return
         }
-        if let delta = event["delta"] as? String, !interrupting, !speech.listening, speech.revision == 0 {
+        if let delta = event["delta"] as? String, workScope == nil, !interrupting, !speech.listening, speech.revision == 0 {
             status = L("Replying")
             answer = String((answer + delta).suffix(1800))
         }
         if let result = event["result"] as? String ?? (event["interrupted"] as? Bool == true ? "" : nil) {
-            let listening = speech.listening
-            let unsent = followingSpeech && !interrupting ? speech.unsent : nil
-            if !interrupting {
-                if !result.isEmpty && !speech.listening && unsent == nil { answer = String(result.suffix(1800)) }
-                completed += 1
-                status = L("Listening")
+            if let scope = workScope, let peer = grantedPeer, !interrupting, !speech.listening, speech.unsent == nil {
+                awaitOutcome(scope, peer: peer, result: result)
+            } else {
+                finishTurn(result)
             }
-            endFrames()
-            watchdog?.cancel()
-            directory?.awaitingDesktop = false
-            if managed && (desktopPending || desktopSharing) { revokeOwned() }
-            inFlight = false
-            interrupting = false
-            resetSpeech()
-            if let unsent {
-                next = unsent
-                nextIsFinal = true
-                holdNext = listening
-            }
-            drain()
         } else {
             drainSpeech()
         }
+    }
+
+    // A model may finish as soon as it receives "pending". Keep the action
+    // channel cancellable and withhold its reply until the bridge confirms
+    // the outcome for this exact request. Never trust a cached peer snapshot.
+    private func awaitOutcome(_ scope: UUID, peer: AgentPeer, result: String) {
+        let generation = owner
+        permitTask?.cancel()
+        receiptTask = Task { [weak self] in
+            let deadline = ContinuousClock.now + .seconds(8)
+            while !Task.isCancelled {
+                let latest = await Task.detached(priority: .userInitiated) {
+                    AgentDirectory.request(peer.pid)
+                }.value
+                guard let self, !Task.isCancelled, self.owner == generation, self.workScope == scope,
+                      self.inFlight, !self.interrupting else { return }
+                let state = latest?.outcome(for: scope, owner: generation, from: peer)
+                switch state {
+                case .idle, .verified:
+                    self.finishTurn(result)
+                    return
+                case .failed, .cancelled:
+                    self.finishTurn("操作未完成，部分更改可能已生效。请核对当前状态，未自动重试。")
+                    return
+                case .pending, nil:
+                    guard ContinuousClock.now < deadline else {
+                        self.finishTurn("未能核验最终状态。请检查实际结果，未自动重试。")
+                        return
+                    }
+                    self.status = "正在核对操作结果"
+                }
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+        }
+    }
+
+    private func finishTurn(_ result: String) {
+        permitTask?.cancel()
+        let listening = speech.listening
+        let unsent = followingSpeech && !interrupting ? speech.unsent : nil
+        if !interrupting {
+            if !result.isEmpty && !speech.listening && unsent == nil { answer = String(result.suffix(1800)) }
+            completed += 1
+            status = L("Listening")
+        }
+        endFrames()
+        watchdog?.cancel()
+        directory?.awaitingDesktop = false
+        if managed && (desktopPending || desktopSharing) { revokeOwned() }
+        inFlight = false
+        interrupting = false
+        resetSpeech()
+        if let unsent {
+            next = unsent
+            nextIsFinal = true
+            holdNext = listening
+        }
+        drain()
     }
 
     private func becameReady() {
@@ -453,6 +498,7 @@ extension InstalledAgent {
     // No partial words are sent to a client. Close the old action channel
     // before waiting for recognition or any remote acknowledgement.
     private func hearUpdate() -> Bool {
+        if receiptTask != nil { cancelCurrent(); return false }
         if nextIsFinal {
             holdNext = true
             return true
@@ -569,7 +615,7 @@ extension InstalledAgent {
         next = nil
         if inFlight && !interrupting {
             bindingScope = UUID()
-            let preparing = preparingFrame
+            let preparing = preparingFrame || receiptTask != nil
             endFrames()
             if preparing {
                 inFlight = false
@@ -785,7 +831,14 @@ extension InstalledAgent {
             desktopMessage = "接收方已变化，请重新开麦。"
             return
         }
-        guard let ticket = peer.desktopTicket, inFlight, !interrupting, !revoking, lastDecision != ticket.id else { return }
+        guard let ticket = peer.desktopTicket, inFlight, receiptTask == nil, !interrupting, !revoking, lastDecision != ticket.id else { return }
+        // A second grant could overwrite a pending or failed receipt. The
+        // next spoken instruction closes the old scope before steering.
+        if workScope != nil {
+            lastDecision = ticket.id
+            directory.revoke(peer)
+            return
+        }
         let launch = route?.usesMicAccess == true ? peer.desktopGoal.flatMap(QuickLaunch.spoken) : nil
         guard speech.allowsDesktop(peer.desktopRevision), peer.desktopRevision == nil || launch == nil else {
             lastDecision = ticket.id
@@ -816,7 +869,8 @@ extension InstalledAgent {
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 try Task.checkCancellation()
-                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting else { return }
+                guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting,
+                      self.receiptTask == nil, self.workScope == nil, self.lastDecision == ticket.id else { return }
                 guard target.isActive, !target.isTerminated else {
                     throw AssistantError("前台应用已变化，本轮没有共享。")
                 }
@@ -828,12 +882,18 @@ extension InstalledAgent {
                     }
                     let link = try VoiceReceiver.connectLive(ticket, to: peer.pid)
                     self.liveLink = link
+                    let work = UUID()
+                    self.workScope = work
+                    self.answer = ""
                     do {
                         try await link.write(LiveRequest(ticket: ticket.id, owner: generation, connection: connection,
-                                                        pid: target.processIdentifier, updates: false, scope: scope))
+                                                        pid: target.processIdentifier, updates: false, scope: scope, workScope: work))
                     } catch {
                         link.close()
-                        if self.liveLink === link { self.liveLink = nil }
+                        if self.liveLink === link {
+                            self.liveLink = nil
+                            if !Task.isCancelled { self.workScope = nil }
+                        }
                         throw error
                     }
                     return
@@ -910,7 +970,7 @@ extension InstalledAgent {
         let input = frame.map { frame in
             let hint = prepare && !frame.controls.isEmpty ? """
             \nContinuous voice mode: perform the requested change AND prepare an index of this group in one set_checked call.
-            Put only the current target in ids. In continue_ids list all ordinary, enabled, uniquely named checkboxes in its group (up to 16). Include siblings even though the user only named one. This list only indexes controls. Each later action needs its own explicit user instruction and access check.
+            Put exactly the requested targets in ids, up to five with the same desired state. In continue_ids list all ordinary, enabled, uniquely named checkboxes in its group (up to 16). Include other eligible siblings only in continue_ids. This list only indexes controls. Each later action needs its own explicit user instruction and access check.
             Example: for three safe view filters A, B, C when asked to check B, use ids:["B"],checked:true,continue_ids:["A","B","C"]. Use actual frame IDs. Exclude sensitive, destructive and uncertain controls.
             """ : ""
             return frame.context + hint + "\n" + text
@@ -935,6 +995,9 @@ extension InstalledAgent {
     }
 
     private func endFrames() {
+        receiptTask?.cancel()
+        receiptTask = nil
+        workScope = nil
         liveLink?.close()
         liveLink = nil
         frameTask?.cancel()
@@ -981,10 +1044,12 @@ extension InstalledAgent {
                 grantedPeer = peer
                 let updates = codex != nil
                 let follow = phrase != nil
+                let work = UUID()
+                workScope = work
                 let scope = self.bindingScope
                 try await link.write(LiveRequest(ticket: token.id, owner: generation, connection: id,
                                                  pid: app.processIdentifier, updates: updates,
-                                                 scope: follow ? scope : nil, phrase: phrase))
+                                                 scope: follow ? scope : nil, phrase: phrase, workScope: work))
                 let frame = try await link.read(LiveFrame.self, timeout: .seconds(6))
                 guard current(), link.open, self.bindingScope == scope else { throw CancellationError() }
                 if let checked = frame.verifiedState {
@@ -1081,7 +1146,21 @@ extension InstalledAgent {
                         group.addTask {
                             guard let peer = AgentDirectory.request(pid) else { return !known.contains(pid) }
                             guard peer.voiceOwner == generation, peer.busy else { return true }
-                            return AgentDirectory.request(pid, revoke: peer.id)?.busy == false
+                            guard var current = AgentDirectory.request(pid, revoke: peer.id) else { return false }
+                            if !current.busy { return true }
+                            // The cancellation receipt can precede the last
+                            // device callback. Wait for this writer to exit
+                            // without revoking a replacement request.
+                            let deadline = ContinuousClock.now + .seconds(2)
+                            while current.busy, current.desktopOutcome?.state == .cancelled,
+                                  current.id == peer.id, current.voiceOwner == generation,
+                                  ContinuousClock.now < deadline {
+                                do { try await Task.sleep(for: .milliseconds(12)) } catch { return false }
+                                guard let next = AgentDirectory.request(pid) else { return false }
+                                current = next
+                            }
+                            return current.voiceOwner == generation && current.connectionID == peer.connectionID &&
+                                current.id == peer.id && !current.busy
                         }
                     }
                     var ok = true

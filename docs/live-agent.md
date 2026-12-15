@@ -65,6 +65,23 @@ Each line below is a separate example for `opensky_act`. Use a new frame ID for 
 
 These operations use the original six-input budget and reserve the last step so the session stays open for verification. Up to five clicks may be requested at a time. The harness cannot retract an input already sent. No further model call is needed between steps. The initial decision still waits for the selected agent.
 
+### Background checkbox verification
+
+Prefer a normal synchronous call for short actions. A managed live bridge can offer a background job when the agent has other independent reasoning to do. Only use it when the live tool schema includes both fields below and the current grant supports jobs. Other MCP connections keep their existing tools. The agent still decides what to change. No extra model runs.
+
+Send one request to `opensky_act` using IDs from the current frame.
+
+```json
+{"frame_id":"<current>","action":"set_checked","ids":["c2","c4"],"checked":true,"background":true}
+```
+
+1. `state=pending` acknowledges the request and supplies a `job_id`. The frame is consumed immediately. One background plan is allowed per grant. A pending plan has exclusive access to input and observations.
+2. Use `opensky_status` with `{"job_id":"<returned UUID>"}` before a dependent step, a success report or a normal stop. The call waits up to six seconds. If still pending, query the same job again. Cancelling a status read leaves the writer alone. Empty status calls still return the connection state.
+3. Only `verified` confirms all selected states. On `failed`, `cancelled` or an unknown result, do not replay. Inspect the actual state. Even a failed plan can have changed some controls.
+4. New speech, takeover, revocation or `opensky_stop` can interrupt a plan. Pending input is checked again before dispatch. A cancellation receipt can arrive before the writer has fully exited. A subsequent grant cannot run a second writer in that interval.
+
+The floating bar checks the same bridge, microphone session, connection and per-request identifier before presenting an answer. It withholds unverified model text and times out after eight seconds of waiting for the final outcome. The directory exposes the random scope and state, with no action payload. The background path can overlap independent work with verification. It cannot accelerate the first model decision, and a separate status request can add latency. [Reproduce the tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/verified-plan).
+
 ### Prepare for the next spoken request
 
 When you resume an existing Codex or Claude Code conversation with Quick actions, OpenSkydive looks up the local bridge as soon as the connection is ready and desktop control is enabled. This step reads connection metadata only. An idle listener waits for local socket events. The agent process and chat stay connected while each visual instruction uses a separate, short-lived input grant.
@@ -77,7 +94,7 @@ For instance, “Check the Daily report” can produce this single call.
 
 Only `c2` may change now. The agent chooses up to 16 enabled, uniquely labelled checkboxes visible in that frame. It should choose ordinary options in the same group and exclude sensitive or destructive targets. That judgment belongs to the agent. Omit `continue_ids` or return an empty list to opt out. A proposal becomes usable only after the requested state is verified. The Mac retains a short-lived index of names and accessibility references in memory. It cannot replay the original grant or send an input from the index alone. No additional model is started.
 
-For at most 45 seconds, “Check the Weekly report” or “取消勾选周报” can resolve to an indexed control. The host requires a final on-device transcript, an explicit operation and an exact name, ignoring case, a leading English article and terminal punctuation. Pause-based legacy dictation cannot use the index. Every input still needs current desktop access, a newly authenticated request, the original app and focused window, a fresh observation and a verified accessibility target. A truncated scan, conflicting names or replacement of a known target can stop execution. Accessibility data only covers the supported roles the app exposes.
+For at most 45 seconds, “Check the Weekly report and the Monthly report” or “取消勾选周报、月报” can resolve to a single request. Name one to five indexed controls, all with the same desired state. Duplicate names, a partial match, conflicting instructions and ambiguous compound labels cannot start a local group action. The host requires a final on-device transcript, an explicit operation and an exact name, ignoring case, a leading English article and terminal punctuation. Pause-based legacy dictation cannot use the index. Every input still needs current desktop access, a newly authenticated request, the original app and focused window, a fresh observation and a verified accessibility target. A truncated scan, conflicting names or replacement of a known target can stop execution. Accessibility data only covers the supported roles the app exposes.
 
 The bridge checks the requested state after input. The bar shows a check mark for a verified result. A later agent turn can carry a brief status for the last local action. The local follow-up has no separate chat turn or image upload. An unmatched or expired request uses normal routing. Interruption, loss of access or a session change invalidates reuse. An issued click cannot be undone by cancellation.
 

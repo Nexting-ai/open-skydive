@@ -63,7 +63,8 @@ public enum LivePhase: Equatable, Sendable {
     public private(set) var live = false
     public private(set) var automatic = false
     @ObservationIgnored private var connected = false
-    @ObservationIgnored private var currentActions: [Action] = []
+    typealias Checkbox = (plan: String, control: String)
+    @ObservationIgnored private var currentActions: [(action: Action, checkbox: Checkbox?)] = []
     public private(set) var voiceApproval = false
     public private(set) var firstDeltaMS: Int?
     public private(set) var completionMS: Int?
@@ -134,6 +135,10 @@ public enum LivePhase: Equatable, Sendable {
     }
 
     func modelResult(_ action: Action, start: ContinuousClock.Instant, token: UUID) throws {
+        try modelResult(action, start: start, token: token, checkbox: nil)
+    }
+
+    func modelResult(_ action: Action, start: ContinuousClock.Instant, token: UUID, checkbox: Checkbox?) throws {
         guard generation == token && phase == .streaming else { return }
         try action.validate()
         completionMS = Self.elapsed(since: start)
@@ -147,15 +152,20 @@ public enum LivePhase: Equatable, Sendable {
             return
         }
         guard !currentActions.contains(where: { prior in
-            if case .click(let a) = prior, case .click(let b) = action {
+            if case .click(let a) = prior.action, case .click(let b) = action {
+                // A list may reorder after each verified state change. Only this
+                // plan's distinct controls can reuse a point. inputGuard still
+                // hit-tests the exact control immediately before each input.
+                if let old = prior.checkbox, let checkbox, inputGuard != nil,
+                   old.plan == checkbox.plan, old.control != checkbox.control { return false }
                 return hypot((a.x - b.x) * frame.bounds.width, (a.y - b.y) * frame.bounds.height) < 10
             }
-            return prior == action
+            return prior.action == action
         }) else {
             resetTurn("模型重复了之前的操作，已暂停。请核对结果或给出新指令。")
             return
         }
-        currentActions.append(action)
+        currentActions.append((action, checkbox))
         let nextRepeat = followsMovingTarget ? repeatAfter : nil
         if let until = [handsBusyUntil, nextRepeat].compactMap({ $0 }).max(), until > .now {
             message = until == handsBusyUntil ? "你正在操作，等键鼠空闲。" : L("Running. Stop or revise anytime.")
