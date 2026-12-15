@@ -44,9 +44,9 @@ macOS 的系统权限由系统管理。授权给应用后，其他 Agent 仍需�
 | --- | --- |
 | [Codex app-server](https://developers.openai.com/codex/app-server/) | 按完整 ID 继续原会话，或新开临时线程。核对只读限制和可用 MCP 工具。流式接收回答，改口时请求中断并等待旧轮结束 |
 | [Claude Code](https://code.claude.com/docs/en/cli-reference) | 调用登录 shell 的 `claude`，以 stream-json 保持独立进程，接收增量文字。保留用户的登录和网络检查。不开终端窗口 |
-| Gemini CLI、[OpenCode](https://opencode.ai/docs/acp/)、其他 [ACP](https://agentclientprotocol.com/protocol/prompt-turn) 程序 | 新开 ACP v1 会话，逐轮发送 prompt，改口时取消。自定义程序需填写支持无参数 stdio 启动的绝对路径。只选择自己信任的程序，程序按自身权限运行。宿主不提供终端和文件接口，拒绝 ACP 额外权限请求 |
+| Gemini CLI、支持 acp 的 Cursor Agent、[OpenCode](https://opencode.ai/docs/acp/)、其他 [ACP](https://agentclientprotocol.com/protocol/prompt-turn) 程序 | 新开 ACP v1 会话，逐轮发送 prompt，改口时取消。自定义程序需填写支持无参数 stdio 启动的绝对路径。只选择自己信任的程序，程序按自身权限运行。宿主不提供终端和文件接口，拒绝 ACP 额外权限请求 |
 | 支持语音直连的工具连接 | 只推送文字、打断和停止通知。由客户端决定如何分配到聊天及是否执行中断。界面显示交给本地桥的状态，无法确认模型读到或显示回复 |
-| 仅支持普通 MCP 的客户端 | 仍可从客户端调用桌面工具。仅靠这一连接无法向既有聊天追加指令。若没有独立适配器，例如只配置 Cursor MCP 时，请提供 ACP 适配器或启用下面的通知协议 |
+| 仅支持普通 MCP 的客户端 | 仍可从客户端调用桌面工具。仅靠这一连接无法向既有聊天追加指令。若没有独立适配器，例如只配置普通 MCP 时，请提供 ACP 适配器或启用下面的通知协议 |
 
 macOS 26 装有对应语言资源时，使用本机 SpeechAnalyzer，根据停顿请求完成分句，收到最终识别结果后提交。其他环境使用可用的系统本机听写，等文字稳定后提交。两种路径都在识别到有效文字时触发打断。收音不会把每个未完成的词都发给模型。独立会话等待旧轮确认后再发送改口内容，6 秒未确认会关闭。客户端连接超时 35 秒，单轮回复超时 135 秒。可说「停止」、点击麦克风或红色停止键结束。独立模式下重新开麦会创建新会话。已选原会话的记录发生变化时需要重新选择。
 

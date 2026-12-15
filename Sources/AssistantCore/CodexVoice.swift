@@ -38,8 +38,10 @@ public final class CodexVoice {
 
     public var arguments: [String] {
         var args = ["app-server","--listen","stdio://"]
+        // Current Codex clients route MCP calls through the standard code
+        // mode host. Keep the host default and restrict its underlying tools.
         for feature in ["shell_tool", "apps", "plugins", "hooks", "multi_agent", "multi_agent_v2",
-                        "computer_use", "browser_use", "image_generation", "code_mode_host",
+                        "computer_use", "browser_use", "image_generation",
                         "skill_search", "workspace_dependencies", "view_image", "goals", "sleep_tool", "tool_suggest"] {
             args += ["--disable", feature]
         }
@@ -55,7 +57,7 @@ public final class CodexVoice {
     }
 
     public func start() -> [String: Any] {
-        request(.initialize, "initialize", ["clientInfo": ["name":"openskydive_voice","version":"0.8.3"]])
+        request(.initialize, "initialize", ["clientInfo": ["name":"openskydive_voice","version":"0.8.4"]])
     }
 
     /// Only send this dictionary when nonempty. A second turn may start

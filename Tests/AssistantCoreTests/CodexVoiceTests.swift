@@ -97,7 +97,9 @@ import Testing
     private func started(extra: Bool = false, extraTool: Bool = false) throws -> CodexVoice {
         let codec = CodexVoice(directory: "/fixture", executable: executable, owner: owner)
         #expect(codec.arguments.contains("stdio://"))
+        #expect(!codec.arguments.contains("code_mode_host"))
         #expect(codec.arguments.contains("shell_tool"))
+        #expect(codec.arguments.contains("sandbox_mode=\"read-only\""))
         #expect(codec.arguments.contains("view_image"))
         #expect(codec.arguments.contains("goals"))
         #expect(codec.submit("not yet").isEmpty)

@@ -33,7 +33,7 @@ Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it 
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.8.3 |
+| Connection | OpenSkydive 0.8.4 |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |

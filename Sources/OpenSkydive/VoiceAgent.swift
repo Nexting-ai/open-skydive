@@ -122,7 +122,7 @@ extension InstalledAgent {
         if executable.hasPrefix("/") {
             return FileManager.default.isExecutableFile(atPath: executable) ? URL(fileURLWithPath: executable) : nil
         }
-        guard ["gemini", "opencode"].contains(executable) else { return nil }
+        guard ["gemini", "opencode", "cursor-agent"].contains(executable) else { return nil }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let folders = ["\(home)/.local/bin", "\(home)/.opencode/bin", "/opt/homebrew/bin", "/usr/local/bin"]
             + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
@@ -266,13 +266,18 @@ extension InstalledAgent {
         default:
             let codec = ACPVoice(root: dir.path, bridge: bridge, owner: owner, liveMedia: route?.liveMedia == true && !demoOnly)
             acp = codec
-            child.arguments = client.executable == "gemini" ? ["--acp"] : client.executable == "opencode" ? ["acp"] : []
+            switch client.executable {
+            case "gemini": child.arguments = ["--acp"]
+            case "cursor-agent", "opencode": child.arguments = ["acp"]
+            default: child.arguments = []
+            }
             initial = codec.start()
         }
         let allowed = ["HOME","PATH","USER","LOGNAME","TMPDIR","LANG","LC_ALL","CODEX_HOME","CLAUDE_CONFIG_DIR",
                        "HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","NO_PROXY","http_proxy","https_proxy","all_proxy","no_proxy"]
         var env = ProcessInfo.processInfo.environment.filter { allowed.contains($0.key) }
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
+        if client.executable == "cursor-agent" { env["NO_OPEN_BROWSER"] = "1" }
         child.environment = env
         child.standardInput = sink; child.standardOutput = source; child.standardError = FileHandle.nullDevice
         try child.run()

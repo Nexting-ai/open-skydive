@@ -1,5 +1,10 @@
 # OpenSkydive releases
 
+## 0.8.4
+
+- Keep the Codex MCP execution host available for tool calls within the restricted voice session. Preserve the read-only sandbox and server allowlist.
+- Connect Cursor Agent versions with an ACP server as a new voice conversation.
+
 ## 0.8.3
 
 - Wake the active turn on desktop feedback and allow a voice correction to stop repeated clicks.
