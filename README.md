@@ -70,20 +70,14 @@ When you change a command, the control loop replaces the turn ID before cancelli
 
 OpenAI uses a model. The Mac tests use color alone. The averages aren’t directly comparable, and neither test measures OpenSkydive.
 
-<picture>
-  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="docs/blue-grid/blue-square-compact.svg">
-  <img src="docs/blue-grid/blue-square.svg?v=type" alt="Mean response times for the OpenAI demo and local Mac tests">
-</picture>
-
-<details>
-<summary>Watch the comparison · 1:03</summary>
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-</details>
-
-<details>
-<summary>Results and test methods</summary>
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="docs/blue-grid/blue-traces.avif">
+    <img src="docs/blue-grid/trace-preview.webp" width="840" alt="Six runs of the blue square test. Each trail connects successive targets.">
+  </picture>
+  <br><sub>The trails connect successive targets from OpenAI’s video and local logs. They do not track the cursor.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">Original recordings</a>
+</p>
 
 | Source | System | Mean response time |
 | --- | --- | ---: |
@@ -99,8 +93,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 - **Nexting MCP** stopped after 130 hits at 26.47 seconds when it detected manual input. Cua Driver and Nexting Realtime ran for 60 seconds each, recording 507 and 2,237 hits respectively.
 
 For the **first 130 targets shared by all three local runs**, the local means were 203.20 ms for Nexting MCP, 125.19 ms for Cua Driver and 25.89 ms for Nexting Realtime. [Methods and per-click data](https://nexting-ai.github.io/open-skydive/blue-grid/)
-
-</details>
 
 [OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
 

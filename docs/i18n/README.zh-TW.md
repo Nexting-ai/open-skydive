@@ -57,20 +57,14 @@ open .build/OpenSkydive.app
 
 OpenAI 用模型找出藍色方塊，本機測試只辨識顏色。兩組平均反應時間不能直接比較，也都不代表 OpenSkydive 的速度。
 
-<picture>
-  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg?v=type" alt="OpenAI 示範和本機測試的平均反應時間">
-</picture>
-
-<details>
-<summary>觀看六項測試 · 1:03</summary>
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-</details>
-
-<details>
-<summary>數據表與測試方法</summary>
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="../blue-grid/blue-traces.avif">
+    <img src="../blue-grid/trace-preview.webp" width="840" alt="六組藍色方塊測試，上排為 OpenAI 示範，下排為本機實測。">
+  </picture>
+  <br><sub>光跡根據 OpenAI 影片和本機紀錄重繪，連接依序出現的方塊，不代表滑鼠軌跡。</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">原始影片</a>
+</p>
 
 | 來源 | 測試對象 | 平均反應時間 |
 | --- | --- | ---: |
@@ -84,8 +78,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
 
 Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
-
-</details>
 
 [中文影片](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [錄製說明](../voice-demo.md#中文)<br>
 <sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。</sub>

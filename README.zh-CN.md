@@ -70,20 +70,14 @@ flowchart LR
 
 OpenAI 用模型找蓝块，本机测试只识别颜色。两组平均反应时间不能直接比较，也都不代表 OpenSkydive 的速度。
 
-<picture>
-  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="docs/blue-grid/blue-square-compact.svg">
-  <img src="docs/blue-grid/blue-square.svg?v=type" alt="OpenAI 演示与本机测试的平均反应时间">
-</picture>
-
-<details>
-<summary>观看六路对比 · 1:03</summary>
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-</details>
-
-<details>
-<summary>数据表与测试方法</summary>
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="docs/blue-grid/blue-traces.avif">
+    <img src="docs/blue-grid/trace-preview.webp" width="840" alt="六路蓝块测试，上排为 OpenAI 演示，下排为本机实测。">
+  </picture>
+  <br><sub>光迹根据 OpenAI 原片和本机日志重绘，连接依次出现的蓝块，不代表鼠标轨迹。</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">原始录像</a>
+</p>
 
 | 来源 | 测试对象 | 平均反应时间 |
 | --- | --- | ---: |
@@ -99,8 +93,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 - **Nexting MCP** 在 26.47 秒时因检测到人工接管而停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各运行 60 秒，分别命中 507 次和 2,237 次。
 
 只统计相同的**前 130 个目标**，Nexting MCP 平均耗时 203.20 ms，Cua Driver 为 125.19 ms，Nexting Realtime 为 25.89 ms。[测试方法与逐次记录](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
-
-</details>
 
 [独立评测仓库 OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
 

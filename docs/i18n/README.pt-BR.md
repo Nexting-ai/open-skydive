@@ -57,20 +57,14 @@ Os comandos locais funcionam offline. Para usar um modelo de visão, selecione *
 
 A OpenAI usa um modelo para localizar o quadrado azul. Os testes locais detectam apenas a cor. Os tempos não são diretamente comparáveis e não medem o desempenho do OpenSkydive.
 
-<picture>
-  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg?v=type" alt="Tempos médios de reação da demonstração da OpenAI e dos testes locais no Mac">
-</picture>
-
-<details>
-<summary>Assistir aos seis testes · 1:03</summary>
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-</details>
-
-<details>
-<summary>Resultados e metodologia</summary>
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="../blue-grid/blue-traces.avif">
+    <img src="../blue-grid/trace-preview.webp" width="840" alt="Seis testes com as posições sucessivas do quadrado azul.">
+  </picture>
+  <br><sub>As linhas ligam as posições do quadrado no vídeo da OpenAI e nos registros locais. Elas não representam o movimento do cursor.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">Gravações originais</a>
+</p>
 
 | Fonte | Sistema | Tempo médio de reação |
 | --- | --- | ---: |
@@ -84,8 +78,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 As médias de 60 segundos no fim do vídeo da OpenAI incluem o tempo de decisão do modelo. Os testes locais usaram o mesmo Mac e a mesma sequência de alvos em uma grade de 16 × 16. Após três acertos de aquecimento, medimos o tempo médio entre o envio do comando de desenho e a chegada do clique correto à janela de teste.
 
 O Nexting MCP detectou uma intervenção manual e parou aos 26,47 s com 130 acertos. O Cua Driver e o Nexting Realtime registraram 507 e 2.237 acertos, respectivamente, em 60 s cada. [Método e dados](https://nexting-ai.github.io/open-skydive/blue-grid/)
-
-</details>
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Como funciona](../voice-demo.md)<br>
 <sub>Um comando de voz, três cliques em um app de teste para Mac. Voz sintética e cliente local baseado em regras.</sub>

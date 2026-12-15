@@ -57,20 +57,14 @@ Les commandes locales fonctionnent hors ligne. Pour utiliser un modèle de visio
 
 OpenAI utilise un modèle pour repérer le carré bleu. Les tests locaux se basent uniquement sur la couleur. Ces temps ne sont pas directement comparables et ne mesurent pas les performances d’OpenSkydive.
 
-<picture>
-  <source media="(max-width: 560px), (min-width: 768px) and (max-width: 899px)" srcset="../blue-grid/blue-square-compact.svg">
-  <img src="../blue-grid/blue-square.svg?v=type" alt="Temps de réaction moyens de la démo OpenAI et des tests locaux sur Mac">
-</picture>
-
-<details>
-<summary>Voir les six tests en parallèle · 1:03</summary>
-
-https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
-
-</details>
-
-<details>
-<summary>Résultats et méthode</summary>
+<p align="center">
+  <picture>
+    <source type="image/avif" srcset="../blue-grid/blue-traces.avif">
+    <img src="../blue-grid/trace-preview.webp" width="840" alt="Les positions successives du carré bleu dans les six tests.">
+  </picture>
+  <br><sub>Les tracés relient les positions du carré relevées dans la vidéo d’OpenAI et les journaux locaux. Ils ne représentent pas le déplacement du curseur.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">Enregistrements originaux</a>
+</p>
 
 | Source | Système | Temps de réaction moyen |
 | --- | --- | ---: |
@@ -84,8 +78,6 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 Les moyennes sur 60 secondes affichées à la fin de la vidéo d’OpenAI incluent le temps de décision du modèle. Sur le même Mac, les trois tests ont suivi la même séquence sur une grille de 16 × 16 cases. Après trois essais, nous avons mesuré le délai moyen entre l’envoi de la commande de dessin et la réception du clic correct par la fenêtre.
 
 Nexting MCP a détecté une intervention manuelle et s’est arrêté après 26,47 s (130 clics réussis). En 60 s, Cua Driver et Nexting Realtime ont enregistré respectivement 507 et 2 237 clics réussis. [Méthode et données](https://nexting-ai.github.io/open-skydive/blue-grid/)
-
-</details>
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Détails de la démo](../voice-demo.md)<br>
 <sub>Une commande vocale, trois clics dans une app de test Mac. Voix de synthèse et client local à base de règles.</sub>
