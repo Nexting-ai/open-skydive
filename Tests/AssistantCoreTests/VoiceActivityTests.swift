@@ -94,6 +94,34 @@ struct VoiceActivityTests {
         }
     }
 
+    @Test func bufferedPauseFollowedBySpeechWaitsForTheNextPause() throws {
+        var endpoint = VoiceActivity()
+        #expect(try !endpoint.endsWithPause(tone(20) + silence(16)))
+        // The gate flushes a held pause and the next attack together.
+        #expect(try !endpoint.endsWithPause(silence(4) + tone(3)))
+        #expect(try endpoint.endsWithPause(tone(12) + silence(17)))
+        #expect(try !endpoint.endsWithPause(silence(10)))
+        #expect(try endpoint.endsWithPause(tone(12) + silence(17)))
+    }
+
+    @Test func trailingPunctuationCannotCarryAnOldCommandIntoANewUtterance() throws {
+        var vad = VoiceActivity(adaptive: true)
+        _ = try vad.push(silence(51) + tone(48) + silence(19) + tone(8))
+        #expect(vad.latestOnset == 2.36)
+        // Actual timestamps from a Mandarin correction. The word “报” ends
+        // before the next onset. Only the added full stop overlaps it.
+        #expect(vad.supersedes(start: 0.9, end: 2.439, lastWordEnd: 1.98))
+        #expect(vad.supersedes(start: 0.9, end: 2.439, lastWordEnd: nil))
+        #expect(vad.supersedes(start: 0.9, end: 2.439, lastWordEnd: 7.0))
+        #expect(!vad.supersedes(start: 2.439, end: 4.379, lastWordEnd: 3.999))
+        #expect(!vad.supersedes(start: 2.439, end: 4.379, lastWordEnd: nil))
+        // A single merged transcript that includes the spoken correction
+        // remains usable, even if its start predates the second onset.
+        #expect(!vad.supersedes(start: 0.9, end: 4.379, lastWordEnd: 3.999))
+        vad.reset()
+        #expect(!vad.supersedes(start: 0.9, end: 2.439, lastWordEnd: 1.98))
+    }
+
     @Test func resetRejectsPartialSamplesAndIgnoresShortBursts() throws {
         var vad = VoiceActivity()
         #expect(try vad.push(tone(30, peak: 120) + tone(2) + silence(30)).isEmpty)

@@ -28,10 +28,26 @@ import SwiftUI
                 precondition(!peer.shared && !peer.control && !peer.busy)
                 let link = try VoiceReceiver.connectLive(token, to: peer.pid)
                 defer { link.close() }
-                try await link.write(LiveRequest(ticket: token.id, owner: UUID(), connection: id, pid: -1, updates: false))
+                let renewal = #"{"jsonrpc":"2.0","method":"notifications/opensky/context","params":{"model":"other"}}"#
+                try input.fileHandleForWriting.write(contentsOf: Data((renewal + "\n").utf8))
+                var changed: VoiceTicket?
+                for _ in 0..<40 {
+                    if let renewed = AgentDirectory.request(peer.pid)?.liveTicket, renewed.id != token.id {
+                        changed = renewed
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                precondition(changed?.path == token.path)
+                try await link.write(LiveRequest(ticket: token.id, owner: owner, connection: id, pid: -1, updates: false))
                 for _ in 0..<100 where link.open { try await Task.sleep(for: .milliseconds(10)) }
                 precondition(!link.open && AgentDirectory.request(peer.pid)?.busy == false)
-                print("Live MCP rejected a mismatched owner without desktop access.")
+                let other = try VoiceReceiver.connectLive(changed!, to: peer.pid)
+                defer { other.close() }
+                try await other.write(LiveRequest(ticket: changed!.id, owner: UUID(), connection: id, pid: -1, updates: false))
+                for _ in 0..<100 where other.open { try await Task.sleep(for: .milliseconds(10)) }
+                precondition(!other.open && AgentDirectory.request(peer.pid)?.busy == false)
+                print("Live MCP rotated the ticket on model change and rejected a mismatched owner without desktop access.")
                 return
             }
             try await Task.sleep(for: .milliseconds(20))
@@ -382,7 +398,44 @@ import SwiftUI
                              activity: "", seconds: 0, voiceOwner: owner, desktopTicket: ticket, desktopGoal: "点击右上角")
         let workScope = UUID()
         let original = peer
-        for state in [DesktopOutcome.State.idle, .pending, .verified, .cancelled, .failed] {
+        var idle = AgentPeer(pid: getpid(), id: UUID(), connectionID: connection, client: "test",
+                             identity: AgentIdentity(), phase: "", busy: false, shared: false, control: false,
+                             activity: "", seconds: 0, voiceOwner: owner, liveTicket: ticket)
+        let prepared = PreparedVoiceLink()
+        for test in ["same", "changed app", "expired", "different owner", "withdrawn"] {
+            let start = ContinuousClock.now
+            prepared.prepare(peer: idle, app: getpid(), now: start)
+            let socket = try await receiver.acceptLive(from: getpid(), timeout: .seconds(1))
+            defer { socket.close() }
+            precondition(socket.held) // No partial words or permission bytes.
+            if test == "withdrawn" { prepared.discard() }
+            if test == "different owner" { idle.voiceOwner = UUID() }
+            let link = prepared.take(peer: idle, app: test == "changed app" ? 0 : getpid(),
+                                     now: test == "expired" ? start + .seconds(1) : start)
+            precondition((link != nil) == (test == "same"))
+            precondition(prepared.take(peer: idle, app: getpid()) == nil)
+            link?.close()
+            precondition(!socket.held)
+            idle.voiceOwner = owner
+        }
+        var actions = DesktopActionReceipt()
+        let background = actions.begin()
+        actions.finish(background, state: .idle)
+        precondition(actions.state(job: .pending) == .pending)
+        precondition(actions.state(job: .verified) == .verified)
+        let sync = actions.begin()
+        actions.finish(background, state: .verified)
+        precondition(actions.state(job: .verified) == .pending)
+        actions.finish(sync, state: .failed)
+        precondition(actions.state(job: .verified) == .failed)
+        var newScope = DesktopActionReceipt()
+        newScope.finish(sync, state: .verified)
+        precondition(newScope.state(job: nil) == .idle)
+        let sent = newScope.begin()
+        newScope.finish(sent, state: .issued)
+        precondition(newScope.state(job: nil) == .issued)
+        precondition(newScope.state(job: .cancelled) == .cancelled)
+        for state in [DesktopOutcome.State.idle, .pending, .issued, .verified, .cancelled, .failed] {
             peer.desktopOutcome = DesktopOutcome(scope: workScope, state: state)
             let decoded = try JSONDecoder().decode(AgentPeer.self, from: JSONEncoder().encode(peer))
             precondition(decoded.outcome(for: workScope, owner: owner, from: original) == state)
@@ -447,12 +500,14 @@ import SwiftUI
             }
             let original = turn == 0
                 ? LiveFrame(id: UUID(), jpeg: Data(repeating: UInt8(turn), count: 512000), rulers: false)
-                : LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: turn == 1)
+                : LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: turn == 1,
+                            observedBefore: [turn != 1])
             let output = Task { try await child.write(original) }
             let received = try await host.read(LiveFrame.self)
             try await output.value
             precondition(original.id == received.id && original.jpeg == received.jpeg)
             precondition(original.verifiedState == received.verifiedState && received.controls.isEmpty)
+            precondition(original.observedBefore == received.observedBefore)
             let close = Task { @MainActor in
                 host.close()
                 precondition(!child.open && !child.held)
@@ -556,7 +611,14 @@ import SwiftUI
         precondition(!VoiceAgent.canIndex("check my code", final: true))
         precondition(!VoiceAgent.canIndex("勾旋日报", final: true))
         precondition(VoiceAgent.canIndex("勾选日报", final: true))
-        precondition(VoiceAgent.needsScreen("Please check the Weekly Review"))
+        precondition(VoiceAgent.needsScreen("Please check the checkbox Weekly Review"))
+        precondition(!VoiceAgent.needsScreen("Please check the Weekly Review"))
+        for query in ["check the weather", "check the test results", "勾选是什么意思", "勾选日报吗？", "把这个单词翻译成英语"] {
+            precondition(!VoiceAgent.needsScreen(query) && !VoiceAgent.canIndex(query, final: true))
+            precondition(!VoiceIntent(query).allowsDesktopTool)
+        }
+        precondition(VoiceAgent.canIndex("Check Daily and Weekly", final: true))
+        precondition(!VoiceAgent.needsScreen("Check Daily and Weekly"))
         precondition(!VoiceAgent.needsScreen("不要点击这里"))
         try await checkLiveSockets()
         try await checkLiveIsolation()

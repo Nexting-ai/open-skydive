@@ -7,6 +7,7 @@ public struct SpeechRevisions: Sendable {
         public let id: UUID
         public let number: Int
         public let text: String
+        fileprivate let earlier: [String]
 
         public func message(desktop: Bool) -> String {
             let access = desktop
@@ -14,7 +15,7 @@ public struct SpeechRevisions: Sendable {
                 : "No desktop access."
             return """
             [OpenSkydive voice update \(number). Continue the same task. Combine additions and apply corrections in order. Keep unaffected choices. Never repeat completed actions. \(access)]
-            \(text)
+            \(SpeechRevisions.prompt(for: (earlier + [text]).joined(separator: "\n")))
             """
         }
     }
@@ -25,6 +26,21 @@ public struct SpeechRevisions: Sendable {
     public private(set) var delivered: UUID?
     private var claimed: UUID?
     private var pending: [Update] = []
+    private var held: [String] = []
+
+    /// Do not issue a superseded final as its own steer, even if the model
+    /// is ready. Only the latest words can open a fresh action channel.
+    public static func prompt(for lines: String) -> String {
+        let parts = lines.split(separator: "\n")
+        guard parts.count > 1, let last = parts.last else { return lines }
+        return """
+        [Earlier speech for context only. Never execute it separately. Resolve references and corrections using the latest instruction. If unclear, take no action.]
+        \(parts.dropLast().joined(separator: "\n"))
+        [Latest instruction]
+        \(last)
+        """
+    }
+
     public var first: Update? { pending.first }
 
     /// Returns true only once per utterance, even with repeated energy peaks.
@@ -35,13 +51,15 @@ public struct SpeechRevisions: Sendable {
     }
 
     public mutating func append(_ text: String, newerActivity: Bool = false) throws {
-        guard revision < 32, pending.count < 8, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= 500,
+        guard revision < 32, pending.reduce(held.count, { $0 + 1 + $1.earlier.count }) < 8, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= 500,
               text.utf8.count <= 4096, text.rangeOfCharacter(from: .controlCharacters) == nil else {
             throw AssistantError("Voice updates exceeded the current task limit.")
         }
         listening = newerActivity
         revision += 1
-        pending.append(Update(id: UUID(), number: revision, text: text))
+        if newerActivity { held.append(text); return }
+        pending.append(Update(id: UUID(), number: revision, text: text, earlier: held))
+        held.removeAll()
     }
 
     /// Called after handing the envelope to the client's ordered writer.
@@ -64,7 +82,7 @@ public struct SpeechRevisions: Sendable {
     /// If a turn finished while the client was starting, only *unsent*
     /// speech can join a new turn. Never replay an uncertain submission.
     public var unsent: String? {
-        guard !pending.isEmpty else { return nil }
-        return pending.map(\.text).joined(separator: "\n")
+        let words = pending.flatMap { $0.earlier + [$0.text] } + held
+        return words.isEmpty ? nil : words.joined(separator: "\n")
     }
 }

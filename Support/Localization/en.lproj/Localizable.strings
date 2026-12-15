@@ -529,3 +529,4 @@
 "New task for each step" = "New task for each step";
 "Quick actions for Codex and Claude Code (experimental)" = "Quick actions for Codex and Claude Code (experimental)";
 "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy.";
+"Input sent. Result not verified." = "Input sent. Result not verified.";

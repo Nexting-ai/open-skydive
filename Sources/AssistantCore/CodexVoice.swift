@@ -69,7 +69,7 @@ public final class CodexVoice {
     }
 
     public func start() -> [String: Any] {
-        request(.initialize, "initialize", ["clientInfo": ["name":"openskydive_voice","version":"0.8.6"]])
+        request(.initialize, "initialize", ["clientInfo": ["name":"openskydive_voice","version":"0.8.7"]])
     }
 
     /// Only send this dictionary when nonempty. A second turn may start
@@ -314,12 +314,14 @@ public final class CodexVoice {
         if method == "turn/completed", let details = params["turn"] as? Object, details["id"] as? String == turn {
             let status = details["status"] as? String
             defer { resetTurn() }
-            if cancelling { return ["result": ""] }
+            if cancelling { return ["interrupted": true, "result": ""] }
             guard status == "completed" || status == "interrupted" else { return fail("Codex 任务失败，请检查登录和模型权限。") }
             if speech == .pending || (speech == .accepted && (status == "interrupted" || answer.isEmpty)) {
                 return ["speechUnconfirmed": true, "result": ""]
             }
-            if status == "interrupted" || speech == .rejected || speech == .unconfirmed { return ["result": ""] }
+            if status == "interrupted" || speech == .rejected || speech == .unconfirmed {
+                return ["interrupted": true, "result": ""]
+            }
             return ["result": answer.isEmpty ? partial : answer]
         }
         guard !cancelling, params["turnId"] as? String == turn else { return [:] }

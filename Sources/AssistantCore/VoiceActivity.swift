@@ -19,6 +19,19 @@ public struct VoiceActivity: Sendable {
     // the true onset even when one audio buffer spans several 20 ms frames.
     private var processed = 0
     public private(set) var latestOnset: Double?
+    private var lastEnd: Double?
+    private var previousEnd: Double?
+
+    /// A final's reported range may include punctuation and silence well
+    /// into the next utterance. Compare the last spoken word to the same
+    /// PCM clock as the brake. Without word times, treat a span covering
+    /// the previous speech as context only.
+    public func supersedes(start: Double, end: Double, lastWordEnd: Double?) -> Bool {
+        guard let onset = latestOnset else { return false }
+        guard start.isFinite, end.isFinite, end > onset else { return true }
+        if let lastWordEnd, lastWordEnd > start, lastWordEnd <= end { return lastWordEnd <= onset }
+        return previousEnd.map { start < $0 } ?? false
+    }
 
     private var partial = Data()
     private var recent: [Data] = []
@@ -33,6 +46,14 @@ public struct VoiceActivity: Sendable {
     public init(adaptive: Bool = false) { self.adaptive = adaptive }
 
     public mutating func reset() { self = VoiceActivity(adaptive: adaptive) }
+
+    /// A single foreground buffer can contain a prior pause AND the first
+    /// syllable of a correction. Only finalize at its end if speech has
+    /// not already resumed, or the recognizer may split that syllable.
+    public mutating func endsWithPause(_ pcm: Data) throws -> Bool {
+        guard case .ended? = try push(pcm).last else { return false }
+        return true
+    }
 
     /// Accept any number of whole samples. Recognition boundaries are independent
     /// of microphone tap size, including multiple complete turns in one buffer.
@@ -83,6 +104,7 @@ public struct VoiceActivity: Sendable {
             for part in recent { segment.append(part) }
             recent.removeAll(keepingCapacity: true)
             loud = 0
+            previousEnd = lastEnd
             latestOnset = Double(processed - Self.attack * Self.samples) / 24_000
             events.append(.began)
             return
@@ -100,6 +122,7 @@ public struct VoiceActivity: Sendable {
             quiet = 0
         }
         if quiet >= Self.release || segment.count >= Self.maxBytes {
+            lastEnd = Double(processed - quiet * Self.samples) / 24_000
             events.append(.ended(segment))
             segment = Data()
             quiet = 0

@@ -217,6 +217,8 @@ struct LiveFrame: Codable {
     // A locally verified outcome never carries a screenshot or a model ticket.
     var verifiedState: Bool? = nil
     var supportsJobs: Bool? = nil
+    var observedBefore: [Bool]? = nil
+    var noLocalMatch: Bool? = nil
 
     var context: String {
         "OpenSkydive live desktop already open. frame_id=" + id.uuidString +
@@ -235,10 +237,58 @@ struct LiveRequest: Codable {
     var scope: UUID? = nil
     var phrase: String? = nil
     var workScope: UUID? = nil
+    var indexOnly: Bool? = nil
 
     func matchesDesktop(ticket: VoiceTicket, owner: UUID, connection: UUID, revision: UUID) -> Bool {
         self.ticket == ticket.id && self.owner == owner && self.connection == connection &&
-            scope == revision && pid > 1 && !updates && phrase == nil
+            scope == revision && pid > 1 && !updates && phrase == nil && indexOnly == nil
+    }
+}
+
+/// Preconnect only. No request bytes, transcript, window data or authority
+/// cross the socket until a final instruction passes the ordinary checks.
+@MainActor final class PreparedVoiceLink {
+    private var prepared: (link: LiveChannel, peer: AgentPeer, app: pid_t, until: ContinuousClock.Instant)?
+    private var expiry: Task<Void, Never>?
+
+    func prepare(peer: AgentPeer, app: pid_t, now: ContinuousClock.Instant = .now) {
+        guard let ticket = peer.liveTicket, peer.voiceOwner != nil, peer.connectionID != nil, !peer.busy else {
+            discard()
+            return
+        }
+        if matches(peer, app, now) { return }
+        discard()
+        guard let link = try? VoiceReceiver.connectLive(ticket, to: peer.pid) else { return }
+        // The bridge allows one second for the first message. Leave time
+        // for final checks and never retry after attempting an actual write.
+        prepared = (link, peer, app, now + .milliseconds(650))
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            self?.discard()
+        }
+    }
+
+    private func matches(_ peer: AgentPeer, _ app: pid_t, _ now: ContinuousClock.Instant) -> Bool {
+        guard let prior = prepared, prior.app == app, now < prior.until, prior.link.held else { return false }
+        let old = prior.peer
+        return !peer.busy && peer.pid == old.pid && peer.voiceOwner == old.voiceOwner &&
+            peer.client == old.client && peer.connectionID == old.connectionID && peer.liveTicket == old.liveTicket &&
+            !peer.identity.requiresRenewal(from: old.identity)
+    }
+
+    func take(peer: AgentPeer, app: pid_t, now: ContinuousClock.Instant = .now) -> LiveChannel? {
+        defer { discard() }
+        guard matches(peer, app, now) else { return nil }
+        let value = prepared?.link
+        prepared = nil
+        return value
+    }
+
+    func discard() {
+        expiry?.cancel()
+        expiry = nil
+        prepared?.link.close()
+        prepared = nil
     }
 }
 

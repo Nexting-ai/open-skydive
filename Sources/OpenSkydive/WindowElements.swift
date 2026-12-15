@@ -83,14 +83,28 @@ import AssistantCore
     }
 
     func verify(_ id: String, at point: CGPoint) throws {
+        guard let target = bindings.first(where: { $0.item.id == id }) else { throw CancellationError() }
+        try verifySelection([target.item], clicking: id, at: point, bounds: target.item.bounds)
+    }
+
+    func verifySelection(_ selection: [WindowItem], clicking id: String, at point: CGPoint, bounds: CGRect) throws {
         let deadline = ContinuousClock.now + .milliseconds(60)
-        guard let target = bindings.first(where: { $0.item.id == id }),
-              target.item.enabled, target.item.bounds.contains(point),
-              target.item.role != "checkbox" || target.item.checked != nil else { throw CancellationError() }
+        guard let target = selection.first(where: { $0.id == id }),
+              target.enabled, target.bounds.contains(point),
+              target.role != "checkbox" || target.checked != nil else { throw CancellationError() }
         try requireFocus()
-        guard let frame = frame(of: window), let role = scopedRole(of: target.element),
-              control(target.element, id: id, role: role, within: frame, at: point, deadline: deadline) == target.item
-        else { throw CancellationError() }
+        guard let frame = frame(of: window) else { throw CancellationError() }
+        let visible = frame.intersection(bounds)
+        // Revisit only these bound AX objects (at most five), with the actual
+        // target last. Never replace a binding or traverse the whole window here.
+        for item in selection.filter({ $0.id != id }) + [target] {
+            guard .now < deadline, let binding = bindings.first(where: { $0.item == item }),
+                  let role = scopedRole(of: binding.element),
+                  control(binding.element, id: item.id, role: role, within: visible,
+                          at: item.id == id ? point : nil, deadline: deadline) == item else {
+                throw CancellationError()
+            }
+        }
         try requireFocus()
         guard .now < deadline else { throw CancellationError() }
     }

@@ -42,6 +42,21 @@ public struct WindowItem: Sendable, Equatable {
 @MainActor public protocol WindowSource: AnyObject {
     func snapshot(bounds: CGRect) throws -> [WindowItem]
     func verify(_ id: String, at point: CGPoint) throws
+    func verifySelection(_ selection: [WindowItem], clicking id: String, at point: CGPoint, bounds: CGRect) throws
+}
+
+public extension WindowSource {
+    /// A suspended device can wake up after any item in the plan changed.
+    /// Native sources may re-read just the selected controls at this boundary.
+    func verifySelection(_ selection: [WindowItem], clicking id: String, at point: CGPoint, bounds: CGRect) throws {
+        let rows = try snapshot(bounds: bounds)
+        for expected in selection {
+            guard rows.filter({ $0.id == expected.id }) == [expected] else {
+                throw AssistantError("Checkbox selection changed before input.")
+            }
+        }
+        try verify(id, at: point)
+    }
 }
 
 /// Closed commands only. No programs, arbitrary predicates or open-ended loops.

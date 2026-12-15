@@ -72,6 +72,70 @@ import Foundation
         #expect(log.commands.count == 2)
     }
 
+    @Test func partialCancelBrakesWithoutEndingACommand() async throws {
+        for (partial, full) in [("取消", "取消勾选周报。"), ("停", "停用提醒"), ("Cancel", "Cancel the meeting")] {
+            let log = Events()
+            var brakes = 0
+            let stream = ContinuousTurns(delay: .milliseconds(10), onSpeechBegan: { brakes += 1 },
+                                         onChange: { log.changes.append($0) },
+                                         onStable: { log.commands.append($0) }, onStop: { log.stops += 1 })
+            stream.receive(partial)
+            #expect(brakes == 1)
+            try await Task.sleep(for: .milliseconds(35))
+            #expect(log.commands.isEmpty && log.stops == 0)
+            stream.receive(full, final: true)
+            #expect(log.commands == [full] && log.stops == 0)
+        }
+    }
+
+    @Test func ambiguousStopStillClosesOnUnchangedFinal() {
+        for word in ["取消。", "停", "Cancel!"] {
+            let log = Events(), stream = log.stream()
+            stream.receive(word)
+            #expect(log.stops == 0)
+            stream.receive(word, final: true)
+            stream.receive("打开浏览器", final: true)
+            #expect(log.stops == 1 && log.commands.isEmpty)
+        }
+    }
+
+    @Test func onlyAnImmediateCheckboxContinuationCanFollowFinalCancel() async throws {
+        for continuation in ["勾选日报。", "打开浏览器", "停止", ""] {
+            let log = Events()
+            var brakes = 0
+            let stream = ContinuousTurns(requireFinal: true, onSpeechBegan: { brakes += 1 },
+                                         onChange: { _ in }, onStable: { log.commands.append($0) },
+                                         onStop: { log.stops += 1 })
+            stream.receive("取消。", final: true)
+            stream.beginRecognition()
+            #expect(brakes == 1 && log.stops == 0 && stream.hasPendingPrefix)
+            if continuation.isEmpty {
+                let deadline = ContinuousClock.now + .seconds(2)
+                while log.stops == 0 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            } else {
+                stream.speechActivity()
+                stream.receive(continuation, final: true)
+            }
+            #expect(!stream.hasPendingPrefix)
+            #expect(log.stops == (continuation == "勾选日报。" ? 0 : 1))
+            #expect(log.commands == (continuation == "勾选日报。" ? ["取消勾选日报。"] : []))
+            stream.cancel()
+        }
+    }
+
+    @Test func speechOnsetCancelsLegacyTimerAndStaleFallback() async throws {
+        let log = Events(), stream = log.stream()
+        stream.receive("勾选日报")
+        stream.speechActivity()
+        stream.receive("勾选日报。", newerActivity: true)
+        try await Task.sleep(for: .milliseconds(45))
+        stream.receive("勾选日报。", final: true, newerActivity: true)
+        #expect(log.commands.isEmpty)
+        stream.beginRecognition()
+        stream.receive("勾选月报", final: true)
+        #expect(log.commands == ["勾选月报"])
+    }
+
     @Test func rolloverWithdrawalAndCancelDiscardTimers() async throws {
         let log = Events(), stream = log.stream()
         stream.receive("打开日历", final: true)

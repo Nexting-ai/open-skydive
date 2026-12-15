@@ -21,19 +21,22 @@ import AssistantCore
     private var channel: LiveChannel?
     private let jobs = DesktopJobs()
     private var jobScope: UUID?
+    private var actionReceipt = DesktopActionReceipt()
     private var submission: (request: String, job: UUID)?
 
     private func beginWork(_ scope: UUID?) {
         jobs.invalidate()
+        actionReceipt = DesktopActionReceipt()
         submission = nil
         jobScope = scope
     }
 
     private var desktopOutcome: DesktopOutcome? {
         guard let jobScope else { return nil }
-        guard let submission else { return DesktopOutcome(scope: jobScope, state: .idle) }
-        let state = jobs.receipt(submission.job)?.state
-        return DesktopOutcome(scope: jobScope, state: state.flatMap { DesktopOutcome.State(rawValue: $0.rawValue) } ?? .failed)
+        let job = submission.map { entry in
+            jobs.receipt(entry.job).flatMap { DesktopOutcome.State(rawValue: $0.state.rawValue) } ?? .failed
+        }
+        return DesktopOutcome(scope: jobScope, state: actionReceipt.state(job: job))
     }
 
     private var boundWindow: AXUIElement?
@@ -238,8 +241,17 @@ import AssistantCore
         if ready && method == "notifications/opensky/context" {
             var next = AgentIdentity()
             next.update(params)
-            if next.requiresRenewal(from: report) { clearFollowUps() }
-            if next.requiresRenewal(from: report), controller.approved || desktopTicket != nil || ticket != nil {
+            if next.requiresRenewal(from: report) {
+                clearFollowUps()
+                // Rotate the host-facing nonce even before first-frame approval.
+                // Cached directory entries and prepared sockets now fail closed.
+                if let ticket = liveTicket { liveTicket = VoiceTicket(id: UUID(), path: ticket.path) }
+            }
+            if next.requiresRenewal(from: report), !controller.task.isEmpty || controller.approved ||
+                desktopTicket != nil || ticket != nil || channel != nil || active?.name == "opensky_start" {
+                // Includes the gap between ticket consumption and first-frame approval.
+                channel?.close()
+                jobs.cancel()
                 active?.task.cancel()
                 controller.stop()
                 lastTool = "配置变更，授权已撤销"
@@ -267,7 +279,7 @@ import AssistantCore
             if !experimental.isEmpty { capabilities["experimental"] = experimental }
             send(id, ["protocolVersion": supported.contains(requested) ? requested : supported[0],
                       "capabilities": capabilities,
-                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.6"]])
+                      "serverInfo": ["name": "openskydive", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.7"]])
             return
         }
         guard ready else { send(id, ["code": -32002, "message": "Initialize first"], error: true); return }
@@ -304,14 +316,25 @@ import AssistantCore
             failure(id, "Unverified plan. Stop this request and inspect the result. Do not repeat it.")
             return
         }
+        let action = name == "opensky_act" && jobScope != nil && channel != nil ? actionReceipt.begin() : nil
+        let previousJob = submission?.job
         let task = Task { @MainActor in
             defer { active = nil }
             do {
                 try Task.checkCancellation()
                 let result = try await call(name, args)
                 try Task.checkCancellation()
+                if let action {
+                    // For a new background submission the job is authoritative.
+                    let checked = args["action"] as? String == "set_checked"
+                    actionReceipt.finish(action, state: submission?.job != previousJob ? .idle : (checked ? .verified : .issued))
+                }
                 send(id, result)
             } catch {
+                if let action {
+                    actionReceipt.finish(action, state: Task.isCancelled ? .cancelled : .failed)
+                    clearFollowUps()
+                }
                 let cancelled = voiceOwner == nil ? "Cancelled" : "Voice request stopped or target changed. No approval dialog is pending. Do not ask for approval or retry."
                 failure(id, Task.isCancelled ? cancelled : error.localizedDescription)
             }
@@ -752,8 +775,10 @@ extension AgentServer {
                 guard let link = try? await liveReceiver.acceptLive(from: host) else { break }
                 defer { link.close() }
                 guard let self else { return }
+                // Silence/EOF from an unused preconnection is not an action
+                // and must not invalidate the last verified checkbox group.
+                guard let request = try? await link.read(LiveRequest.self, timeout: .seconds(1)) else { continue }
                 do {
-                    let request = try await link.read(LiveRequest.self, timeout: .seconds(1))
                     guard request.ticket == liveTicket?.id, request.owner == owner,
                           request.connection == controller.connectionID, VoiceProcess.host() == host,
                           active == nil, !jobs.busy, channel == nil, controller.task.isEmpty, request.pid > 1,
@@ -803,6 +828,16 @@ extension AgentServer {
     }
 
     private func liveTurn(_ link: LiveChannel, request: LiveRequest, host: pid_t) async throws {
+        // An ambiguous "check ..." is allowed to consult an existing index.
+        // On a miss never open the desktop, capture a frame or offer input.
+        if request.indexOnly == true {
+            guard let scope = request.scope, let phrase = request.phrase,
+                  VoiceIntent(phrase) == .indexedOnly, !request.updates else { throw CancellationError() }
+            guard let plan = followUps, plan.scope == scope, plan.bindings.recognizes(phrase) else {
+                try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, noLocalMatch: true))
+                return
+            }
+        }
         let window = try focusedWindow(request.pid)
         if let plan = followUps, plan.scope == request.scope, let phrase = request.phrase,
            plan.bindings.recognizes(phrase), !plan.elements.matches(pid: request.pid, window: window) {
@@ -849,24 +884,28 @@ extension AgentServer {
         if let plan = followUps, let phrase = request.phrase {
             let rows = try currentControls()
             if let policy = try plan.bindings.resolve(phrase, items: rows),
-               case .setChecked(_, let state) = policy {
+               case .setChecked(let ids, let state) = policy {
                 try plan.elements.validate(plan.bindings, phrase: phrase)
                 let shot = try access.observe(items: rows)
-                _ = try await access.perform(id: shot.id, policy: policy, source: plan.elements) { [weak self] in
+                var before: [Bool] = []
+                _ = try await access.perform(id: shot.id, policy: policy, source: plan.elements, validate: { [weak self] in
                     guard let self, self.channel === link, self.followUps?.scope == plan.scope else {
                         throw CancellationError()
                     }
                     try self.checkLiveTurn()
                     try plan.elements.validate(plan.bindings, phrase: phrase)
-                }
+                }, checkedInputs: { before = $0 })
                 try checkLiveTurn()
-                try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: state))
+                guard before.count == ids.count else { throw CancellationError() }
+                try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: state,
+                                               observedBefore: before))
                 // Keep the socket open until the authenticated host consumes the receipt.
                 let limit = ContinuousClock.now + .seconds(2)
                 while link.open && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
                 return
             }
         }
+        guard request.indexOnly != true else { throw CancellationError() }
         clearFollowUps()
         resolvingSpeech = false
         func sendFrame() async throws {

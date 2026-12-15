@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// One stdio client owns one permission grant. Each observation is an
 /// expiring, single-use reference to the exact frame shown to that client.
@@ -117,7 +118,7 @@ import Foundation
                     }
                     sample = fresh
                 }
-                try await issue(step, sample: sample)
+                try await issue(step, sample: sample, requireFeedback: index + 1 < actions.count)
             } catch {
                 if actions.count == 1 { throw error }
                 let issued = max(0, loop.history.count - count)
@@ -128,15 +129,36 @@ import Foundation
         return "Inputs sent: \(actions.count). Verify the new image."
     }
 
-    private func issue(_ action: Action, sample: LiveSample, checkbox: LiveLoop.Checkbox? = nil) async throws {
+    private func issue(_ action: Action, sample: LiveSample, checkbox: LiveLoop.Checkbox? = nil,
+                       requireFeedback: Bool = false) async throws {
         try sample.frame.requireFresh()
         try Task.checkCancellation()
         let count = loop.history.count
-        let token = loop.beginModelTurn("Agent", frame: sample)
-        try loop.modelResult(action, start: .now, token: token, checkbox: checkbox)
-        try await loop.waitForAction(token)
+        // The device runs in a separate task. A queued device callback may
+        // resume before waitForAction observes cancellation and interrupts it.
+        // Revoke synchronously, including while a device is checking its target.
+        let revoked = OSAllocatedUnfairLock(initialState: false)
+        let prior = loop.inputGuard
+        loop.inputGuard = { [weak loop] in
+            if !revoked.withLock({ $0 }) { try prior?() }
+            if revoked.withLock({ $0 }) {
+                loop?.interrupt()
+                throw CancellationError()
+            }
+        }
+        defer { loop.inputGuard = prior }
+        let token = try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let token = loop.beginModelTurn("Agent", frame: sample)
+            try loop.modelResult(action, start: .now, token: token, checkbox: checkbox)
+            try await loop.waitForAction(token)
+            return token
+        } onCancel: {
+            revoked.withLock { $0 = true }
+        }
         try Task.checkCancellation()
-        guard loop.completedAction(token), authorized, loop.history.count == count + 1 else {
+        guard loop.completedAction(token, requireFeedback: requireFeedback || checkbox != nil),
+              authorized, loop.history.count == count + 1 else {
             throw AssistantError(loop.message + " 请重新检查实际结果，勿自动重试。")
         }
     }
@@ -183,14 +205,16 @@ extension AgentAccess {
     }
 
     public func perform(id: String, policy: DesktopPolicy, source: (any WindowSource)?,
-                        validate: @escaping @MainActor () throws -> Void = {}) async throws -> String {
+                        validate: @escaping @MainActor () throws -> Void = {},
+                        checkedInputs: (@MainActor ([Bool]) -> Void)? = nil) async throws -> String {
         guard authorized, available, loop.live, loop.automatic, loop.phase == .ready,
               let observed = ticket, id == observed.id else { throw AssistantError("Expired frame or grant.") }
         ticket = nil
-        return try await execute(observed, policy: policy, source: source, validate: validate)
+        return try await execute(observed, policy: policy, source: source, checkedInputs: checkedInputs, validate: validate)
     }
 
     private func execute(_ observed: Observation, policy: DesktopPolicy, source: (any WindowSource)?,
+                         checkedInputs: (@MainActor ([Bool]) -> Void)? = nil,
                          validate: @escaping @MainActor () throws -> Void) async throws -> String {
         executing = true
         let prior = loop.inputGuard
@@ -236,21 +260,32 @@ extension AgentAccess {
                     _ = try now.position(in: original.bounds)
                     return now
                 }
-                // Validate the entire requested set before the first input.
-                var rows = try source.snapshot(bounds: original.bounds)
-                let checked = try selected.map { try refreshed($0, in: rows) }
-                let needed = checked.filter { desired == nil || $0.checked != desired }
+                func readSelection() throws -> [WindowItem] {
+                    let expected = revision
+                    let rows = try source.snapshot(bounds: original.bounds)
+                    guard revision == expected else { throw CancellationError() }
+                    return try selected.map { try refreshed($0, in: rows) }
+                }
+                var selection = try readSelection()
+                // Record only verified transitions. An externally satisfied
+                // checkbox must never look like a change that can be undone.
+                var before = Array(repeating: desired ?? false, count: selection.count)
+                let needed = selection.indices.filter { desired == nil || selection[$0].checked != desired }
                 guard needed.count < budget else { throw AssistantError("Insufficient steps left to verify this plan.") }
-                for item in needed {
+                for index in needed {
                     try check()
-                    let current = try refreshed(item, in: rows)
+                    let current = selection[index]
                     if let desired, current.checked == desired { continue }
                     let point = try current.position(in: original.bounds)
                     let absolute = try point.point(in: original.bounds)
                     guard let sample = loop.latest else { throw CancellationError() }
-                    loop.inputGuard = {
+                    loop.inputGuard = { [selection] in
                         try validate()
-                        try source.verify(current.id, at: absolute)
+                        if desired != nil {
+                            try source.verifySelection(selection, clicking: current.id, at: absolute, bounds: original.bounds)
+                        } else {
+                            try source.verify(current.id, at: absolute)
+                        }
                         try validate()
                     }
                     try scope.validate(.click(point))
@@ -258,20 +293,26 @@ extension AgentAccess {
                     try await issue(.click(point), sample: sample, checkbox: checkbox)
                     try check()
                     if let desired {
-                        // One new scan verifies this step and locates the next one.
-                        rows = try source.snapshot(bounds: original.bounds)
-                        let after = try refreshed(item, in: rows)
-                        guard after.checked == desired else { throw AssistantError("Change not verified.") }
+                        // Re-resolve every ID before continuing. Reordering is OK,
+                        // losing a target or a previously satisfied state is not.
+                        let after = try readSelection()
+                        for i in selection.indices where i == index || selection[i].checked == desired {
+                            guard after[i].checked == desired else { throw AssistantError("Change not verified.") }
+                        }
+                        before[index] = !desired
+                        selection = after
                     }
                     confirmed += 1
                 }
                 if let desired {
                     try check()
-                    for item in selected {
-                        guard try refreshed(item, in: rows).checked == desired else {
-                            throw AssistantError("A checkbox changed again.")
-                        }
+                    // AX reads controls sequentially. A single scan can mix two
+                    // layouts, even when no click was needed. Require agreement.
+                    guard selection.allSatisfy({ $0.checked == desired }), try readSelection() == selection else {
+                        throw AssistantError("Checkbox states could not be confirmed together.")
                     }
+                    try check()
+                    checkedInputs?(before)
                     return "Verified \(selected.count) checkbox states. Clicks sent: \(confirmed)."
                 }
                 return "One control clicked. Inspect the resulting frame."
@@ -287,7 +328,7 @@ extension AgentAccess {
                 defer { loop.followsMovingTarget = priorTracking }
                 var visited = [CGPoint]()
                 var last: Frame?
-                for _ in 0..<count {
+                for index in 0..<count {
                     try check()
                     guard let sample = loop.latest else { throw CancellationError() }
                     if let last {
@@ -312,7 +353,7 @@ extension AgentAccess {
                             throw AssistantError("Screen changed during tracking.")
                         }
                     }
-                    try await issue(.click(point), sample: sample)
+                    try await issue(.click(point), sample: sample, requireFeedback: index + 1 < count)
                     visited.append(absolute)
                     last = sample.frame
                     confirmed += 1

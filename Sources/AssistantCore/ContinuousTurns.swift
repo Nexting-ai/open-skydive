@@ -17,6 +17,33 @@ import Foundation
     private var committed = ""
     private var pending: String?
     private var closed = false
+    private var waitingForUncheck: Task<Void, Never>?
+    // Audio for only the second half would reverse the command's polarity.
+    public var hasPendingPrefix: Bool { waitingForUncheck != nil }
+    private var continued = false
+    private var stopDeadline: ContinuousClock.Instant?
+
+    // Some recognizers finalize “取消” during a pause before “勾选”.
+    // Brake now. Allow only that exact continuation, never a standalone
+    // positive check or an unrelated command after a cancellation.
+    private func awaitUncheck(voiceResumed: Bool) {
+        waitingForUncheck?.cancel()
+        continued = voiceResumed
+        let deadline = ContinuousClock.now + (voiceResumed ? .seconds(3) : .milliseconds(550))
+        stopDeadline = deadline
+        waitingForUncheck = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) }
+            catch { return }
+            guard !Task.isCancelled, self?.stopDeadline == deadline else { return }
+            self?.finishPendingStop()
+        }
+    }
+
+    public func finishPendingStop() {
+        guard waitingForUncheck != nil else { return }
+        cancel()
+        onStop()
+    }
 
     public init(delay: Duration = .milliseconds(420), requireFinal: Bool = false,
                 onSpeechBegan: @escaping @MainActor () -> Void = {},
@@ -44,22 +71,56 @@ import Foundation
 
     public func cancel() {
         closed = true
+        waitingForUncheck?.cancel()
+        waitingForUncheck = nil
+        stopDeadline = nil
         beginRecognition()
+    }
+
+    /// Legacy dictation can commit on a silence timer. Invalidate it as soon
+    /// as another voice segment starts, before the recognizer catches up.
+    public func speechActivity() {
+        if let stopDeadline, .now >= stopDeadline { finishPendingStop(); return }
+        if waitingForUncheck != nil && !continued { awaitUncheck(voiceResumed: true) }
+        guard timer != nil else { return }
+        clearPending()
+        previous = ""
     }
 
     public func receive(_ transcript: String, final: Bool = false, newerActivity: Bool = false) {
         guard !closed else { return }
-        let full = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        var full = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if waitingForUncheck != nil {
+            if Self.stopKind(full) == .immediate { finishPendingStop(); return }
+            guard final else { return }
+            guard let deadline = stopDeadline, .now < deadline, continued,
+                  full.hasPrefix("勾选"), !newerActivity else { finishPendingStop(); return }
+            waitingForUncheck?.cancel()
+            waitingForUncheck = nil
+            stopDeadline = nil
+            full = "取消" + full
+        }
+        let phrase = Self.suffix(full, after: committed)
+        let stop = Self.stopKind(phrase)
+        // “取消” may grow into “取消勾选” and “停” into “停用”. Brake
+        // immediately but keep listening until the recognizer disambiguates.
+        // A final can repeat the last partial verbatim.
+        if final, requireFinal, phrase.trimmingCharacters(in: Self.separators) == "取消" {
+            clearPending()
+            if !began { onSpeechBegan() }
+            guard !closed else { return }
+            awaitUncheck(voiceResumed: newerActivity)
+            return
+        }
+        if stop == .immediate || (stop == .ambiguous && final) {
+            cancel()
+            onStop()
+            return
+        }
         if full != previous {
             clearPending()
             previous = full
-            let phrase = Self.suffix(full, after: committed)
             if !Self.isFiller(phrase) {
-                if Self.isStop(phrase) {
-                    cancel()
-                    onStop()
-                    return
-                }
                 if !began {
                     began = true
                     onSpeechBegan()
@@ -67,9 +128,9 @@ import Foundation
                 }
                 onChange(phrase)
                 guard !closed, previous == full else { return }
-                if !Self.isIncomplete(phrase) {
+                if stop == nil && !Self.isIncomplete(phrase) {
                     pending = phrase
-                    if !final && !requireFinal {
+                    if !final && !requireFinal && !newerActivity {
                         timer = Task { [weak self, delay] in
                             do { try await Task.sleep(for: delay) } catch { return }
                             guard !Task.isCancelled else { return }
@@ -93,7 +154,9 @@ import Foundation
         clearPending()
         began = false
         committed = previous
-        if newerActivity, let onEarlierFinal { onEarlierFinal(phrase) }
+        // A consumer without a context-only channel must never receive an
+        // earlier utterance as an executable command.
+        if newerActivity { onEarlierFinal?(phrase) }
         else { onStable(phrase) }
     }
 
@@ -127,9 +190,14 @@ import Foundation
         return value.isEmpty || ["嗯", "呃", "啊", "额", "唔", "嗯嗯", "um", "uh", "hmm"].contains(value)
     }
 
-    private static func isStop(_ phrase: String) -> Bool {
-        let value = phrase.lowercased().trimmingCharacters(in: separators.union(CharacterSet(charactersIn: "?？")))
-        return ["停", "停止", "停下", "停止操作", "取消", "结束对话", "停止听写", "stop", "cancel", "stop listening"].contains(value)
+    private enum Stop { case ambiguous, immediate }
+
+    private static func stopKind(_ phrase: String) -> Stop? {
+        switch phrase.lowercased().trimmingCharacters(in: separators.union(CharacterSet(charactersIn: "?？"))) {
+        case "停", "取消", "cancel": .ambiguous
+        case "停止", "停下", "停止操作", "结束对话", "停止听写", "stop", "stop listening": .immediate
+        default: nil
+        }
     }
 
     private static func isIncomplete(_ phrase: String) -> Bool {

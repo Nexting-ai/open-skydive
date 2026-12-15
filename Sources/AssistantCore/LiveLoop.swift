@@ -88,12 +88,14 @@ public enum LivePhase: Equatable, Sendable {
     @ObservationIgnored private var recognized: LiveSample?
     @ObservationIgnored private var waitingForText = false
     @ObservationIgnored private var pendingConfirmation = false
-    @ObservationIgnored private var actionStarted: ContinuousClock.Instant?
+    @ObservationIgnored private var feedbackBaseline: (at: ContinuousClock.Instant, jpeg: Data)?
+    @ObservationIgnored private var feedbackObserved = false
     @ObservationIgnored private var emitted = 0
     // Local moving-target commands already check that the next location
     // changed. Probe sooner, retaining the normal timeout for static screens.
     @ObservationIgnored var followsMovingTarget = false
     @ObservationIgnored private var repeatAfter: ContinuousClock.Instant?
+    @ObservationIgnored private var checkboxRepeat: (plan: String, after: ContinuousClock.Instant)?
 
     public init(device: any LiveDevice) { self.device = device }
 
@@ -166,7 +168,8 @@ public enum LivePhase: Equatable, Sendable {
             return
         }
         currentActions.append((action, checkbox))
-        let nextRepeat = followsMovingTarget ? repeatAfter : nil
+        let samePlan = checkbox != nil && checkbox?.plan == checkboxRepeat?.plan
+        let nextRepeat = followsMovingTarget ? repeatAfter : (samePlan ? checkboxRepeat?.after : nil)
         if let until = [handsBusyUntil, nextRepeat].compactMap({ $0 }).max(), until > .now {
             message = until == handsBusyUntil ? "你正在操作，等键鼠空闲。" : L("Running. Stop or revise anytime.")
             worker = Task { [weak self] in
@@ -224,8 +227,8 @@ public enum LivePhase: Equatable, Sendable {
         }
     }
 
-    func completedAction(_ token: UUID) -> Bool {
-        generation == token && phase == .ready
+    func completedAction(_ token: UUID, requireFeedback: Bool) -> Bool {
+        generation == token && phase == .ready && (!requireFeedback || feedbackObserved)
     }
 
     private func invalidate() {
@@ -240,7 +243,8 @@ public enum LivePhase: Equatable, Sendable {
         draft = ""
         firstDeltaMS = nil
         completionMS = nil
-        actionStarted = nil
+        feedbackBaseline = nil
+        feedbackObserved = false
         onInvalidate?()
     }
 
@@ -269,6 +273,7 @@ public enum LivePhase: Equatable, Sendable {
         targetAvailable = nil
         handsBusyUntil = nil
         repeatAfter = nil
+        checkboxRepeat = nil
         onEnd?()
     }
 
@@ -504,7 +509,6 @@ public enum LivePhase: Equatable, Sendable {
         guard !changed(near: proposal) else { resetTurn(L("Screen changed. Locate again.")); return }
         let token = generation
         phase = .executing
-        actionStarted = .now
         emitted += 1
         message = L("Running. Stop or revise anytime.")
         worker = Task { [weak self] in
@@ -514,8 +518,18 @@ public enum LivePhase: Equatable, Sendable {
                 try await self.device.performLive(proposal, on: frozen.frame) { [weak self] in
                     guard let self, self.generation == token, self.phase == .executing else { throw CancellationError() }
                     try self.inputGuard?()
+                    guard self.generation == token, self.phase == .executing, let latest = self.latest else {
+                        throw CancellationError()
+                    }
                     if case .click = proposal, self.changed(near: proposal) {
                         throw AssistantError(L("Click target changed. Canceled."))
+                    }
+                    // The device validates immediately before posting. Ignore
+                    // changes while it waited for focus or checked the target.
+                    if case .click = proposal {
+                        self.feedbackBaseline = (.now, latest.frame.jpeg)
+                    } else if self.feedbackBaseline == nil {
+                        self.feedbackBaseline = (.now, frozen.frame.jpeg)
                     }
                 }
                 guard token == self.generation else { return }
@@ -525,6 +539,10 @@ public enum LivePhase: Equatable, Sendable {
                 // proposal, and approve() rechecks focus and the click target.
                 if self.followsMovingTarget, case .click = proposal {
                     self.repeatAfter = .now + .milliseconds(80)
+                } else if let checkbox = self.currentActions.last?.checkbox, let sent = self.feedbackBaseline?.at {
+                    // Count from the final dispatch check, allowing device and
+                    // screen feedback time to overlap the interruption window.
+                    self.checkboxRepeat = (checkbox.plan, sent + .milliseconds(80))
                 }
                 self.history.append(proposal)
                 if self.emitted >= TaskLoop.maxActions {
@@ -534,7 +552,7 @@ public enum LivePhase: Equatable, Sendable {
                 self.proposal = nil
                 self.phase = .observing
                 // A frame sampled during partial typing cannot authorize the next step.
-                if self.automatic, case .type = proposal { self.actionStarted = .now }
+                if self.automatic, case .type = proposal { self.feedbackBaseline?.at = .now }
                 self.message = L("Input sent. Waiting for screen update…")
                 self.checkFeedback()
                 guard self.phase == .observing else { return }
@@ -548,6 +566,7 @@ public enum LivePhase: Equatable, Sendable {
                 guard token == self.generation, self.phase == .observing else { return }
                 self.phase = .ready
                 self.frozen = nil
+                self.feedbackBaseline = nil
                 self.message = L("No visible change. Check manually. No automatic retry.")
             } catch {
                 guard token == self.generation else { return }
@@ -557,8 +576,11 @@ public enum LivePhase: Equatable, Sendable {
     }
 
     private func checkFeedback() {
-        guard phase == .observing, let latest, let actionStarted, latest.frame.capturedAt > actionStarted,
-              let frozen, latest.frame.jpeg != frozen.frame.jpeg else { return }
+        guard phase == .observing, let latest, let frozen, let feedbackBaseline,
+              latest.frame.capturedAt > feedbackBaseline.at, latest.frame.jpeg != feedbackBaseline.jpeg,
+              latest.frame.jpeg != frozen.frame.jpeg else { return }
+        self.feedbackBaseline = nil
+        feedbackObserved = true
         phase = .ready
         self.frozen = nil
         message = L("Input sent. Screen changed. Verify the result.")

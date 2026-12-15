@@ -55,8 +55,11 @@ public struct VoiceBindings: Sendable {
     // every contiguous part of a request, both at nomination and at use.
     private static func compounds(in items: [WindowItem]) -> [[String]] {
         items.compactMap { item in
-            guard item.label.contains(where: { " ,，、和".contains($0) }),
-                  let parts = list(item.label), parts.count > 1 else { return nil }
+            // These aliases can only *block* a group. They never widen the
+            // grammar that authorizes clicks or rename a selected control.
+            let label = item.label.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+                .replacing(/[&＆与與及]/, with: "和")
+            guard let parts = list(label), parts.count > 1 else { return nil }
             return parts
         }
     }
@@ -75,7 +78,13 @@ public struct VoiceBindings: Sendable {
         name.contains(/^(?:my|your|our|their|please|click|open|close|delete|send|run|fix|tell|show)\b/)
     }
 
-    private static func parse(_ text: String) -> ([String], Bool)? {
+    private struct Request {
+        let targets: [String]
+        let checked: Bool
+        var replaced: String?
+    }
+
+    private static func parse(_ text: String) -> Request? {
         guard text.utf8.count <= 1024, text.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         var input = text.trimmingCharacters(in: .whitespaces).lowercased()
         if let end = input.last, "。.!！".contains(end) { input.removeLast() }
@@ -85,29 +94,52 @@ public struct VoiceBindings: Sendable {
         }
         for (prefix, desired) in [("取消勾选", false), ("勾选", true), ("uncheck ", false), ("check ", true)]
         where input.hasPrefix(prefix) {
-            let body = String(input.dropFirst(prefix.count))
+            var body = String(input.dropFirst(prefix.count))
+            if prefix == "check " || prefix == "uncheck " {
+                for start in ["the checkboxes ", "the checkbox ", "checkboxes ", "checkbox "] where body.hasPrefix(start) {
+                    body.removeFirst(start.count)
+                    break
+                }
+            }
+            // A single explicit self-correction within one final transcript.
+            // Never reinterpret filler, a bare "instead", or an unbound name.
+            if prefix == "勾选" || prefix == "取消勾选",
+               let match = body.wholeMatch(of: /([^，,、。和]+?)[，,。 ]*不对[，,。 ]*改成([^，,、。和]+)/),
+               let old = key(String(match.1)), let new = key(String(match.2)),
+               old != new, ![old, new].contains(where: { isModifier($0) || isClause($0) || $0.contains("改成") }) {
+                return Request(targets: [new], checked: desired, replaced: old)
+            }
             // Control labels are untrusted. A second command, condition or
             // negation must not become a target just because a label matches.
             guard let keys = list(body), !keys.contains(where: isModifier),
                   keys.count == 1 || !keys.contains(where: isClause)
             else { return nil }
-            return (keys, desired)
+            return Request(targets: keys, checked: desired)
         }
         return nil
     }
 
     public static func accepts(_ text: String) -> Bool { parse(text) != nil }
 
-    /// Syntax only. A group still needs a complete match in the current window.
-    public static func acceptsGroup(_ text: String) -> Bool {
-        guard let (keys, _) = parse(text) else { return false }
-        return keys.count > 1
+    /// Only names already spoken by the user. The frame and any other
+    /// labels in the accessibility index stay on the Mac.
+    public static func spokenTargets(_ text: String, checked: Bool) -> [String]? {
+        guard let request = parse(text), request.checked == checked else { return nil }
+        return request.targets
     }
 
-    private func selection(_ phrase: String, now: ContinuousClock.Instant) -> ([String], Bool)? {
-        guard now < expiry, let (keys, desired) = Self.parse(phrase),
-              keys.allSatisfy({ names[$0] != nil }), !Self.ambiguous(keys, among: compoundLabels) else { return nil }
-        return (keys, desired)
+    /// Syntax only. A group still needs a complete match in the current window.
+    public static func acceptsGroup(_ text: String) -> Bool {
+        guard let request = parse(text) else { return false }
+        return request.targets.count > 1
+    }
+
+    private func selection(_ phrase: String, now: ContinuousClock.Instant) -> Request? {
+        guard now < expiry, let request = Self.parse(phrase),
+              request.targets.allSatisfy({ names[$0] != nil }),
+              !Self.ambiguous(request.targets, among: compoundLabels) else { return nil }
+        if let old = request.replaced, names[old] == nil { return nil }
+        return request
     }
 
     public func recognizes(_ phrase: String, now: ContinuousClock.Instant = .now) -> Bool {
@@ -117,17 +149,19 @@ public struct VoiceBindings: Sendable {
     /// A different instruction goes back to the agent. A known name that has
     /// disappeared, changed identity or become ambiguous must stop instead.
     public func resolve(_ text: String, items: [WindowItem], now: ContinuousClock.Instant = .now) throws -> DesktopPolicy? {
-        guard let (keys, desired) = selection(text, now: now) else { return nil }
+        guard let request = selection(text, now: now) else { return nil }
+        let keys = request.targets
         let changed = AssistantError("The selected checkbox changed. No input sent.")
         guard items.count <= 48, keys.count == 1 || !Self.ambiguous(keys, among: Self.compounds(in: items)) else {
             throw changed
         }
         let byLabel = Dictionary(grouping: items) { Self.key($0.label) }
-        let ids = try keys.map { key in
+        func verifiedID(_ key: String) throws -> String {
             guard let id = names[key], let matches = byLabel[key], matches.count == 1, let row = matches.first, row.id == id,
                   items.filter({ $0.id == id }).count == 1, Self.eligible(row) else { throw changed }
             return id
         }
-        return .setChecked(ids, desired)
+        if let old = request.replaced { _ = try verifiedID(old) }
+        return .setChecked(try keys.map(verifiedID), request.checked)
     }
 }

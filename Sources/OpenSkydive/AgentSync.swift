@@ -5,9 +5,37 @@ import Observation
 // Only the grant nonce and outcome cross the local directory. No control
 // labels, action parameters, frame IDs or receipt text are published here.
 struct DesktopOutcome: Codable, Sendable, Equatable {
-    enum State: String, Codable, Sendable { case idle, pending, verified, failed, cancelled }
+    enum State: String, Codable, Sendable { case idle, pending, issued, verified, failed, cancelled }
     let scope: UUID
     let state: State
+}
+
+// One accepted MCP action at a time. A new synchronous action must hide
+// any older job's success before it can suspend or fail during validation.
+struct DesktopActionReceipt {
+    private var token: UUID?
+    private var result: DesktopOutcome.State = .idle
+
+    mutating func begin() -> UUID {
+        let id = UUID()
+        token = id
+        result = .pending
+        return id
+    }
+
+    mutating func finish(_ id: UUID, state: DesktopOutcome.State) {
+        guard token == id, result == .pending else { return }
+        result = state
+        token = nil
+    }
+
+    func state(job: DesktopOutcome.State?) -> DesktopOutcome.State {
+        // A queued job survives its submitting RPC. An unverified job cannot
+        // be overwritten by a later successful call.
+        if let job, job != .verified { return job }
+        if result == .idle, let job { return job }
+        return result
+    }
 }
 
 struct AgentPeer: Codable, Sendable, Equatable, Identifiable {

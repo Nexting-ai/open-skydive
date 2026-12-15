@@ -529,3 +529,4 @@
 "New task for each step" = "Une requête par étape";
 "Quick actions for Codex and Claude Code (experimental)" = "Actions rapides pour Codex et Claude Code (expérimental)";
 "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "Après reconnexion, une commande visuelle peut partager immédiatement l’écran principal, les noms et les états des commandes visibles. Jusqu’à cinq clics par demande. Un raisonnement réduit peut diminuer la précision.";
+"Input sent. Result not verified." = "Saisie envoyée. Résultat non vérifié.";

@@ -31,7 +31,7 @@ With the mic on, the agent and its model can see your entire main display and co
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.8.6 |
+| Connection | OpenSkydive 0.8.7 |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
@@ -42,13 +42,15 @@ With the mic on, the agent and its model can see your entire main display and co
 
 **How fast is it?** In our [headless test with real sessions](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results), supported local commands hit a virtual target in about 620 ms after speech ended. Asking the model to interpret the board took seconds. Those timings cover different paths. [See the 170 ms goal, false starts and visual reaction tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency).
 
-**Try quick actions.** In Voice, enable **Quick actions for Codex and Claude Code** before connecting. Say “Check the daily, weekly and monthly reports.” When the app exposes those controls, the agent can name them once. OpenSkydive skips checked boxes, finds each remaining control again after a reorder and verifies the result. It can also follow a distinct moving icon for a specified number of clicks.
+**Try quick actions.** In Voice, enable **Quick actions for Codex and Claude Code** before connecting. Say “Check the checkboxes Daily, Weekly and Monthly.” When the app exposes those controls, the agent can name them once. OpenSkydive skips checked boxes, finds each remaining control again after a reorder and verifies the result. It can also follow a distinct moving icon for a specified number of clicks.
 
 **Change your mind while the agent is working.** With Quick actions on, resume a Codex or Claude Code chat on macOS 26+ with on-device transcription. Say “Select Daily news,” then “Add Weather,” then “Actually, replace Weather with Movies.” You can keep talking while the agent answers. OpenSkydive stops the old desktop operation and sends finalized speech in order to the selected chat. The agent decides what to keep. These updates are text. One connection can include multiple model responses. [How it works](docs/live-agent.md#changing-a-request-in-progress) · [Speech tests, including failures](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/stream-results).
 
+**Correct a name in the same breath.** With 日报 and 月报 already indexed, say “勾选日报，不对，改成月报” (check Daily, actually change it to Monthly). If the correction arrives before the first command is committed, only Monthly should be checked. If the first click has already happened, stopping cannot undo it. [Replay the speech tests and see the misses](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/voice-revisions).
+
 **Interrupt a group of changes.** Speaking again stops further input. Changes already made can remain. For a background checkbox request, the bar waits for a verified outcome before showing the agent’s final answer. [See the cancellation and failure tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/verified-plan).
 
-**Try several requests in the same window.** With Quick actions enabled, resume a Codex or Claude Code chat. Say “Check the Daily report.” After it finishes, say “Check the Weekly report and the Monthly report.” The first tool call can index related checkboxes for 45 seconds. Name up to five indexed options to check or uncheck together. When every name matches uniquely, the Mac verifies each control and its state locally, skipping another model call. This requires final on-device dictation on macOS 26+, accessible controls and an active desktop grant. [Four-request benchmark and failures](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results).
+**Try several requests in the same window.** With Quick actions enabled, resume a Codex or Claude Code chat. Say “Check the checkbox Daily report.” After it finishes, say “Check the Weekly report and the Monthly report.” The first tool call can index related checkboxes for 45 seconds. Name up to five indexed options to check or uncheck together. When every name matches uniquely, the Mac verifies each control and its state locally, skipping another model call. This requires final on-device dictation on macOS 26+, accessible controls and an active desktop grant. [Four-request benchmark and failures](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results).
 
 This experiment defaults to off. During an authorized voice session, a visual request may send the entire main display and visible control labels and states to the selected agent. Lower reasoning effort may reduce accuracy. [Scope and interruption](docs/live-agent.md#quick-actions) · [Background tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies).
 

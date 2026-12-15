@@ -199,6 +199,20 @@ import Testing
         #expect(codec.receive(completion("turn-2"))["result"] as? String == "good")
     }
 
+    @Test func remoteInterruptionIsDistinctFromAnEmptySuccessfulAnswer() throws {
+        let codec = try started()
+        _ = try reply(codec, codec.submit("first"), ["turn": ["id":"turn-1"]])
+        _ = codec.receive(delta("stale reply"))
+        #expect(codec.receive(completion("other", status: "interrupted")).isEmpty)
+        let stopped = codec.receive(completion("turn-1", status: "interrupted"))
+        #expect(stopped["interrupted"] as? Bool == true)
+        #expect(stopped["result"] as? String == "")
+        _ = try reply(codec, codec.submit("second"), ["turn": ["id":"turn-2"]])
+        #expect(codec.receive(completion("turn-1", status: "interrupted")).isEmpty)
+        let completed = codec.receive(completion("turn-2"))
+        #expect(completed["interrupted"] == nil && completed["result"] as? String == "")
+    }
+
     @Test func delayedCancellationAckDoesNotEndNextTurn() throws {
         let codec = try started()
         _ = try reply(codec, codec.submit("first"), ["turn": ["id":"turn-1"]])

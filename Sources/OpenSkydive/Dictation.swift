@@ -8,8 +8,10 @@ private final class AudioSink: @unchecked Sendable {
     private let lock = NSLock()
     private var request = SFSpeechAudioBufferRecognitionRequest()
     @MainActor private(set) var evidence = SpeechEvidence()
+    @MainActor private(set) var activity = VoiceActivity(adaptive: true)
     @MainActor func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
         evidence = SpeechEvidence()
+        activity.reset() // SFSpeech timestamps restart with each request.
         let next = SFSpeechAudioBufferRecognitionRequest()
         next.requiresOnDeviceRecognition = true
         next.shouldReportPartialResults = true
@@ -17,7 +19,7 @@ private final class AudioSink: @unchecked Sendable {
         return next
     }
     func finish() { lock.withLock { request }.endAudio() }
-    @MainActor func append(_ data: Data) throws {
+    @MainActor func append(_ data: Data, onActivity: () -> Void) throws {
         let count = AVAudioFrameCount(data.count / 2)
         guard count > 0 else { return }
         guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -26,6 +28,7 @@ private final class AudioSink: @unchecked Sendable {
               let samples = buffer.int16ChannelData else { throw AssistantError("无法创建听写音频。") }
         buffer.frameLength = count
         data.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: data.count))
+        for case .began in try activity.push(data) { onActivity() }
         evidence.append(data)
         lock.withLock { request }.append(buffer)
     }
@@ -189,7 +192,7 @@ private final class AudioSink: @unchecked Sendable {
             }
             #endif
             guard generation == id else { return }
-            continuous = ContinuousTurns(onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
+            continuous = ContinuousTurns(onSpeechBegan: onSpeechBegan, onChange: onChange, onEarlierFinal: onEarlierFinal, onStable: onStable, onStop: stopped)
             busy = false
             begin(onStarted: onStarted, onSpeechDenied: onSpeechDenied)
         }
@@ -257,7 +260,6 @@ private final class AudioSink: @unchecked Sendable {
                 if continuous != nil {
                     // Use the same 24 kHz front end on Macs without SpeechAnalyzer.
                     var foreground = ForegroundAudio()
-                    var activity = VoiceActivity(adaptive: true)
                     let pipe = try MicPipe(format: format, onPCM: { [weak self, weak engine] data in
                         guard let self, self.generation == id else { return }
                         guard RealtimeMic.usesDevice(selected, engine: engine),
@@ -268,8 +270,10 @@ private final class AudioSink: @unchecked Sendable {
                         self.level = Self.meter(data)
                         do {
                             let pcm = try foreground.process(data)
-                            for case .began in try activity.push(pcm) { self.earlyActivity?() }
-                            try sink.append(pcm)
+                            try sink.append(pcm) {
+                                self.continuous?.speechActivity()
+                                self.earlyActivity?()
+                            }
                             self.mediaSink?(pcm)
                         }
                         catch { self.failed(error.localizedDescription) }
@@ -340,7 +344,9 @@ private final class AudioSink: @unchecked Sendable {
                 if let phrase, problem == nil {
                     if let continuous = self.continuous {
                         if sink.evidence.overlaps(start: timestamp, duration: duration) {
-                            continuous.receive(phrase, final: final)
+                            let end = timestamp + duration
+                            let newer = sink.activity.supersedes(start: timestamp, end: end, lastWordEnd: end)
+                            continuous.receive(phrase, final: final, newerActivity: newer)
                         }
                     } else if let turns = self.turns {
                         turns.receive(phrase, final: final)
@@ -392,7 +398,7 @@ private final class AudioSink: @unchecked Sendable {
 
     init(locale: Locale, turns: ContinuousTurns, onActivity: @escaping @MainActor () -> Void, clips: SpeechClips? = nil,
          failed: @escaping @MainActor (String) -> Void) async throws {
-        let module = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+        let module = SpeechTranscriber(locale: locale, preset: .timeIndexedProgressiveTranscription)
         guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
                                           channels: 1, interleaved: false),
               let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
@@ -401,7 +407,10 @@ private final class AudioSink: @unchecked Sendable {
         }
         self.clips = clips
         self.converter = converter
-        self.onActivity = onActivity
+        self.onActivity = {
+            turns.speechActivity()
+            onActivity()
+        }
         self.failed = failed
         self.module = module
         analyzer = SpeechAnalyzer(modules: [module])
@@ -416,8 +425,12 @@ private final class AudioSink: @unchecked Sendable {
                         continue
                     }
                     let phrase = String(result.text.characters)
-                    let newer = activity.latestOnset.map { result.range.end.seconds < $0 } ?? false
-                    if result.isFinal, let clips {
+                    let newer = result.isFinal && activity.supersedes(
+                        start: result.range.start.seconds, end: result.range.end.seconds,
+                        lastWordEnd: Self.lastWordEnd(result.text))
+                    // A joined negative command has no single exact clip.
+                    // Never attach "check" audio to an "uncheck" transcript.
+                    if result.isFinal, let clips, !turns.hasPendingPrefix {
                         clips.withFinal(start: result.range.start.seconds, duration: result.range.duration.seconds) {
                             turns.receive(phrase, final: true, newerActivity: newer)
                         }
@@ -431,6 +444,15 @@ private final class AudioSink: @unchecked Sendable {
                 throw error
             }
         }
+    }
+
+    private static func lastWordEnd(_ text: AttributedString) -> Double? {
+        for run in text.runs.reversed() {
+            if text[run.range].characters.contains(where: { !$0.isWhitespace && !$0.isPunctuation }) {
+                return run.audioTimeRange?.end.seconds
+            }
+        }
+        return nil
     }
 
     // AVAudioConverter's pull callback is synchronous. This cursor belongs to
@@ -458,19 +480,16 @@ private final class AudioSink: @unchecked Sendable {
         clips?.append(pcm)
         try convert(audio)
         samplesSeen += Int64(frames)
-        for event in try endpoint.push(pcm) {
-            if case .ended = event {
-                // Volatile Speech results can arrive in batches a second apart.
-                // Finalize at a measured pause, allowing 40 ms converter latency.
-                let boundary = CMTime(value: samplesSeen - 960, timescale: 24_000)
-                let previous = finalizing
-                finalizing = Task { [analyzer, failed] in
-                    await previous?.value
-                    guard !Task.isCancelled else { return }
-                    do { try await analyzer.finalize(through: boundary) }
-                    catch { if !Task.isCancelled { failed("本机听写未能完成分句，请重试。") } }
-                }
-            }
+        guard try endpoint.endsWithPause(pcm) else { return }
+        // Allow 40 ms converter latency. A queued request is obsolete if
+        // speech has resumed while the preceding finalize was still running.
+        let boundary = CMTime(value: samplesSeen - 960, timescale: 24_000)
+        let previous = finalizing, onset = activity.latestOnset
+        finalizing = Task { [weak self, analyzer, failed] in
+            await previous?.value
+            guard !Task.isCancelled, let self, self.activity.latestOnset == onset else { return }
+            do { try await analyzer.finalize(through: boundary) }
+            catch { if !Task.isCancelled { failed("本机听写未能完成分句，请重试。") } }
         }
     }
 
@@ -580,7 +599,10 @@ extension Dictation {
                 }
             }
         }
-        if !stopped { try await stream.finish() }
+        if !stopped {
+            try await stream.finish()
+            turns.finishPendingStop()
+        }
         if let problem { throw AssistantError(problem) }
     }
 }

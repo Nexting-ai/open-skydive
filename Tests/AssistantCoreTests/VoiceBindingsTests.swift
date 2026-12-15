@@ -161,7 +161,12 @@ private func box(_ id: String, _ label: String, x: CGFloat = 64, checked: Bool? 
         let frame = try access.observe(items: window.items)
         let plan = try #require(access.bindings(id: frame.id, ids: window.items.map(\.id)))
         let policy = try #require(try plan.resolve("勾选日报、周报和月报", items: window.items))
-        _ = try await access.perform(id: frame.id, policy: policy, source: window)
+        var before = [Bool]()
+        _ = try await access.perform(id: frame.id, policy: policy, source: window, checkedInputs: { before = $0 })
+        #expect(before == [false, true, false])
+        let another = try access.observe(items: window.items)
+        _ = try await access.perform(id: another.id, policy: policy, source: window, checkedInputs: { before = $0 })
+        #expect(before == [true, true, true])
         #expect(window.hits == ["daily", "monthly"])
         #expect(window.items.allSatisfy { $0.checked == true })
     }

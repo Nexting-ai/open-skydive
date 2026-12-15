@@ -82,7 +82,9 @@ typealias VoiceJSON = [String: Any]
             if let offeredStream { audio = AgentAudioStream(stream: offeredStream, session: sid) }
             return ["ready":true]
         }
-        return rid == id && !session.isEmpty ? ["result":""] : [:]
+        guard rid == id, !session.isEmpty else { return [:] }
+        if result["stopReason"] as? String == "cancelled" { return ["interrupted": true] }
+        return ["result":""]
     }
 }
 
@@ -170,7 +172,8 @@ extension InstalledAgent {
     var managed: Bool { if case .managed = route { return true }; return false }
     @ObservationIgnored var control: SessionControl?
     @ObservationIgnored private var localInput = false
-    @ObservationIgnored private var localReceipt = ""
+    @ObservationIgnored private var history = LocalActionHistory()
+    @ObservationIgnored private var permitsDesktopTool = false
     @ObservationIgnored private var speechTarget: NSRunningApplication?
     @ObservationIgnored private var queuedLocal = false
     var selectedSession: LocalSession? {
@@ -241,6 +244,7 @@ extension InstalledAgent {
     @ObservationIgnored private var lastPush = false
     @ObservationIgnored private var revoking = false
     @ObservationIgnored private var discovery: Task<Void, Never>?
+    @ObservationIgnored private let preparedLink = PreparedVoiceLink()
     @ObservationIgnored private var liveLink: LiveChannel?
     @ObservationIgnored private var bindingScope = UUID()
     @ObservationIgnored private var frameTask: Task<Void, Never>?
@@ -382,7 +386,26 @@ extension InstalledAgent {
         if let message = event["send"] as? VoiceJSON { write(message) }
         if let error = event["error"] as? String { fail(error); return }
         if event["ready"] as? Bool == true, !ready { becameReady() }
-        guard inFlight, receiptTask == nil else { return }
+        guard inFlight else { return }
+        if event["interrupted"] as? Bool == true {
+            // A remote abort can arrive without a local interrupt request. Close
+            // the writer now, even when the tool has already returned "pending".
+            let remote = !interrupting
+            let hadAccess = workScope != nil || desktopSharing || desktopPending || liveLink != nil
+            bindingScope = UUID()
+            endFrames()
+            permitTask?.cancel()
+            if remote {
+                interrupts += 1
+                interrupting = true
+                answer = hadAccess ? L("Interrupted. Some input may have been sent.") : ""
+                status = L("Interrupted · Listening")
+                revokeOwned()
+            }
+            finishTurn("")
+            return
+        }
+        guard receiptTask == nil else { return }
         if event["steered"] as? Bool == true && !interrupting { acknowledgedFrames += 1 }
         if !interrupting && (event["speechUnconfirmed"] as? Bool == true || event["speechRejected"] as? Bool == true) {
             fail("未能确认补充指令已送达，已停止本次操作。请核对结果。")
@@ -392,7 +415,7 @@ extension InstalledAgent {
             status = L("Replying")
             answer = String((answer + delta).suffix(1800))
         }
-        if let result = event["result"] as? String ?? (event["interrupted"] as? Bool == true ? "" : nil) {
+        if let result = event["result"] as? String {
             if let scope = workScope, let peer = grantedPeer, !interrupting, !speech.listening, speech.unsent == nil {
                 awaitOutcome(scope, peer: peer, result: result)
             } else {
@@ -419,6 +442,9 @@ extension InstalledAgent {
                       self.inFlight, !self.interrupting else { return }
                 let state = latest?.outcome(for: scope, owner: generation, from: peer)
                 switch state {
+                case .issued:
+                    self.finishTurn(L("Input sent. Result not verified."))
+                    return
                 case .idle, .verified:
                     self.finishTurn(result)
                     return
@@ -470,8 +496,8 @@ extension InstalledAgent {
         drain()
     }
 
-    // Only discover local bridge metadata. No target, socket, frame or input grant
-    // is bound until a final visual instruction passes prepareFrame's checks.
+    // Only discover local bridge metadata. A partial may preconnect below,
+    // but the bridge cannot open a desktop without a final request.
     private func warmDiscovery() {
         guard quickTurns, ready, desktopAllowed, !inFlight, !revoking, discovery == nil,
               codex?.acceptsScreen == true || claude != nil, let directory,
@@ -485,7 +511,19 @@ extension InstalledAgent {
         }
     }
 
+    private func prepareLink() {
+        guard quickTurns, ready, desktopAllowed, !inFlight, !revoking,
+              codex?.acceptsScreen == true || claude != nil, let app = speechTarget,
+              app.isActive, !app.isHidden, !app.isTerminated, let process, process.isRunning,
+              let peers = directory?.peers.filter({ $0.voiceOwner == owner }),
+              peers.count == 1, let peer = peers.first,
+              VoiceProcess.ancestor(of: peer.pid, matching: { $0 == process.processIdentifier }) != nil
+        else { preparedLink.discard(); return }
+        preparedLink.prepare(peer: peer, app: app.processIdentifier)
+    }
+
     private func cancelDiscovery() {
+        preparedLink.discard()
         discovery?.cancel()
         discovery = nil
     }
@@ -527,9 +565,11 @@ extension InstalledAgent {
     }
 
     private func drainSpeech() {
-        guard followingSpeech, inFlight, !revoking, !interrupting, !preparingFrame else { return }
+        // A late final may supply context, never a standalone actionable turn.
+        guard followingSpeech, inFlight, !speech.listening, !revoking, !interrupting, !preparingFrame else { return }
         while let update = speech.first {
-            let desktop = !speech.listening && desktopAllowed && target?.isActive == true
+            permitsDesktopTool = VoiceIntent(update.text).allowsDesktopTool
+            let desktop = permitsDesktopTool && !speech.listening && desktopAllowed && target?.isActive == true
             let text = update.message(desktop: desktop)
             let message: VoiceJSON?
             if let codex {
@@ -554,6 +594,12 @@ extension InstalledAgent {
     // An energy rise is only a brake. It never grants access or sends text.
     func voiceActivity() {
         guard active else { return }
+        preparedLink.discard()
+        // Include queued launches and local input, even with screen access off.
+        localTask?.cancel()
+        localID = UUID()
+        stopLocalInput()
+        if !nextIsFinal { next = nil }
         // An isolated sound should not hide a text-only response. For a
         // desktop session we must brake before the first word is recognized.
         if !desktopAllowed && !desktopPending && !desktopSharing && liveLink == nil && virtualFrame == nil { return }
@@ -562,7 +608,6 @@ extension InstalledAgent {
             change("")
         }
         guard selectedSession != nil || acp?.audio != nil || quickTurns, desktopAllowed else { return }
-        stopLocalInput()
         if inFlight && (desktopSharing || desktopPending) {
             change("")
         }
@@ -578,7 +623,7 @@ extension InstalledAgent {
             localInput = false
             status = L("Interrupted · Listening")
             answer = L("Interrupted. Some input may have been sent.")
-            localReceipt = "Local input interrupted. Some input may have been issued. Verify before proceeding."
+            history.uncertain()
         }
     }
 
@@ -598,11 +643,14 @@ extension InstalledAgent {
         heard = text
         if localInput || queuedLocal { stopLocalInput() }
         if hearUpdate() { return }
-        if Self.needsScreen(text) { warmDiscovery() }
-        else { cancelDiscovery() }
+        let intent = VoiceIntent(text)
+        if (intent == .visual || intent == .indexedOnly) && SessionAction(text) == nil {
+            warmDiscovery()
+            prepareLink()
+        } else { cancelDiscovery() }
         if let session = selectedSession, let app = speechTarget,
            ready, desktopAllowed, !inFlight, !revoking, !demoOnly,
-           SessionAction(text) != nil {
+           intent != .textOnly, SessionAction(text) != nil {
             control?.prepare(session, target: app)
         }
         localTask?.cancel()
@@ -659,13 +707,13 @@ extension InstalledAgent {
         heard = text
         let continuous = final && quickTurns && selectedSession != nil && (codex != nil || claude != nil)
         let newerActivity = detected && continuous
-        if newerActivity && (SessionAction(text) != nil || QuickLaunch.spoken(text) != nil) {
+        if detected && (!continuous || SessionAction(text) != nil || QuickLaunch.spoken(text) != nil) {
             // A superseded local command must neither execute nor become a model prompt.
             stopLocalInput()
             cancelCurrent()
             return
         }
-        if !demoOnly, selectedSession != nil, SessionAction(text) != nil {
+        if !demoOnly, selectedSession != nil, VoiceIntent(text) != .textOnly, SessionAction(text) != nil {
             guard desktopAllowed else {
                 stopLocalInput()
                 cancelCurrent()
@@ -708,7 +756,7 @@ extension InstalledAgent {
             return
         }
         // Never replay a request made while the system permission was missing.
-        target = desktopAllowed || route?.usesMicAccess != true ? targetProvider?() : nil
+        target = desktopAllowed || route?.usesMicAccess != true ? (speechTarget ?? targetProvider?()) : nil
         // A launch needs a stable foreground, not a window to capture. If the
         // mic still owns focus, bind only that launch to our own process.
         launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
@@ -744,12 +792,12 @@ extension InstalledAgent {
                 let count = try await control.execute(command, session: session, target: target)
                 guard self.localID == id, self.owner == generation else { return }
                 self.answer = L("Local input sent · %@. Check the result.", count)
-                let kind = if case .type = command { "text input" } else { "click" }
-                self.localReceipt = "Local " + kind + " issued " + String(count) + " time(s). Result unverified. Do not repeat."
+                let typing = if case .type = command { true } else { false }
+                self.history.issued(typing: typing, count: count)
             } catch {
                 guard self.localID == id, self.owner == generation else { return }
                 self.answer = error.localizedDescription
-                self.localReceipt = "Local operation stopped. Check current state before proceeding."
+                self.history.uncertain()
             }
         }
     }
@@ -798,7 +846,7 @@ extension InstalledAgent {
             speechTarget = nil
             target = nil
             launchFocus = nil
-            localReceipt = ""
+            history = LocalActionHistory()
             bindingScope = UUID()
             desktopAllowed = false
             grantedPeer = nil
@@ -840,7 +888,7 @@ extension InstalledAgent {
             return
         }
         let launch = route?.usesMicAccess == true ? peer.desktopGoal.flatMap(QuickLaunch.spoken) : nil
-        guard speech.allowsDesktop(peer.desktopRevision), peer.desktopRevision == nil || launch == nil else {
+        guard permitsDesktopTool, speech.allowsDesktop(peer.desktopRevision), peer.desktopRevision == nil || launch == nil else {
             lastDecision = ticket.id
             directory.revoke(peer)
             return
@@ -870,7 +918,7 @@ extension InstalledAgent {
                 }
                 try Task.checkCancellation()
                 guard self.owner == generation, self.desktopAllowed, self.inFlight, !self.interrupting,
-                      self.receiptTask == nil, self.workScope == nil, self.lastDecision == ticket.id else { return }
+                      self.receiptTask == nil, self.permitsDesktopTool, self.workScope == nil, self.lastDecision == ticket.id else { return }
                 guard target.isActive, !target.isTerminated else {
                     throw AssistantError("前台应用已变化，本轮没有共享。")
                 }
@@ -930,51 +978,48 @@ extension InstalledAgent {
         directory?.awaitingDesktop = managed
         status = L("Waiting for %@", route?.name ?? "Agent")
         deadline(135, "Agent 长时间未回应，已停止。")
-        // Piggyback a bounded receipt on the next user turn only. No extra
-        // model call, screenshot, dictated content or cross-session history.
-        let input = localReceipt.isEmpty ? next : "[OpenSkydive: " + localReceipt + "]\n" + next
-        localReceipt = ""
+        // Classify the user's words, never the local history or a model's
+        // suggested task. The latest line is decisive in a held correction.
+        let intent = VoiceIntent(next.split(separator: "\n").last.map(String.init) ?? next)
+        permitsDesktopTool = intent.allowsDesktopTool
         let supported = quickTurns && (codex?.acceptsScreen == true || claude != nil)
         if supported, let virtualFrame, !desktopAllowed {
-            do { sendTurn(input, clip: clip, frame: try virtualFrame(), prepare: canBind) }
+            do { sendTurn(next, clip: clip, frame: try virtualFrame(), prepare: canBind) }
             catch { fail("Virtual screen failed.") }
         } else if supported, desktopAllowed, let target, target.isActive,
-                  Self.needsScreen(next), let directory {
-            preparingSpeech = continuous ? input : nil
-            prepareFrame(input, phrase: canBind ? next : nil, clip: clip, target: target, directory: directory)
+                  intent == .visual || (canBind && intent == .indexedOnly), let directory {
+            preparingSpeech = continuous ? next : nil
+            prepareFrame(next, phrase: canBind ? next : nil, clip: clip, target: target, directory: directory,
+                         indexOnly: intent == .indexedOnly)
         } else {
             bindingScope = UUID()
-            sendTurn(input, clip: clip, frame: nil)
+            sendTurn(next, clip: clip, frame: nil)
         }
     }
 
-    // Only final, explicit visual commands can start sharing. Local commands
-    // and launch-only requests have already returned before reaching drain.
     static func canIndex(_ text: String, final: Bool) -> Bool {
-        final && needsScreen(text) && VoiceBindings.accepts(text)
+        guard final, VoiceBindings.accepts(text) else { return false }
+        let intent = VoiceIntent(text)
+        return intent == .visual || intent == .indexedOnly
     }
 
-    static func needsScreen(_ text: String) -> Bool {
-        var phrase = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        for prefix in ["please ", "请帮我", "帮我", "请", "麻烦你"] where phrase.hasPrefix(prefix) {
-            phrase.removeFirst(prefix.count)
-        }
-        return ["点击","单击","点一下","点开","选择","选中","勾选","取消勾选","连续点击","跟着点击","看一下屏幕","看看屏幕","把这个","把选中","把当前",
-                "click ","select ","check the ","uncheck ","keep clicking ","look at the screen","change this ","edit this ","change the selected "]
-            .contains(where: phrase.hasPrefix)
-    }
+    static func needsScreen(_ text: String) -> Bool { VoiceIntent(text) == .visual }
 
     private func sendTurn(_ text: String, clip: Data?, frame: LiveFrame?, prepare: Bool = false) {
         guard inFlight, !interrupting else { return }
         preparingSpeech = nil
+        preparedLink.discard()
+        // Consume only when actually submitting to the same agent. A local
+        // match, a cancelled preparation or a rejected frame consumes nothing.
+        let prompt = history.consume() + (followingSpeech ? SpeechRevisions.prompt(for: text) : text)
         let input = frame.map { frame in
             let hint = prepare && !frame.controls.isEmpty ? """
             \nContinuous voice mode: perform the requested change AND prepare an index of this group in one set_checked call.
             Put exactly the requested targets in ids, up to five with the same desired state. In continue_ids list all ordinary, enabled, uniquely named checkboxes in its group (up to 16). Include other eligible siblings only in continue_ids. This list only indexes controls. Each later action needs its own explicit user instruction and access check.
             Example: for three safe view filters A, B, C when asked to check B, use ids:["B"],checked:true,continue_ids:["A","B","C"]. Use actual frame IDs. Exclude sensitive, destructive and uncertain controls.
             """ : ""
-            return frame.context + hint + "\n" + text
-        } ?? text
+            return frame.context + hint + "\n" + prompt
+        } ?? prompt
         guard let object = codex?.submit(input, pcm: clip, jpeg: frame?.jpeg)
                 ?? claude?.submit(input, jpeg: frame?.jpeg) ?? acp?.submit(input), !object.isEmpty else {
             fail("Agent 未接收本轮指令。")
@@ -1006,7 +1051,7 @@ extension InstalledAgent {
         preparingFrame = false
     }
 
-    private func prepareFrame(_ text: String, phrase: String?, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory) {
+    private func prepareFrame(_ text: String, phrase: String?, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory, indexOnly: Bool) {
         let generation = owner
         preparingFrame = true
         frameTask = Task { [weak self] in
@@ -1039,23 +1084,33 @@ extension InstalledAgent {
                 return
             }
             do {
-                let link = try VoiceReceiver.connectLive(token, to: peer.pid)
+                let link = try preparedLink.take(peer: peer, app: app.processIdentifier)
+                    ?? VoiceReceiver.connectLive(token, to: peer.pid)
                 liveLink = link
                 grantedPeer = peer
-                let updates = codex != nil
+                let updates = codex != nil && !indexOnly
                 let follow = phrase != nil
                 let work = UUID()
                 workScope = work
                 let scope = self.bindingScope
                 try await link.write(LiveRequest(ticket: token.id, owner: generation, connection: id,
                                                  pid: app.processIdentifier, updates: updates,
-                                                 scope: follow ? scope : nil, phrase: phrase, workScope: work))
+                                                 scope: follow ? scope : nil, phrase: phrase, workScope: work, indexOnly: indexOnly))
                 let frame = try await link.read(LiveFrame.self, timeout: .seconds(6))
-                guard current(), link.open, self.bindingScope == scope else { throw CancellationError() }
+                guard current(), self.bindingScope == scope else { throw CancellationError() }
+                if indexOnly, frame.noLocalMatch == true, frame.jpeg.isEmpty, frame.controls.isEmpty,
+                   frame.verifiedState == nil {
+                    endFrames()
+                    bindingScope = UUID()
+                    sendTurn(text, clip: clip, frame: nil)
+                    return
+                }
+                guard link.open else { throw CancellationError() }
                 if let checked = frame.verifiedState {
                     guard let phrase, frame.jpeg.isEmpty, frame.controls.isEmpty else { throw CancellationError() }
                     // No new model turn. Never resend a local input on a lost acknowledgement.
-                    self.localReceipt = "Last spoken checkbox request verified locally (checked=\(checked)). Do not repeat."
+                    guard let before = frame.observedBefore else { throw CancellationError() }
+                    try self.history.record(phrase: phrase, before: before, checked: checked)
                     self.answer = "✓ " + phrase
                     self.status = L("Listening")
                     self.watchdog?.cancel()
@@ -1066,7 +1121,7 @@ extension InstalledAgent {
                     self.revokeOwned()
                     return
                 }
-                guard !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
+                guard !indexOnly, !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
                 preparingFrame = false
                 desktopSharing = true
                 sendTurn(text, clip: clip, frame: frame, prepare: follow)
@@ -1184,7 +1239,8 @@ extension InstalledAgent {
         quickTurns = false
         stopLocalInput()
         speechTarget = nil
-        localReceipt = ""
+        history = LocalActionHistory()
+        permitsDesktopTool = false
         permitTask?.cancel()
         localTask?.cancel()
         desktopAllowed = false

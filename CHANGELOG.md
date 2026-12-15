@@ -1,5 +1,12 @@
 # OpenSkydive releases
 
+## 0.8.7
+
+- Stop pending desktop input when Codex reports an interruption, even after a background action has started. Clear the previous result when an action fails. Distinguish an issued input from a verified state change.
+- Keep “取消勾选” together across speech fragments. A standalone “取消” interrupts work immediately and briefly waits for the rest of the phrase before ending dictation. “停止” ends it immediately. Handle one explicit Chinese correction between two indexed names before committing a click.
+- Keep questions about commands and ambiguous English “check” requests out of screen sharing. Say “Check the checkbox Daily” to start a new visual task.
+- Prepare an idle local connection during eligible partial speech, invalidate it on model changes and send no partial command. Include up to five recent local results in the next agent request so follow-ups have context.
+
 ## 0.8.6
 
 - Check or uncheck up to five indexed options in one explicit follow-up. Recheck the control under the pointer even when a different option moves into a previous position.
