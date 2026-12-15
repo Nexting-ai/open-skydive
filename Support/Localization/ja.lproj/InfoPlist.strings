@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "音声入力はMacで処理します。ライブでマイクを共有すると声と環境音が選択したモデルに送信されます。";
+"NSSpeechRecognitionUsageDescription" = "ライブで音声を処理します。音声承認で操作を実行できます。画面はセッションで許可した範囲で共有されます。";

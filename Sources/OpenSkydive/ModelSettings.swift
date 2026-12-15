@@ -19,13 +19,13 @@ import SwiftUI
 
         var title: String {
             switch self {
-            case .agent: "在 Agent 中下指令"
-            case .codex: "Codex · ChatGPT 登录"
-            case .local: "本机多模态"
-            case .cloud: "云端多模态"
+            case .agent: L("Use an agent")
+            case .codex: L("Codex · ChatGPT sign-in")
+            case .local: L("Local multimodal")
+            case .cloud: L("Cloud multimodal")
             case .realtime: "Realtime"
-            case .vision: "视觉模型"
-            case .text: "语言模型 · 文字识别"
+            case .vision: L("Vision model")
+            case .text: L("Language model · OCR")
             }
         }
 
@@ -37,9 +37,9 @@ import SwiftUI
 
         var title: String {
             switch self {
-            case .native: "模型直接听取"
-            case .transcription: "语音转文字服务"
-            case .system: "系统本机听写"
+            case .native: L("Direct audio to model")
+            case .transcription: L("Transcription service")
+            case .system: L("System dictation")
             }
         }
     }
@@ -134,7 +134,7 @@ import SwiftUI
         if brain == .agent { return brain.title }
         if brain == .codex { return "Codex CLI" }
         if let preset = presets.first(where: { $0.url == endpoint }) { return preset.name }
-        return URL(string: endpoint)?.host ?? "自定义"
+        return URL(string: endpoint)?.host ?? L("Custom")
     }
 
     fileprivate var presets: [Preset] {
@@ -211,7 +211,15 @@ struct ModelSettingsView: View {
     }
 
     private enum Page: String, CaseIterable {
-        case agent = "Agent", model = "模型", speech = "语音", control = "权限"
+        case agent, model, speech, control
+        var title: String {
+            switch self {
+            case .agent: "Agent"
+            case .model: L("Model")
+            case .speech: L("Voice")
+            case .control: L("Permissions")
+            }
+        }
         var symbol: String {
             switch self {
             case .model: "cpu"
@@ -242,13 +250,13 @@ struct ModelSettingsView: View {
                     Button { page = item } label: {
                         HStack(spacing: 6) {
                             Image(systemName: item.symbol)
-                            Text(item.rawValue)
+                            Text(item.title)
                         }.font(.system(size: 13, weight: .medium)).frame(width: 106, height: 34)
                             .foregroundStyle(page == item ? Color.primary : .secondary)
                             .background {
                                 if page == item { Color.clear.floatingGlass(Capsule()) }
                             }.contentShape(Capsule())
-                    }.buttonStyle(.plain).accessibilityLabel(item.rawValue)
+                    }.buttonStyle(.plain).accessibilityLabel(item.title)
                 }
             }.padding(4).background(.primary.opacity(0.06), in: Capsule())
                 .padding(.bottom, 13)
@@ -281,13 +289,13 @@ struct ModelSettingsView: View {
             }
             HStack {
                 Button(action: workbench) {
-                    Label("工作区", systemImage: "rectangle.split.2x1")
+                    Label(L("Workspace"), systemImage: "rectangle.split.2x1")
                 }.buttonStyle(.plain).foregroundStyle(.secondary).help("离线演练与高级工具")
                 Spacer()
                 if !directory.busy.isEmpty {
-                    Button("撤销全部授权") { for p in directory.busy { directory.revoke(p) } }.foregroundStyle(.red)
+                    Button(L("Revoke all access")) { for p in directory.busy { directory.revoke(p) } }.foregroundStyle(.red)
                 }
-                Button("完成", action: done).keyboardShortcut(.defaultAction)
+                Button(L("Done"), action: done).keyboardShortcut(.defaultAction)
                     .buttonStyle(GraphiteButton(compact: true))
             }.padding(.horizontal, 34).frame(height: 58)
         }.frame(width: Studio.settingsSize.width, height: Studio.settingsSize.height)
@@ -310,10 +318,10 @@ struct ModelSettingsView: View {
     }
 
     @ViewBuilder private var modelPage: some View {
-        Text("在悬浮窗下指令").font(.system(size: 22, weight: .semibold))
+        Text(L("Floating bar commands")).font(.system(size: 22, weight: .semibold))
         card {
-            row("任务模型") {
-                Picker("任务模型", selection: $settings.brain) {
+            row(L("Task model")) {
+                Picker(L("Task model"), selection: $settings.brain) {
                     ForEach(Brain.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.labelsHidden().frame(maxWidth: .infinity)
             }
@@ -321,19 +329,19 @@ struct ModelSettingsView: View {
         if settings.brain == .agent {
             VStack(spacing: 7) {
                 choice(.codex, "terminal", "Codex", "使用已登录的 ChatGPT 账户")
-                choice(.vision, "viewfinder", "视觉模型", "截图与文字指令")
-                choice(.cloud, "waveform", "云端多模态", "画面与语音")
+                choice(.vision, "viewfinder", L("Vision model"), "截图与文字指令")
+                choice(.cloud, "waveform", L("Cloud multimodal"), "画面与语音")
                 choice(.realtime, "bolt.fill", "Realtime", "连续语音和画面")
-                choice(.local, "desktopcomputer", "本机多模态", "连接本机服务")
+                choice(.local, "desktopcomputer", L("Local multimodal"), "连接本机服务")
                 choice(.text, "text.alignleft", "纯文字模型", "只发送识别出的文字")
             }
         } else {
             if settings.brain == .codex { codexCard }
             else { connection(speech: false); note(modelHint, symbol: "info.circle") }
             Button { page = .control } label: {
-                Label("设置鼠标和键盘权限", systemImage: "hand.raised")
+                Label(L("Mouse and keyboard permissions"), systemImage: "hand.raised")
             }.buttonStyle(.plain).foregroundStyle(ink).fontWeight(.medium)
-            Text("配置和密钥只保留到本次退出。").foregroundStyle(.secondary).font(.caption)
+            Text(L("Settings and keys are cleared on quit.")).foregroundStyle(.secondary).font(.caption)
         }
     }
 
@@ -341,14 +349,14 @@ struct ModelSettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             card {
                 row("本机 CLI") {
-                    Text(CodexPlanner.installed == nil ? "未找到 Codex" : "已找到 Codex")
+                    Text(CodexPlanner.installed == nil ? L("Codex not found") : L("Codex detected"))
                     Spacer()
                     Image(systemName: CodexPlanner.installed == nil ? "exclamationmark.circle" : "checkmark.circle.fill")
                         .foregroundStyle(CodexPlanner.installed == nil ? Color.orange : ink)
                 }
                 Divider()
                 row("模型名称") {
-                    TextField("留空使用 Codex 默认模型", text: $settings.model).textFieldStyle(.plain)
+                    TextField(L("Leave blank for Codex default"), text: $settings.model).textFieldStyle(.plain)
                 }
             }
             note("请在终端用 codex login 登录 ChatGPT。每一步都会把主屏截图和指令交给 Codex。语音需先转写。", symbol: "lock")
@@ -365,7 +373,7 @@ struct ModelSettingsView: View {
             else { connectionList }
             if !directory.failure.isEmpty { Text(directory.failure).foregroundStyle(.red) }
             if settings.brain != .agent {
-                Button("切回 Agent 浮窗") { settings.brain = .agent }
+                Button(L("Back to agent bar")) { settings.brain = .agent }
             }
         }
     }
@@ -377,11 +385,11 @@ struct ModelSettingsView: View {
         let clients = directory.targets.filter { matches($0.name + " " + $0.company + " " + $0.executable) }
         return VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 12) {
-                Text(directory.peers.isEmpty ? "连接 Agent" : "我的连接").font(.title2.bold())
+                Text(directory.peers.isEmpty ? L("Connect agent") : L("My connections")).font(.title2.bold())
                 Spacer()
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索 Agent 或编号", text: $search).textFieldStyle(.plain)
+                    TextField(L("Find agent or ID"), text: $search).textFieldStyle(.plain)
                     if !search.isEmpty {
                         Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).accessibilityLabel("清除搜索")
@@ -392,9 +400,9 @@ struct ModelSettingsView: View {
                 }.buttonStyle(.plain).foregroundStyle(.secondary).help("重新检测").accessibilityLabel("重新检测")
             }
             HStack {
-                Text("选择 Codex 或 Claude Code 即可查看本机会话。").font(.callout).foregroundStyle(.secondary)
+                Text(L("Choose Codex or Claude Code to see local sessions.")).font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Button(permissions.isSuperset(of: [.screen, .input]) ? "电脑操作权限已就绪" : "设置电脑操作权限") { page = .control }
+                Button(permissions.isSuperset(of: [.screen, .input]) ? L("Desktop permissions ready") : L("Set up desktop access")) { page = .control }
                     .buttonStyle(.link)
             }
             if !connections.isEmpty {
@@ -409,15 +417,15 @@ struct ModelSettingsView: View {
                 }
                 if connections.contains(where: { $0.connectionID != nil }) {
                     HStack {
-                        Text("编号代表工具连接，可能由多个聊天共用。")
+                        Text(L("An ID identifies a tool connection. Chats may share it."))
                         .font(.callout).foregroundStyle(.secondary)
                         Spacer()
                         verifyButton
                     }
                 }
-                Text("添加连接").font(.headline).padding(.top, 3)
+                Text(L("Add connection")).font(.headline).padding(.top, 3)
             } else if directory.peers.isEmpty {
-                Text("选一个 Agent 开始连续语音，或把工具接入已有聊天。")
+                Text(L("Choose an agent for voice chat or add tools to an existing chat."))
                     .font(.callout).foregroundStyle(.secondary)
             }
             if !clients.isEmpty {
@@ -434,7 +442,7 @@ struct ModelSettingsView: View {
                                 } else { AgentMark(name: item.name, size: 33) }
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.name).font(.system(size: 14, weight: .medium))
-                                    Text(item == .other ? "通用 MCP 配置" :
+                                    Text(item == .other ? L("General MCP setup") :
                                          directory.installed.contains(item) ? "本机已检测到" : item.company)
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -447,7 +455,7 @@ struct ModelSettingsView: View {
                     }
                 }
             } else if connections.isEmpty {
-                Text("没有匹配的 Agent 或连接编号。").foregroundStyle(.secondary)
+                Text(L("No matching agent or ID.")).foregroundStyle(.secondary)
             }
             if directory.peers.isEmpty {
                 note("尚未连接。完成配置后，浮窗会显示 Agent 名称和连接编号。", symbol: "link")
@@ -516,9 +524,9 @@ struct ModelSettingsView: View {
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Label("连续语音", systemImage: "waveform").font(.headline)
+                            Label(L("Continuous voice"), systemImage: "waveform").font(.headline)
                             Spacer()
-                            Button("新建语音会话") { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
+                            Button(L("New voice session")) { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
                         }
                         Text("点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -589,7 +597,7 @@ struct ModelSettingsView: View {
             }
             Spacer()
             if peer.pushTicket != nil && !peer.busy {
-                Button("语音直连") { chooseVoice(.linked(peer)) }
+                Button(L("Direct voice")) { chooseVoice(.linked(peer)) }
             }
             if !peer.busy, target == nil, page == .agent,
                let item = InstalledAgent.known.first(where: { $0.name == peer.name }),
@@ -597,7 +605,7 @@ struct ModelSettingsView: View {
                 Button("选会话") { copyResult = ""; target = item }
             }
             if peer.busy {
-                Button("撤销") { directory.revoke(peer) }.foregroundStyle(.red)
+                Button(L("Revoke")) { directory.revoke(peer) }.foregroundStyle(.red)
             } else if directory.peers.count > 1 && settings.brain == .agent {
                 if directory.focus?.connectionKey == peer.connectionKey {
                     Text("浮窗显示").foregroundStyle(.secondary).font(.caption)
@@ -637,11 +645,11 @@ struct ModelSettingsView: View {
 
     @ViewBuilder private var speechPage: some View {
         card {
-            row("语音方式") {
+            row(L("Voice mode")) {
                 if settings.brain == .agent {
                     Text(Voice.system.title)
                 } else {
-                    Picker("语音方式", selection: $settings.voice) {
+                    Picker(L("Voice mode"), selection: $settings.voice) {
                         ForEach(Voice.allCases.filter { $0 != .native || settings.supportsNative }, id: \.self) {
                             Text($0.title).tag($0)
                         }
@@ -650,22 +658,22 @@ struct ModelSettingsView: View {
             }
             if settings.voice == .system {
                 Divider()
-                row("听写语言") {
-                    Picker("听写语言", selection: $settings.language) {
-                        Text("跟随系统").tag("")
-                        Text("普通话").tag("zh-CN")
-                        Text("粤语").tag("zh-HK")
+                row(L("Dictation language")) {
+                    Picker(L("Dictation language"), selection: $settings.language) {
+                        Text(L("System default")).tag("")
+                        Text(L("Mandarin")).tag("zh-CN")
+                        Text(L("Cantonese")).tag("zh-HK")
                         Text("English").tag("en-US")
                     }.labelsHidden()
                 }
             }
             Divider()
-            row("麦克风") {
-                Picker("麦克风", selection: $settings.deviceID) {
+            row(L("Microphone")) {
+                Picker(L("Microphone"), selection: $settings.deviceID) {
                     Text("自动 · 仅物理设备").tag(UInt32(0))
                     ForEach(microphones) { mic in Text(verbatim: mic.name + (mic.virtual ? " · 虚拟输入" : "")).tag(mic.id) }
                     if settings.deviceID != 0 && !microphones.contains(where: { $0.id == settings.deviceID }) {
-                        Text("设备已断开").tag(settings.deviceID)
+                        Text(L("Device disconnected")).tag(settings.deviceID)
                     }
                 }.labelsHidden()
                 Button { microphones = RealtimeMic.devices } label: {
@@ -681,15 +689,15 @@ struct ModelSettingsView: View {
             if settings.brain == .agent {
                 if AVCaptureDevice.authorizationStatus(for: .audio) == .denied ||
                    SFSpeechRecognizer.authorizationStatus() == .denied {
-                    Button("检查麦克风与语音识别权限") { page = .control }
+                    Button(L("Check microphone and speech access")) { page = .control }
                 }
-                Text("连续对话").font(.headline)
-                Text("点麦克风直接说话，停顿后自动发送。随时改口，说「停止」或点麦克风结束。")
+                Text(L("Continuous conversation")).font(.headline)
+                Text(L("Select an agent and tap the mic. Pauses send text automatically. Speak to interrupt. Say “停止” or tap the mic to end."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Text(settings.voiceRoute.map { $0.name + " · " + $0.label } ?? "跟随浮窗中的受支持 Agent")
+                    Text(settings.voiceRoute.map { $0.name + " · " + $0.label } ?? L("Use the supported agent in the bar"))
                     Spacer()
-                    Button("选择 Agent") { target = nil; page = .agent }
+                    Button(L("Choose agent")) { target = nil; page = .agent }
                     if settings.voiceRoute != nil { Button("恢复跟随") { settings.voiceRoute = nil } }
                 }
                 note("使用所选 Agent 的额度。旁人靠近麦克风时也可能被听到。", symbol: "info.circle")
@@ -713,14 +721,14 @@ struct ModelSettingsView: View {
                         Button(preset.name) { settings.apply(preset, speech: speech) }
                     }
                     Divider()
-                    Button("自定义…") { settings.apply(nil, speech: speech) }
+                    Button(L("Custom…")) { settings.apply(nil, speech: speech) }
                 } label: {
-                    Text(verbatim: selected?.name ?? "自定义").lineLimit(1)
+                    Text(verbatim: selected?.name ?? L("Custom")).lineLimit(1)
                 }.frame(maxWidth: .infinity)
             }
             Divider()
             row("模型名称") {
-                TextField("填写模型 ID", text: model).textFieldStyle(.plain)
+                TextField(L("Model ID"), text: model).textFieldStyle(.plain)
             }
             Divider()
             row("完整地址") {
@@ -732,7 +740,7 @@ struct ModelSettingsView: View {
             if speech || settings.brain != .local {
                 Divider()
                 row("API 密钥") {
-                    SecureField("服务要求时填写", text: key).textFieldStyle(.plain)
+                    SecureField(L("If required"), text: key).textFieldStyle(.plain)
                 }
             }
         }
@@ -747,47 +755,47 @@ struct ModelSettingsView: View {
         let disabled = settings.brain == .agent
         return VStack(alignment: .leading, spacing: 13) {
             if !directory.busy.isEmpty {
-                Text("外部 Agent · 单独授权").font(.headline)
+                Text(L("External agents · Separate consent")).font(.headline)
                 card { ForEach(directory.busy) { peer in peerRow(peer) } }
             }
             if !directory.failure.isEmpty { Text(directory.failure).foregroundStyle(.red) }
             if !disabled {
                 HStack {
-                    Text("悬浮窗 · 下一次会话").font(.headline)
+                    Text(L("Floating bar · Next session")).font(.headline)
                     Spacer()
-                    Text("最长 120 秒  /  最多 6 步").font(.caption).foregroundStyle(.secondary)
+                    Text(L("Up to 120 s or 6 steps")).font(.caption).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 9) {
-                    mode("只给建议", "不点击或打字", "eye", !settings.live, false) { settings.live = false }
-                    mode("逐步确认", "逐个核对动作", "hand.tap", settings.live && !settings.automatic, disabled) {
+                    mode(L("Suggestions only"), "不点击或打字", "eye", !settings.live, false) { settings.live = false }
+                    mode(L("Step by step"), "逐个核对动作", "hand.tap", settings.live && !settings.automatic, disabled) {
                         settings.live = true; settings.automatic = false
                     }
-                    mode("连续操作", "整轮授权一次", "bolt", settings.automatic, disabled) {
+                    mode(L("Continuous"), "整轮授权一次", "bolt", settings.automatic, disabled) {
                         settings.live = true; settings.automatic = true
                     }
                 }
                 if settings.live {
                     card {
                         HStack {
-                            Text("允许的输入").fontWeight(.medium)
+                            Text(L("Allowed input")).fontWeight(.medium)
                             Spacer()
-                            Toggle("鼠标点击", isOn: $settings.allowClick)
-                            Toggle("键盘打字", isOn: $settings.allowType)
+                            Toggle(L("Mouse clicks"), isOn: $settings.allowClick)
+                            Toggle(L("Typing"), isOn: $settings.allowType)
                         }.padding(.vertical, 11)
                     }
                     if !settings.allowClick && !settings.allowType {
-                        Text("未选择输入动作，只会给出建议。").font(.caption).foregroundStyle(ink)
+                        Text(L("No input selected. Suggestions only.")).font(.caption).foregroundStyle(ink)
                     }
                 }
             } else {
-                Text("本机会话可直接查看").font(.system(size: 20, weight: .semibold))
-                Text("查看聊天列表、打开浏览器都不需要录屏。要让所选 Agent 操作电脑，先开启录屏和辅助功能，再在浮窗允许本次操作。关麦即撤销。")
+                Text(L("Local sessions are available directly")).font(.system(size: 20, weight: .semibold))
+                Text(L("Viewing chats or opening a browser needs no screen recording. For desktop control, enable Screen Recording and Accessibility, then approve in the bar. Turning off the mic revokes access."))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Text("macOS 系统权限").font(.headline)
+                Text(L("macOS permissions")).font(.headline)
                 Spacer()
-                Button(action: checkPermissions) { Label("重新检查", systemImage: "arrow.clockwise") }
+                Button(action: checkPermissions) { Label(L("Check again"), systemImage: "arrow.clockwise") }
                     .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
             }.padding(.top, 4)
             card {
@@ -805,12 +813,12 @@ struct ModelSettingsView: View {
                         if permissions.contains(permission) {
                             HStack(spacing: 5) {
                                 Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
-                                Text("已允许").font(.callout)
+                                Text(L("Allowed")).font(.callout)
                             }.foregroundStyle(ink.opacity(0.77))
                         } else {
                             Button("前往设置") { Task { await permission.request(); checkPermissions() } }
                                 .buttonBorderShape(.capsule).controlSize(.regular)
-                                .accessibilityLabel("授权" + permission.title)
+                                .accessibilityLabel(L("Enable %@", permission.title))
                         }
                     }.frame(height: 51)
                 }
@@ -881,10 +889,10 @@ enum SystemPrivacy: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .screen: "屏幕录制"
-        case .input: "辅助功能"
-        case .microphone: "麦克风"
-        case .speech: "语音识别"
+        case .screen: L("Screen Recording")
+        case .input: L("Accessibility")
+        case .microphone: L("Microphone")
+        case .speech: L("Speech Recognition")
         }
     }
 
@@ -899,10 +907,10 @@ enum SystemPrivacy: String, CaseIterable {
 
     var hint: String {
         switch self {
-        case .screen: "让 Agent 看主屏"
-        case .input: "在目标应用里点击、打字"
-        case .microphone: "用语音下指令"
-        case .speech: "使用系统听写时需要"
+        case .screen: L("Let the agent view your main display")
+        case .input: L("Click and type in the target app")
+        case .microphone: L("Speak commands")
+        case .speech: L("Required for system dictation")
         }
     }
 

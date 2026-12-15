@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "聽寫在本機識別語音。即時協作中，選擇共享麥克風後，會將聲音和環境音送到你選定的模型。";
+"NSSpeechRecognitionUsageDescription" = "即時協作會處理語音。啟用語音確認後，口令可執行動作。螢幕共享範圍取決於你為本次會話授予的許可權。";

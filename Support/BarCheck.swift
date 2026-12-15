@@ -47,7 +47,7 @@ import SwiftUI
         bar.submitDraft()
         precondition(bar.sending)
         while bar.sending { try await Task.sleep(for: .milliseconds(15)) }
-        guard bar.feedback.contains("已送到") else { throw AssistantError(bar.feedback) }
+        guard bar.feedback == L("Sent to %@ %@", peer.name, peer.code) else { throw AssistantError(bar.feedback) }
         let reply = try read()
         precondition(reply.contains("改成周五出发") && !reply.contains("明天") && !bar.loop.active)
         bar.stop()

@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Dictation runs on this Mac. If you share the microphone in Live, your voice and background sounds go to the selected model.";
+"NSSpeechRecognitionUsageDescription" = "Live processes speech. Voice approval can execute actions. Screen sharing follows the permissions you grant for the session.";

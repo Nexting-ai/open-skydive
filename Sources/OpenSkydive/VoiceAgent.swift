@@ -72,7 +72,7 @@ enum VoiceRoute: Equatable {
         switch self { case .managed(let item, _): item.name; case .linked(let peer): peer.name }
     }
     var label: String {
-        switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? "独立语音会话"; case .linked(let peer): peer.code }
+        switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
     }
 }
 
@@ -174,7 +174,7 @@ extension InstalledAgent {
         }
         self.route = route
         submitted = 0; completed = 0; interrupts = 0; events = 0; demos = 0
-        heard = ""; answer = ""; status = "正在连接 " + route.name
+        heard = ""; answer = ""; status = L("Connecting…") + " " + route.name
         switch route {
         case .linked:
             becameReady()
@@ -281,14 +281,14 @@ extension InstalledAgent {
         if event["ready"] as? Bool == true, !ready { becameReady() }
         guard inFlight else { return }
         if let delta = event["delta"] as? String, !interrupting {
-            status = "正在回复"
+            status = L("Replying")
             answer = String((answer + delta).suffix(1800))
         }
         if let result = event["result"] as? String ?? (event["interrupted"] as? Bool == true ? "" : nil) {
             if !interrupting {
                 if !result.isEmpty { answer = String(result.suffix(1800)) }
                 completed += 1
-                status = "正在听"
+                status = L("Listening")
             }
             watchdog?.cancel()
             directory?.awaitingDesktop = false
@@ -302,7 +302,7 @@ extension InstalledAgent {
     private func becameReady() {
         watchdog?.cancel()
         ready = true
-        status = "正在听"
+        status = L("Listening")
         onReady?()
         drain()
     }
@@ -324,7 +324,7 @@ extension InstalledAgent {
         if inFlight && !interrupting {
             interrupts += 1
             interrupting = true
-            status = "已打断，正在听"
+            status = L("Interrupted · Listening")
             permitTask?.cancel()
             revokeOwned()
             if let message = codex?.interrupt() ?? claude?.interrupt() ?? acp?.interrupt() { write(message) }
@@ -341,7 +341,7 @@ extension InstalledAgent {
         guard active else { return }
         guard VoiceReceiver.valid(text) else {
             next = nil
-            status = "未发送，请分成短句"
+            status = L("Not sent. Use shorter phrases.")
             return
         }
         checkConnection()
@@ -362,7 +362,7 @@ extension InstalledAgent {
         localTask?.cancel()
         localID = UUID()
         let id = localID, generation = owner
-        status = "正在打开应用"
+        status = L("Opening app")
         answer = ""
         localTask = Task { [weak self] in
             guard let self else { return }
@@ -371,10 +371,10 @@ extension InstalledAgent {
                 let name = try await self.launchApplication(command)
                 guard self.owner == generation, self.localID == id, !Task.isCancelled else { return }
                 self.answer = "已打开 " + name
-                self.status = "正在听"
+                self.status = L("Listening")
             } catch {
                 if self.owner == generation && self.localID == id && !Task.isCancelled {
-                    self.status = "打开失败"
+                    self.status = L("Cannot open app")
                     self.answer = error.localizedDescription
                 }
             }
@@ -464,7 +464,7 @@ extension InstalledAgent {
         }
         inFlight = true
         directory?.awaitingDesktop = managed
-        status = "等待 " + (route?.name ?? "Agent")
+        status = L("Waiting for %@", route?.name ?? "Agent")
         deadline(135, "Agent 长时间未回应，已停止。")
         if let object = codex?.submit(next) ?? claude?.submit(next) ?? acp?.submit(next) { write(object) }
     }
@@ -480,7 +480,7 @@ extension InstalledAgent {
             guard !Task.isCancelled, let self, self.active, self.owner == generation else { return }
             do {
                 try await VoiceReceiver.deliver(message, to: peer, push: ticket)
-                if !Task.isCancelled && kind == "instruction" { self.status = "已转交，正在听" }
+                if !Task.isCancelled && kind == "instruction" { self.status = L("Sent · Listening") }
             } catch { if !Task.isCancelled { self.fail(error.localizedDescription) } }
         }
     }

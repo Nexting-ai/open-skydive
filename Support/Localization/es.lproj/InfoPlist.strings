@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "El dictado es local. Si compartes el micrófono en vivo, tu voz y el sonido ambiente se envían al modelo elegido.";
+"NSSpeechRecognitionUsageDescription" = "El modo en vivo procesa la voz. La aprobación por voz puede ejecutar acciones. La pantalla se comparte según los permisos de la sesión.";

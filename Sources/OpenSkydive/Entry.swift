@@ -55,25 +55,25 @@ private final class PillPanel: NSPanel {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "模型与语音…", action: #selector(configure), keyEquivalent: ",").target = self
-        app.addItem(withTitle: "工作区", action: #selector(showWorkspace), keyEquivalent: "1").target = self
-        app.addItem(withTitle: "返回悬浮窗", action: #selector(showBar), keyEquivalent: "0").target = self
+        app.addItem(withTitle: L("Model & Voice…"), action: #selector(configure), keyEquivalent: ",").target = self
+        app.addItem(withTitle: L("Workspace"), action: #selector(showWorkspace), keyEquivalent: "1").target = self
+        app.addItem(withTitle: L("Back to floating bar"), action: #selector(showBar), keyEquivalent: "0").target = self
         app.addItem(.separator())
-        app.addItem(withTitle: "关闭窗口", action: #selector(closeCurrent), keyEquivalent: "w").target = self
+        app.addItem(withTitle: L("Close window"), action: #selector(closeCurrent), keyEquivalent: "w").target = self
         menu.addItem(withTitle: "OpenSkydive", action: nil, keyEquivalent: "").submenu = app
-        let edit = NSMenu(title: "编辑")
-        for (title, selector, key) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"),
-                                       ("拷贝", "copy:", "c"), ("粘贴", "paste:", "v"),
-                                       ("全选", "selectAll:", "a")] {
+        let edit = NSMenu(title: L("Edit"))
+        for (title, selector, key) in [(L("Undo"), "undo:", "z"), (L("Cut"), "cut:", "x"),
+                                       (L("Copy"), "copy:", "c"), (L("Paste"), "paste:", "v"),
+                                       (L("Select All"), "selectAll:", "a")] {
             edit.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
         }
-        menu.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        menu.addItem(withTitle: L("Edit"), action: nil, keyEquivalent: "").submenu = edit
         NSApp.mainMenu = menu
 
         pill = PillPanel(contentRect: NSRect(x: 0, y: 0, width: Studio.width, height: Studio.height),
                          styleMask: [.borderless], backing: .buffered, defer: false)
         pill.isOpaque = false
-        pill.title = "OpenSkydive · 悬浮窗"
+        pill.title = L("OpenSkydive · Floating bar")
         pill.backgroundColor = .clear
         pill.hasShadow = false
         pill.acceptsMouseMovedEvents = true
@@ -127,18 +127,18 @@ private final class PillPanel: NSPanel {
         menu.addItem(withTitle: "OpenSkydive", action: nil, keyEquivalent: "").isEnabled = false
         if pill.isVisible {
             if pill.screen != currentScreen {
-                command("移到当前屏幕", "display", #selector(showBar))
+                command(L("Move to this display"), "display", #selector(showBar))
             }
-            command(busy ? "停止并收起悬浮窗" : "收起悬浮窗", "eye.slash", #selector(hideBar))
+            command(busy ? L("Stop and hide bar") : L("Hide bar"), "eye.slash", #selector(hideBar))
         } else {
-            command("显示悬浮窗", "rectangle.on.rectangle", #selector(showBar))
+            command(L("Show bar"), "rectangle.on.rectangle", #selector(showBar))
         }
-        command("设置…", "slider.horizontal.3", #selector(configure))
-        command("工作区", "rectangle.split.2x1", #selector(showWorkspace))
+        command(L("Settings…"), "slider.horizontal.3", #selector(configure))
+        command(L("Workspace"), "rectangle.split.2x1", #selector(showWorkspace))
         menu.addItem(.separator())
-        command("停止全部任务", "stop.circle", #selector(stopAll), enabled: busy)
+        command(L("Stop all tasks"), "stop.circle", #selector(stopAll), enabled: busy)
         menu.addItem(.separator())
-        command("退出 OpenSkydive", "power", #selector(quit))
+        command(L("Quit OpenSkydive"), "power", #selector(quit))
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
@@ -245,7 +245,7 @@ private final class PillPanel: NSPanel {
         if let workspace { present(workspace); return }
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 490, height: 640),
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "OpenSkydive · 工作区"
+        window.title = L("OpenSkydive · Workspace")
         window.titlebarAppearsTransparent = true
         prepare(window)
         let host = NSHostingView(rootView: WorkspaceView(loop: loop, voice: voice, practiceVoice: practiceVoice,

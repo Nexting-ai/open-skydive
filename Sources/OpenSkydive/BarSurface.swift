@@ -52,7 +52,7 @@ import SwiftUI
     var showsContext: Bool { settings.brain != .agent }
     var preview: Bool { session.conversation?.state == .preview }
     var asking: Bool { preview || (pendingMic && !approved && session.conversation?.state == .connected) }
-    var mode: String { loop.automatic ? "连续操作" : loop.live ? "逐步确认" : "只给建议" }
+    var mode: String { loop.automatic ? L("Continuous") : loop.live ? L("Step by step") : L("Suggestions only") }
 
     private(set) var drafting = false
     private(set) var draft = ""
@@ -102,7 +102,7 @@ import SwiftUI
         session.voice.stop()
         let board = NSPasteboard.general
         board.clearContents()
-        feedback = board.setString(draft, forType: .string) ? "已复制，在目标聊天按 ⌘V 粘贴" : "复制失败"
+        feedback = board.setString(draft, forType: .string) ? L("Copied. Paste into the chat with ⌘V.") : L("Copy failed")
     }
 
     func submitDraft() {
@@ -110,16 +110,16 @@ import SwiftUI
         session.voice.stop()
         let message = draft
         sending = true
-        feedback = "正在发送给 " + peer.name + " " + peer.code
+        feedback = L("Sending to %@ %@", peer.name, peer.code)
         delivery = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             do {
                 guard self.waitingPeer?.voiceTicket == peer.voiceTicket else {
-                    throw AssistantError("接收请求已变化，未发送。")
+                    throw AssistantError(L("Request changed. Nothing sent."))
                 }
                 try await VoiceReceiver.deliver(message, to: peer)
                 guard !Task.isCancelled else { return }
-                self.feedback = "已送到 " + peer.name + " " + peer.code
+                self.feedback = L("Sent to %@ %@", peer.name, peer.code)
                 self.draft = ""
             } catch {
                 guard !Task.isCancelled else { return }
@@ -142,7 +142,7 @@ import SwiftUI
             do { try await Task.sleep(for: .seconds(60)) } catch { return }
             guard let self, self.drafting, self.listening else { return }
             self.session.voice.stop()
-            self.feedback = "已听写一分钟，麦克风已关闭。"
+            self.feedback = L("Microphone off after one minute of dictation.")
         }
         voice.deviceID = settings.deviceID
         voice.startDraft(language: settings.language, onText: { [weak self] phrase in
@@ -228,7 +228,7 @@ import SwiftUI
                 : nil
             waitingForEnd = true
             let destination = settings.brain == .codex
-                ? "Codex CLI → ChatGPT · \(name.isEmpty ? "默认模型" : name)"
+                ? "Codex CLI → ChatGPT · \(name.isEmpty ? L("Default model") : name)"
                 : "\(settings.provider) · \(name)\n\(url)"
             session.start(planner: nil, live: settings.live && (settings.allowType || settings.allowClick), voiceApproval: false, backend: backend,
                           address: destination, automatic: settings.automatic,
@@ -338,7 +338,7 @@ struct BarSurface: View {
                             Text(session.voice.echoCancellation ? "已开启回声消除" : "建议使用耳机")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.lineLimit(1)
-                        Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? "正在准备麦克风…" : session.voice.hint) : bar.talk.heard)
+                        Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? L("Preparing microphone…") : session.voice.hint) : bar.talk.heard)
                             .font(.system(size: 15, weight: .medium)).lineLimit(2)
                         if !bar.talk.answer.isEmpty {
                             Divider()
@@ -361,7 +361,7 @@ struct BarSurface: View {
                 .frame(height: extra, alignment: .bottom)
             }
             FloatingBar(bar: bar, text: Binding(get: { bar.text }, set: bar.edit), listening: bar.listening, working: loop.active, level: session.voice.busy ? session.voice.level : session.micLevel,
-                        hint: options.provider + " · ⌘, 设置模型", submit: bar.submit, mic: bar.microphone,
+                        hint: L("%@ · Model settings ⌘,", options.provider), submit: bar.submit, mic: bar.microphone,
                         settings: configure, stop: bar.stop, close: dismiss)
         }
         .frame(width: Studio.width, height: height)
@@ -386,16 +386,16 @@ struct BarSurface: View {
                 .foregroundStyle(talk.desktopAllowed ? Color.orange : Color.secondary)
             if talk.desktopAllowed {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(talk.desktopSharing ? "正在共享主屏" : "本次已允许自动操作").fontWeight(.semibold)
-                    Text("按需看屏、点击和输入 · 关麦即撤销").font(.caption).foregroundStyle(.secondary)
+                    Text(talk.desktopSharing ? L("Sharing main display") : L("Automation allowed this session")).fontWeight(.semibold)
+                    Text(L("View screen, click and type as needed until mic is off")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Button("撤销") { talk.setDesktopAllowed(false) }.buttonStyle(.bordered)
+                Button(L("Revoke")) { talk.setDesktopAllowed(false) }.buttonStyle(.bordered)
             } else {
-                Text("允许" + (talk.route?.name ?? "Agent") + "及其模型查看整个主屏，在前台应用点击和输入，直到关麦。")
+                Text(L("Allow %@ and its model to see the full main display, click and type in the active app until you turn off the mic.", talk.route?.name ?? "Agent"))
                     .font(.system(size: 12)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                DesktopPermissionButton(control: true, title: "本次允许") { talk.setDesktopAllowed(true) }.buttonStyle(.borderedProminent)
+                DesktopPermissionButton(control: true, title: L("Allow this session")) { talk.setDesktopAllowed(true) }.buttonStyle(.borderedProminent)
             }
         }
         if !talk.desktopMessage.isEmpty {
@@ -406,28 +406,28 @@ struct BarSurface: View {
     private var draftHint: String {
         if !bar.feedback.isEmpty { return bar.feedback }
         if !session.voice.hint.isEmpty && !session.voice.busy { return session.voice.hint }
-        if bar.draft.count > 500 { return "超过 500 字，请精简或复制到聊天。" }
+        if bar.draft.count > 500 { return L("Over 500 characters. Shorten or copy to chat.") }
         if let peer = bar.waitingPeer {
-            return "只把文字发给 \(peer.name) \(peer.code)，不会上传录音。"
+            return L("Only text goes to %@ %@. Audio stays on your Mac.", peer.name, peer.code)
         }
         if let peer = bar.recipient {
-            if peer.supportsVoice != true { return "当前连接为旧版。复制到聊天，或重连以使用语音接收。" }
-            if peer.voiceTicket != nil { return "等待已结束或连接已变化。草稿仍在本机。" }
-            return "可复制到聊天。选择语音 Agent 后可直接对话。"
+            if peer.supportsVoice != true { return L("Older connection. Copy to chat or reconnect to receive voice drafts.") }
+            if peer.voiceTicket != nil { return L("Request ended or connection changed. Draft saved locally.") }
+            return L("Dictate on your Mac, edit, then copy to any chat.")
         }
-        return "在 Mac 上听写，可编辑后复制到任意聊天。"
+        return L("Dictate on your Mac, edit, then copy to any chat.")
     }
 
     @ViewBuilder private var agentDraft: some View {
         HStack {
             Image(systemName: "waveform")
-            Text(bar.listening ? "本机听写" : "语音草稿").font(.headline)
+            Text(bar.listening ? L("On-device dictation") : L("Voice draft")).font(.headline)
             Spacer()
-            if bar.listening { Text("说「停止」取消").foregroundStyle(.secondary) }
+            if bar.listening { Text(L("Say “停止” to cancel")).foregroundStyle(.secondary) }
             Button(action: bar.finishDraft) { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("取消语音草稿")
+                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(L("Cancel voice draft"))
         }
-        TextField(bar.listening ? "请说话…" : "可在这里修改指令", text: Binding(get: { bar.draft }, set: bar.editDraft), axis: .vertical)
+        TextField(bar.listening ? L("Speak now…") : L("Edit your message here"), text: Binding(get: { bar.draft }, set: bar.editDraft), axis: .vertical)
             .textFieldStyle(.plain).lineLimit(2...2).font(.system(size: 15))
             .padding(10).background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
             .disabled(bar.sending)
@@ -435,14 +435,14 @@ struct BarSurface: View {
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         HStack {
             if !bar.listening && !session.voice.hint.isEmpty {
-                Button("语音设置") { options.showSpeech = UUID(); configure() }.buttonStyle(.plain)
+                Button(L("Voice settings")) { options.showSpeech = UUID(); configure() }.buttonStyle(.plain)
             } else if bar.listening {
-                Button("结束听写", action: bar.microphone).buttonStyle(.plain)
+                Button(L("End dictation"), action: bar.microphone).buttonStyle(.plain)
             }
             Spacer()
-            Button("复制", action: bar.copyDraft).disabled(bar.draft.isEmpty || bar.sending)
+            Button(L("Copy"), action: bar.copyDraft).disabled(bar.draft.isEmpty || bar.sending)
             if let peer = bar.waitingPeer {
-                Button("发送 " + peer.code, action: bar.submitDraft)
+                Button(L("Send %@", peer.code), action: bar.submitDraft)
                     .buttonStyle(.borderedProminent).disabled(!VoiceReceiver.valid(bar.draft) || bar.sending)
             }
         }
@@ -451,13 +451,13 @@ struct BarSurface: View {
     private var header: some View {
         HStack {
             Circle().fill(loop.live ? Color.orange : Studio.graphite).frame(width: 7, height: 7)
-            Text(bar.asking ? (bar.preview ? "共享前预览" : "开启语音") : options.provider)
+            Text(bar.asking ? (bar.preview ? L("Preview before sharing") : L("Enable voice")) : options.provider)
                 .font(.headline).lineLimit(1)
             Spacer()
             if loop.active {
-                Text("\(bar.mode) · \(session.seconds) 秒").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Text(L("%@ · %@ s", bar.mode, session.seconds)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
             } else {
-                Button(action: configure) { Text(options.brain == .agent ? "连接设置" : "模型设置").font(.caption) }.buttonStyle(.plain).foregroundStyle(Studio.graphite)
+                Button(action: configure) { Text(options.brain == .agent ? L("Connection settings") : L("Model settings")).font(.caption) }.buttonStyle(.plain).foregroundStyle(Studio.graphite)
                 Button(action: bar.stop) { Image(systemName: "xmark").font(.caption) }.buttonStyle(.plain)
             }
         }
@@ -465,16 +465,16 @@ struct BarSurface: View {
 
     private var audioInfo: String {
         switch options.voice {
-        case .system: "本机听写，识别文字发给任务模型"
-        case .transcription: "麦克风 → \(options.speechModel) · \(options.speechEndpoint)\n转写文字发送给任务模型"
-        case .native: "麦克风及环境音 → \(options.provider)" + (options.brain == .realtime ? "（持续发送）" : "（按句发送）")
+        case .system: L("Local dictation. Text goes to the task model.")
+        case .transcription: L("Mic → %@ · %@. Transcript goes to the task model.", options.speechModel, options.speechEndpoint)
+        case .native: L("Mic and background sound → %@", options.provider) + (options.brain == .realtime ? L("(continuous)") : L("(per sentence)"))
         }
     }
 
     private var approvalTitle: String {
-        if !bar.preview { return "同意并开麦" }
-        if loop.automatic { return bar.pendingMic ? "共享、开麦并连续操作" : "共享并连续操作" }
-        return bar.pendingMic ? "同意共享并开麦" : "同意本次共享"
+        if !bar.preview { return L("Allow and turn on mic") }
+        if loop.automatic { return bar.pendingMic ? L("Share, enable mic and automate") : L("Share and automate") }
+        return bar.pendingMic ? L("Share and enable mic") : L("Allow sharing this time")
     }
 
     @ViewBuilder private var consent: some View {
@@ -489,16 +489,16 @@ struct BarSurface: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 5) {
                 if bar.preview {
-                    Text(options.brain == .text ? "发送主屏识别文字与任务，不发送图片。" :
-                         options.brain == .realtime ? "持续发送主屏变化与任务。" : "每次推理发送主屏截图与任务。")
-                    if loop.live { Text("允许在「\(session.targetName)」\(session.scope.label)。").foregroundStyle(.orange) }
+                    Text(options.brain == .text ? L("Send task and text found on screen, without images.") :
+                         options.brain == .realtime ? L("Continuously send screen changes and task.") : L("Send screenshot and task on each model call."))
+                    if loop.live { Text(L("In “%@”, allow %@.", session.targetName, AgentPeer.localizedStatus(session.scope.label))).foregroundStyle(.orange) }
                 }
                 if bar.pendingMic { Text(verbatim: audioInfo) }
                 Text(verbatim: session.destination).fontWeight(.medium)
             }.frame(maxWidth: .infinity, alignment: .leading).font(.callout).textSelection(.enabled)
         }
         HStack {
-            Button("取消") { if bar.preview { bar.stop() } else { bar.pendingMic = false } }
+            Button(L("Cancel")) { if bar.preview { bar.stop() } else { bar.pendingMic = false } }
             Spacer()
             Button(approvalTitle, action: bar.authorize)
                 .buttonStyle(.borderedProminent).disabled(loop.latest == nil)
@@ -509,14 +509,14 @@ struct BarSurface: View {
         let info = session.voice.hint
         if loop.active {
             if let proposal {
-                ScrollView { Text(verbatim: proposal.description).frame(maxWidth: .infinity, alignment: .leading) }
+                ScrollView { Text(verbatim: proposal.displayText).frame(maxWidth: .infinity, alignment: .leading) }
                 if loop.live && !loop.automatic {
-                    Button("确认执行这一步") { loop.approve() }.buttonStyle(.borderedProminent)
+                    Button(L("Approve this step")) { loop.approve() }.buttonStyle(.borderedProminent)
                 } else { Text(loop.message).foregroundStyle(.secondary) }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: !info.isEmpty ? info : (link?.status ?? "连接中…"))
+                        Text(verbatim: !info.isEmpty ? info : (link?.status ?? L("Connecting…")))
                         Text(verbatim: loop.message).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }

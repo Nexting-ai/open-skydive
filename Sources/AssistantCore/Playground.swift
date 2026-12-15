@@ -7,6 +7,14 @@ import Observation
         case note = "便签", todo = "待办", focus = "专注"
         public var id: Self { self }
 
+        public var displayName: String {
+            switch self {
+            case .note: L("Note")
+            case .todo: L("Task")
+            case .focus: L("Focus")
+            }
+        }
+
         fileprivate var names: [String] {
             switch self {
             case .note: [rawValue, "note"]
@@ -22,7 +30,7 @@ import Observation
     public private(set) var todoDone = false
     public private(set) var focusOn = false
     public private(set) var scrollIndex = 0
-    public private(set) var message = "试试「点击待办」或「输入 周六去海边」。"
+    public private(set) var message = L("Try “click todo” or “type Saturday at the beach”.")
     public private(set) var running = false
     @ObservationIgnored private var work: Task<Void, Never>?
 
@@ -36,14 +44,14 @@ import Observation
         todoDone = false
         focusOn = false
         scrollIndex = 0
-        message = "虚拟桌面已重置。"
+        message = L("Virtual desktop reset.")
     }
 
     public func stop() {
         work?.cancel()
         work = nil
         running = false
-        message = "已停止，保留当前虚拟桌面的内容。"
+        message = L("Stopped. Virtual desktop preserved.")
     }
 
     /// New speech or text supersedes unfinished work, even for an unknown command.
@@ -79,31 +87,31 @@ import Observation
                 }
                 return
             }
-            message = "未识别这条指令。试试「指向专注」「点击待办」或「向下滚动」。"
+            message = L("Unknown command. Try “point to focus”, “click todo” or “scroll down”.")
         }
     }
 
     private func point(to target: Target) {
         pointer = target
         scrollIndex = Target.allCases.firstIndex(of: target) ?? 0
-        message = "已指向\(target.rawValue)。"
+        message = L("Pointing to %@.", target.displayName)
     }
 
     private func scroll(_ delta: Int) {
         let index = scrollIndex + delta
         guard Target.allCases.indices.contains(index) else {
-            message = delta > 0 ? "已经到底了。" : "已经到顶了。"
+            message = delta > 0 ? L("Already at the bottom.") : L("Already at the top.")
             return
         }
         let target = Target.allCases[index]
         point(to: target)
-        message = "已滚动到\(target.rawValue)。"
+        message = L("Scrolled to %@.", target.displayName)
     }
 
     private func activate(_ target: Target, replacingWith text: String? = nil) {
         point(to: target)
         running = true
-        message = "正在点击\(target.rawValue)…"
+        message = L("Clicking %@…", target.displayName)
         work = Task { [weak self] in
             do {
                 // Leave time to see the pointer and interrupt before the click.
@@ -114,23 +122,23 @@ import Observation
                 switch target {
                 case .note:
                     if let text {
-                        self.message = "正在写入虚拟便签…"
+                        self.message = L("Writing a virtual note…")
                         self.note = ""
                         for character in text {
                             self.note.append(character)
                             try await Task.sleep(for: .milliseconds(45))
                             try Task.checkCancellation()
                         }
-                        self.message = "已在便签写入 \(self.note.count) 个字符。"
+                        self.message = L("Note updated · %@ characters", self.note.count)
                     } else {
-                        self.message = "已选中便签。可用「输入」加文字替换内容。"
+                        self.message = L("Note selected. Use “type” followed by text to replace it.")
                     }
                 case .todo:
                     self.todoDone.toggle()
-                    self.message = self.todoDone ? "待办已勾选。" : "待办已取消勾选。"
+                    self.message = self.todoDone ? L("Task checked.") : L("Task unchecked.")
                 case .focus:
                     self.focusOn.toggle()
-                    self.message = self.focusOn ? "虚拟专注开关已打开。" : "虚拟专注开关已关闭。"
+                    self.message = self.focusOn ? L("Virtual Focus on.") : L("Virtual Focus off.")
                 }
                 self.running = false
                 self.work = nil

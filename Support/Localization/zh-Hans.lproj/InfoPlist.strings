@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "听写在本机识别语音。实时协作中，选择共享麦克风后，会将声音和环境音送到你选定的模型。";
+"NSSpeechRecognitionUsageDescription" = "实时协作会处理语音。启用语音确认后，口令可执行动作。屏幕共享范围取决于你为本次会话授予的权限。";

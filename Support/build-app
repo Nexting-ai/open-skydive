@@ -11,6 +11,7 @@ export TMPDIR="$PWD/.build/local/tmp/"
 mkdir -p "$app/Contents/MacOS"
 Support/build-icon
 install -m 755 Support/Claude.command "$app/Contents/Resources/Claude.command"
+cp -R Support/Localization/*.lproj "$app/Contents/Resources/"
 cp Support/Info.plist "$app/Contents/Info.plist"
 cp "$bin/OpenSkydive" "$app/Contents/MacOS/OpenSkydive"
 plutil -lint "$app/Contents/Info.plist"
