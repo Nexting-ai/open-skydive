@@ -23,6 +23,16 @@ struct BarFlightTests {
         #expect(end.controls == 1 && end.logoOffset == -159)
     }
 
+    @Test func controlsAppearOverAFullyFormedOpaqueBar() {
+        for step in 84...99 {
+            let frame = BarFlight(progress: CGFloat(step) / 100, from: tile, to: bar, bend: 1)
+            #expect(frame.controls > 0)
+            #expect(frame.shellOpacity == 1 && frame.surfaceMix == 1)
+            #expect(frame.size == bar.size && frame.logoOffset == -159)
+            #expect(abs(frame.center.x - bar.midX) < 0.001 && abs(frame.center.y - bar.midY) < 0.001)
+        }
+    }
+
     @Test func returnLandsAtTheDockOnEitherSideOfTheBar() {
         for dx in [-300.0, 0, 500] {
             let origin = tile.offsetBy(dx: dx, dy: 0)

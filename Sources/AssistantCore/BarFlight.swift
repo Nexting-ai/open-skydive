@@ -12,7 +12,7 @@ package struct BarFlight {
     package let rotation: CGFloat
     package let planeSize: CGFloat
     package let shellOpacity: CGFloat
-    package let glass: CGFloat
+    package let surfaceMix: CGFloat
     package let logo: CGFloat
     package let controls: CGFloat
 
@@ -31,16 +31,17 @@ package struct BarFlight {
         let curve = bend * min(34, length * 0.25) * arc
         center = CGPoint(x: tile.midX + dx * travel + curve * dy / length,
                          y: tile.midY + dy * travel - curve * dx / length
-                            + 2.2 * sin(.pi * unit((p - 0.55) / 0.4)))
-        let spread = smooth((p - 0.36) / 0.64)
-        size = CGSize(width: 43 + (bar.width - 43) * spread + 5 * sin(.pi * unit((p - 0.66) / 0.34)),
+                            + 2.2 * sin(.pi * unit((p - 0.55) / 0.28)))
+        // Reach the live panel's bounds before revealing it under the flight overlay.
+        let spread = smooth((p - 0.36) / 0.47)
+        size = CGSize(width: 43 + (bar.width - 43) * spread + 5 * sin(.pi * unit((p - 0.58) / 0.25)),
                       height: 43 + (bar.height - 43) * smooth((p - 0.26) / 0.52))
         logoOffset = (35 - bar.width / 2) * spread
         rotation = 0.76 * sin(.pi * unit(p / 0.53))
         let start = min(32, max(19, min(tile.width, tile.height) * 0.40))
         planeSize = start + (41 - start) * smooth((p - 0.14) / 0.48)
         shellOpacity = smooth((p - 0.25) / 0.26)
-        glass = smooth((p - 0.33) / 0.35)
+        surfaceMix = smooth((p - 0.33) / 0.35)
         logo = smooth((p - 0.42) / 0.16)
         controls = smooth((p - 0.83) / 0.16)
     }

@@ -356,7 +356,8 @@ struct BarSurface: View {
                 }
                 .font(.callout).padding(15)
                 .frame(width: Studio.width - 32, height: extra - 10, alignment: .topLeading)
-                .floatingGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .barSurface(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .compositingGroup()
                 .shadow(color: .black.opacity(0.10), radius: 6, y: 3)
                 .frame(height: extra, alignment: .bottom)
             }

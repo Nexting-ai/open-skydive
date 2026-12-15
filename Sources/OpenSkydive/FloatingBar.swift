@@ -8,6 +8,11 @@ enum Studio {
             ? NSColor(white: 0.92, alpha: 1) : NSColor(white: 0.14, alpha: 1)
     })
     static let paper = Color(nsColor: .windowBackgroundColor)
+    static let barBackground = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.14, green: 0.145, blue: 0.16, alpha: 1)
+            : NSColor(srgbRed: 0.98, green: 0.985, blue: 0.99, alpha: 1)
+    }
     static let width: CGFloat = 420
     static let height: CGFloat = 96
     static let contextHeight: CGFloat = 46
@@ -60,9 +65,15 @@ struct AgentMark: View {
     }
 }
 
-/// Use the system's backdrop sampling and accessibility contrast. Older
-/// SDKs keep the same geometry using the macOS HUD material.
 extension View {
+    // Keep the panel transparent outside the shape, but never sample the desktop inside it.
+    func barSurface<S: InsettableShape>(_ shape: S) -> some View {
+        background {
+            shape.fill(Color(nsColor: Studio.barBackground))
+                .overlay { shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1) }
+        }
+    }
+
     @ViewBuilder func floatingGlass<S: Shape>(_ shape: S) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -180,14 +191,15 @@ struct FloatingBar: View {
         }
         .buttonStyle(.plain)
         .frame(width: Studio.width - 32)
-        .floatingGlass(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .barSurface(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .compositingGroup()
         .shadow(color: .black.opacity(0.13), radius: 8, y: 4)
         .overlay(alignment: .topLeading) {
             Button(action: close) {
                 ZStack {
                     if hovering {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                            .frame(width: 20, height: 20).floatingGlass(Circle())
+                            .frame(width: 20, height: 20).barSurface(Circle())
                     }
                 }.frame(width: 20, height: 20)
             }.buttonStyle(.plain).accessibilityLabel(L("Minimize to menu bar"))

@@ -100,7 +100,8 @@ import AssistantCore
             view.pose = pose
             view.display()
             window.alphaValue = opening ? 1 - pose.controls : 1
-            if opening { panel.alphaValue = pose.controls }
+            // Fade only the overlay. Fading both windows would expose the desktop between them.
+            if opening { panel.alphaValue = pose.controls > 0 ? 1 : 0 }
         }
         render(start)
         window.orderFrontRegardless()
@@ -224,11 +225,11 @@ import AssistantCore
             context.setShadow(offset: CGSize(width: 0, height: -5), blur: 13,
                               color: NSColor.black.withAlphaComponent(0.19).cgColor)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
-            let top = NSColor.systemBlue.blended(withFraction: pose.glass, of: .windowBackgroundColor)
+            let top = NSColor.systemBlue.blended(withFraction: pose.surfaceMix, of: Studio.barBackground)
             let bottom = NSColor(srgbRed: 0.02, green: 0.15, blue: 0.56, alpha: 1)
-                .blended(withFraction: pose.glass, of: .controlBackgroundColor)
-            NSGradient(starting: top ?? .systemBlue, ending: bottom ?? .controlBackgroundColor)?.draw(in: shell, angle: -90)
-            NSColor.white.withAlphaComponent(0.65).setStroke()
+                .blended(withFraction: pose.surfaceMix, of: Studio.barBackground)
+            NSGradient(starting: top ?? Studio.barBackground, ending: bottom ?? Studio.barBackground)?.draw(in: shell, angle: -90)
+            NSColor.separatorColor.setStroke()
             shell.stroke()
             context.endTransparencyLayer()
             context.restoreGState()
