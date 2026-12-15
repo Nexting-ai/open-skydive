@@ -33,7 +33,7 @@ open .build/OpenSkydive.app
 
 ## 接入你自己的 Agent
 
-| 接入方式 | OpenSkydive 0.8.4 |
+| 接入方式 | OpenSkydive 0.8.5 |
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |

@@ -1,5 +1,10 @@
 # OpenSkydive releases
 
+## 0.8.5
+
+- Identify the current OpenSkydive tool namespace on every Codex connection, including resumed sessions.
+- Allow only the registered voice tools through Codex's noninteractive approval policy. OpenSkydive still checks the session owner and desktop access.
+
 ## 0.8.4
 
 - Keep the Codex MCP execution host available for tool calls within the restricted voice session. Preserve the read-only sandbox and server allowlist.

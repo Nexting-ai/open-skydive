@@ -117,10 +117,16 @@ import Testing
         let servers = try #require(c["mcp_servers"] as? Object)
         #expect(servers["unrelated"] as? [String: Bool] == ["enabled":false, "required":false])
         let name = try #require(servers.keys.first(where: { $0 != "unrelated" }))
+        let instructions = try #require(p["developerInstructions"] as? String)
+        #expect(instructions.contains("mcp__" + name + "__"))
+        #expect(instructions.contains("ALL_TOOLS"))
         let own = try #require(servers[name] as? Object)
         #expect(own["command"] as? String == executable)
         #expect(own["args"] as? [String] == ["--mcp","--voice-owner",owner.uuidString])
         #expect(own["enabled_tools"] as? [String] == allowed)
+        let policies = try #require(own["tools"] as? [String: [String: String]])
+        #expect(Set(policies.keys) == Set(allowed))
+        #expect(policies.values.allSatisfy { $0 == ["approval_mode": "approve"] })
         let created: Object = ["thread":["id":"t1"],"sandbox":["type":"readOnly","networkAccess":false] as Object,
                                "approvalPolicy":"never"]
         let check = try outbound(reply(codec, start, created), "mcpServerStatus/list")
