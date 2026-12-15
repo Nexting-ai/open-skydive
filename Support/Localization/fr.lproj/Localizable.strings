@@ -508,3 +508,8 @@
 "No matching sessions." = "Aucune session correspondante.";
 "Show more" = "Afficher plus";
 "Cannot read local sessions. Check access and refresh." = "Lecture des sessions impossible. Vérifiez les accès puis actualisez.";
+
+"Local shortcuts · “Click label Help” or “Type text Hello”" = "Raccourcis locaux · “Click label Help” ou “Type text Hello”";
+"Local input sent · %@. Check the result." = "%@ entrées locales envoyées. Vérifiez le résultat.";
+"No unique target. No click sent." = "Cible ambiguë ou absente. Aucun clic.";
+"Session expired." = "Session expirée.";

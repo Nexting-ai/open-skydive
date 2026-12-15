@@ -508,3 +508,8 @@
 "No matching sessions." = "没有匹配的会话。";
 "Show more" = "显示更多";
 "Cannot read local sessions. Check access and refresh." = "无法读取本机会话，请检查目录权限后刷新。";
+
+"Local shortcuts · “Click label Help” or “Type text Hello”" = "本机快操作 · 说“点击文字帮助”或“输入文字你好”";
+"Local input sent · %@. Check the result." = "本机已发出 %@ 次输入，请核对结果。";
+"No unique target. No click sent." = "未找到唯一目标，未点击。";
+"Session expired." = "会话已过期。";

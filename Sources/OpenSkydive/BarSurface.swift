@@ -40,6 +40,7 @@ import SwiftUI
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
         session.voice.startContinuous(language: settings.language,
+            onActivity: { [weak self] in self?.talk.voiceActivity() },
             onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
             onChange: { [weak self] in self?.talk.change($0) },
             onStable: { [weak self] in self?.talk.stable($0) },
@@ -56,6 +57,7 @@ import SwiftUI
 
     init(desktop: MacDesktop) {
         session = LiveSession(desktop: desktop)
+        talk.control = SessionControl(desktop: desktop)
         talk.targetProvider = { [weak desktop] in
             guard let pid = desktop?.bindLiveTarget()?.pid else { return nil }
             return NSRunningApplication(processIdentifier: pid)
@@ -404,7 +406,9 @@ struct BarSurface: View {
             if talk.desktopAllowed {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(talk.desktopSharing ? L("Sharing main display") : L("Automation allowed this session")).fontWeight(.semibold)
-                    Text(L("View screen, click and type as needed until mic is off")).font(.caption).foregroundStyle(.secondary)
+                    Text(talk.selectedSession == nil ? L("View screen, click and type as needed until mic is off")
+                         : L("Local shortcuts · “Click label Help” or “Type text Hello”"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Button(L("Revoke")) { talk.setDesktopAllowed(false) }.buttonStyle(.bordered)

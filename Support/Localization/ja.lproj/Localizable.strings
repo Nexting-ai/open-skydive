@@ -508,3 +508,8 @@
 "No matching sessions." = "該当する会話はありません。";
 "Show more" = "さらに表示";
 "Cannot read local sessions. Check access and refresh." = "ローカルの会話を読み込めません。アクセス権を確認して更新してください。";
+
+"Local shortcuts · “Click label Help” or “Type text Hello”" = "ローカル操作 · “Click label Help” / “Type text Hello”";
+"Local input sent · %@. Check the result." = "ローカル入力を %@ 回送信しました。結果を確認してください。";
+"No unique target. No click sent." = "対象を特定できないためクリックしませんでした。";
+"Session expired." = "セッションの期限が切れました。";

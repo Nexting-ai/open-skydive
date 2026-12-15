@@ -11,6 +11,21 @@ The Mac app can run by itself. It can also open a local conversation selected in
 
 The app reads bounded excerpts of local Codex rollouts and Claude project logs on demand. Titles may be abbreviated or missing. It skips duplicate IDs, subagent files and detected busy sessions. A file cannot establish exclusive ownership of a live agent. Avoid sending from two clients at once. The launcher checks the file again before starting the voice process. Codex must confirm the requested idle thread and the isolated tool inventory. Claude Code receives the exact ID via `--resume`; the app checks its session identity before accepting desktop tool calls. There is no fallback to the latest conversation. Other clients can connect with [MCP or ACP](agent.md).
 
+## Local actions
+
+Resume an idle Codex or Claude Code chat, start the microphone, focus the target and allow control for the session. No additional API key is needed for these commands.
+
+| What to say | What happens |
+|---|---|
+| Click label Help | Local OCR must find exactly one matching text region on the main display. |
+| Type text Hello | Type into the focused ordinary field, up to 120 UTF-16 units. No Return key. |
+| Click the blue square | Require a unique blue square. Red and green also work. |
+| Keep clicking the blue square | Follow up to five distinct positions, checking the updated display after each click. |
+
+The grant is scoped to this voice connection. Local actions use the same foreground checks, exclusive control lock and single-use frames as the desktop bridge. New speech, Escape, manual input or loss of focus can cancel pending actions. Input already issued remains. A sound can interrupt without becoming a command. Nearby speech can also be transcribed, so turn off the microphone in shared environments.
+
+While permission is active, a matching partial transcript can warm the local display stream. Execution waits for stable text. If local control is unavailable or a target is ambiguous, the shortcut is not retried through the model. Other natural-language requests, including multi-step edits, are sent to the selected agent and may share the main display via its separately authorized tools. Only the most recent local action status travels with the next agent request. It does not include the typed text, screenshot or a claim that edits were saved. Ending the session drops the status. Use the original agent to check the document before relying on a change.
+
 ## Nexting host integration
 
 A local macOS launcher can pass the [selected Nexting session row](https://github.com/Nexting-ai/nexting/blob/8724a6f9f/apps/web/src/session-identity.ts) to an OpenSkydive process. Use a trusted local device ID from the host separately. Pass each argument directly, without shell interpolation.
@@ -32,5 +47,11 @@ Use the binary inside the app bundle. The accepted engine values are `cc` and `c
 ## 本机接续
 
 点浮窗的「选 Agent 或会话」或当前 Agent 名称。要开新对话，点对应的「新会话」。要接续聊天，点 Codex 或 Claude Code 旁的「选会话」，核对项目、时间和编号后点整行。按 Esc 可退出并保留原选择。选会话不会开麦。开麦直接说话，停顿后自动发送。附近清晰的人声也可能触发操作，说「停止」或点麦克风结束。屏幕和键鼠需要另行授权。普通 MCP 连接编号不能代表某一条聊天。原会话发生变化时，先刷新再选。不要在两端同时向同一会话发言。独立模式和其他客户端的入口见[接入指南](agent.md)。
+
+## 本机快操作
+
+恢复空闲的 Claude Code 或 Codex 聊天，开麦后允许本次控制。说「点击文字帮助」会查找主屏上唯一匹配的文字。说「输入文字你好」会在已聚焦的普通输入框打字，不按回车。也支持「点击蓝色方块」和「连续点击蓝色方块」，可换成红色或绿色。连续点击最多跟随五个不同位置。没有唯一目标时停止，不猜位置。
+
+识别中间结果只用于提前准备画面。文字定稿后才执行。再次开口、手动接管、焦点变化或撤销权限可停止剩余操作，已输入的内容会保留。旁人的清晰说话声也可能触发指令。短命令在本机处理，下一次发给同一 Agent 的请求只附上最近一次本机操作的简短状态，不附输入内容或截图。普通自然语言和复杂修改仍交给原 Agent，授权后可经工具共享主屏。关麦清除未发送状态。
 
 [Independent benchmark and sample evidence](https://github.com/Nexting-ai/open-skydive-bench)

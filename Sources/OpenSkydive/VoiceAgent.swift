@@ -128,6 +128,15 @@ extension InstalledAgent {
     private(set) var desktopPending = false
     private(set) var desktopSharing = false
     var managed: Bool { if case .managed = route { return true }; return false }
+    @ObservationIgnored var control: SessionControl?
+    @ObservationIgnored private var localInput = false
+    @ObservationIgnored private var localReceipt = ""
+    @ObservationIgnored private var speechTarget: NSRunningApplication?
+    @ObservationIgnored private var queuedLocal = false
+    var selectedSession: LocalSession? {
+        if case .managed(_, let session) = route { return session }
+        return nil
+    }
     @ObservationIgnored var targetProvider: (() -> NSRunningApplication?)?
     @ObservationIgnored var launchApplication: (QuickLaunch) async throws -> String = LocalAppLauncher.open
     @ObservationIgnored private var localTask: Task<Void, Never>?
@@ -307,7 +316,32 @@ extension InstalledAgent {
         drain()
     }
 
+    // An energy rise is only a brake. It never grants access or sends text.
+    func voiceActivity() {
+        guard active, selectedSession != nil, desktopAllowed else { return }
+        stopLocalInput()
+        if inFlight && (desktopSharing || desktopPending) {
+            change("")
+        }
+        speechTarget = targetProvider?()
+    }
+
+    private func stopLocalInput() {
+        control?.stop()
+        if queuedLocal { next = nil; queuedLocal = false }
+        if localInput {
+            localID = UUID()
+            localTask?.cancel()
+            localInput = false
+            status = L("Interrupted · Listening")
+            answer = L("Interrupted. Some input may have been sent.")
+            localReceipt = "Local input interrupted. Some input may have been issued. Verify before proceeding."
+        }
+    }
+
     func speechBegan() {
+        stopLocalInput()
+        if desktopAllowed, selectedSession != nil, speechTarget == nil { speechTarget = targetProvider?() }
         guard active, inFlight || lastPush || next != nil else { return }
         // A short non-speech sound must not erase a streaming answer.
         // While control is armed, still interrupt at the first voice activity.
@@ -318,6 +352,12 @@ extension InstalledAgent {
     func change(_ text: String) {
         guard active else { return }
         heard = text
+        if localInput || queuedLocal { stopLocalInput() }
+        if let session = selectedSession, let app = speechTarget,
+           ready, desktopAllowed, !inFlight, !revoking, !demoOnly,
+           SessionAction(text) != nil {
+            control?.prepare(session, target: app)
+        }
         localTask?.cancel()
         localID = UUID()
         next = nil
@@ -339,7 +379,9 @@ extension InstalledAgent {
 
     func stable(_ text: String) {
         guard active else { return }
+        defer { speechTarget = nil }
         guard VoiceReceiver.valid(text) else {
+            stopLocalInput()
             next = nil
             status = L("Not sent. Use shorter phrases.")
             return
@@ -347,6 +389,21 @@ extension InstalledAgent {
         checkConnection()
         guard active else { return }
         heard = text
+        if !demoOnly, selectedSession != nil, SessionAction(text) != nil {
+            guard desktopAllowed else {
+                stopLocalInput()
+                answer = L("Allow this session")
+                status = L("Listening")
+                return
+            }
+            if inFlight && !interrupting { change(text) }
+            target = speechTarget ?? targetProvider?()
+            queuedLocal = true
+            next = text
+            drain()
+            return
+        }
+        stopLocalInput()
         if !demoOnly, let command = QuickLaunch.parse(text) {
             if inFlight && !interrupting || lastPush { change(text) }
             next = nil
@@ -356,6 +413,40 @@ extension InstalledAgent {
         target = targetProvider?()
         next = text
         drain()
+    }
+
+    private func runInput(_ command: SessionAction) {
+        guard let session = selectedSession, let control, desktopAllowed,
+              let target, target.isActive, !target.isTerminated, process?.isRunning == true else {
+            stopLocalInput()
+            answer = L("Display or target app changed. Stopped.")
+            return
+        }
+        localID = UUID()
+        let id = localID, generation = owner
+        localInput = true
+        status = L("Running. Stop or revise anytime.")
+        answer = ""
+        localTask = Task { [weak self] in
+            guard let self, !Task.isCancelled, self.owner == generation, self.localID == id else { return }
+            defer {
+                if self.localID == id && self.owner == generation {
+                    self.localInput = false
+                    self.status = L("Listening")
+                }
+            }
+            do {
+                let count = try await control.execute(command, session: session, target: target)
+                guard self.localID == id, self.owner == generation else { return }
+                self.answer = L("Local input sent · %@. Check the result.", count)
+                let kind = if case .type = command { "text input" } else { "click" }
+                self.localReceipt = "Local " + kind + " issued " + String(count) + " time(s). Result unverified. Do not repeat."
+            } catch {
+                guard self.localID == id, self.owner == generation else { return }
+                self.answer = error.localizedDescription
+                self.localReceipt = "Local operation stopped. Check current state before proceeding."
+            }
+        }
     }
 
     private func runLocal(_ command: QuickLaunch) {
@@ -393,6 +484,9 @@ extension InstalledAgent {
             }
             checkConnection()
         } else {
+            stopLocalInput()
+            speechTarget = nil
+            localReceipt = ""
             desktopAllowed = false
             grantedPeer = nil
             permitTask?.cancel()
@@ -455,6 +549,11 @@ extension InstalledAgent {
     private func drain() {
         guard ready, !inFlight, !revoking, let next else { return }
         self.next = nil
+        if queuedLocal {
+            queuedLocal = false
+            if let command = SessionAction(next) { runInput(command) }
+            return
+        }
         submitted += 1
         answer = ""
         if case .linked = route {
@@ -466,7 +565,11 @@ extension InstalledAgent {
         directory?.awaitingDesktop = managed
         status = L("Waiting for %@", route?.name ?? "Agent")
         deadline(135, "Agent 长时间未回应，已停止。")
-        if let object = codex?.submit(next) ?? claude?.submit(next) ?? acp?.submit(next) { write(object) }
+        // Piggyback a bounded receipt on the next user turn only. No extra
+        // model call, screenshot, dictated content or cross-session history.
+        let input = localReceipt.isEmpty ? next : "[OpenSkydive: " + localReceipt + "]\n" + next
+        localReceipt = ""
+        if let object = codex?.submit(input) ?? claude?.submit(input) ?? acp?.submit(input) { write(object) }
     }
 
     private func push(_ kind: String, _ text: String) {
@@ -539,6 +642,9 @@ extension InstalledAgent {
     }
 
     func stop() {
+        stopLocalInput()
+        speechTarget = nil
+        localReceipt = ""
         permitTask?.cancel()
         localTask?.cancel()
         desktopAllowed = false

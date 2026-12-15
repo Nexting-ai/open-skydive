@@ -85,6 +85,9 @@ public enum LivePhase: Equatable, Sendable {
     @ObservationIgnored private var pendingConfirmation = false
     @ObservationIgnored private var actionStarted: ContinuousClock.Instant?
     @ObservationIgnored private var emitted = 0
+    // Local moving-target commands already check that the next location
+    // changed. Probe sooner, retaining the normal timeout for static screens.
+    @ObservationIgnored var followsMovingTarget = false
 
     public init(device: any LiveDevice) { self.device = device }
 
@@ -97,6 +100,7 @@ public enum LivePhase: Equatable, Sendable {
         self.voiceApproval = live && voiceApproval && !self.automatic
         frames = 0
         emitted = 0
+        followsMovingTarget = false
         phase = .ready
         message = L("Waiting for the main display…")
     }
@@ -454,7 +458,7 @@ public enum LivePhase: Equatable, Sendable {
                 guard self.phase == .observing else { return }
                 if self.automatic, let refresh = self.refreshAfterInput {
                     // Static displays often deliver the last frame before the key-up.
-                    try await Task.sleep(for: .milliseconds(90))
+                    try await Task.sleep(for: .milliseconds(self.followsMovingTarget ? 30 : 90))
                     guard token == self.generation, self.phase == .observing else { return }
                     try await refresh()
                 }

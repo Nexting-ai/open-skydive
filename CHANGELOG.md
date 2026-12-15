@@ -1,5 +1,12 @@
 # OpenSkydive releases
 
+## 0.8.0
+
+- Select an idle local Codex or Claude Code conversation directly from the floating bar. Enable desktop control for that microphone session to use [local screen actions](docs/session-link.md#local-actions).
+- A partial transcript can start a local screen stream. Only a stable command can click a unique label, follow a colored square or type a short line. Voice activity stops pending local input before a new transcript is available.
+- Complex requests continue through the original client. A short local status accompanies the next agent turn. The local shortcut never forwards its screenshot or the text it typed.
+- This build uses local speech recognition for Agent mode. It does not stream desktop video or speech into the selected agent.
+
 ## 0.7.4
 
 This source release brings the floating bar, local conversation picker, continuous speech and localized workspace together on macOS. [Build and run](README.md#quick-start) · [中文使用指南](docs/GUIDE.zh-CN.md)

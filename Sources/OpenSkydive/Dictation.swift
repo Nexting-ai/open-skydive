@@ -71,7 +71,10 @@ private final class AudioSink: @unchecked Sendable {
     @ObservationIgnored private var startup: Task<Void, Never>?
     @ObservationIgnored private var configurationObserver: NSObjectProtocol?
 
+    private var earlyActivity: (@MainActor () -> Void)?
+
     func stop() {
+        earlyActivity = nil
         generation = UUID()
         startup?.cancel()
         startup = nil
@@ -127,6 +130,7 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     func startContinuous(language: String,
+                         onActivity: @escaping @MainActor () -> Void = {},
                          onSpeechBegan: @escaping @MainActor () -> Void = {},
                          onChange: @escaping @MainActor (String) -> Void,
                          onStable: @escaping @MainActor (String) -> Void,
@@ -134,6 +138,7 @@ private final class AudioSink: @unchecked Sendable {
                          onFailure: @escaping @MainActor (String) -> Void) {
         guard !busy else { onFailure("已有听写任务，请先结束。"); return }
         self.language = language
+        earlyActivity = onActivity
         failure = onFailure
         let stopped: @MainActor () -> Void = { [weak self] in
             self?.stop()
@@ -154,7 +159,7 @@ private final class AudioSink: @unchecked Sendable {
                     }
                     let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable, onStop: stopped)
                     continuous = turns
-                    let stream = try await LocalTranscriber(locale: locale, turns: turns, failed: fail)
+                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
                     closeStream = { mic.stop(); stream.cancel() }
@@ -238,6 +243,7 @@ private final class AudioSink: @unchecked Sendable {
                 if continuous != nil {
                     // Use the same 24 kHz front end on Macs without SpeechAnalyzer.
                     var foreground = ForegroundAudio()
+                    var activity = VoiceActivity(adaptive: true)
                     let pipe = try MicPipe(format: format, onPCM: { [weak self, weak engine] data in
                         guard let self, self.generation == id else { return }
                         guard RealtimeMic.usesDevice(selected, engine: engine),
@@ -246,7 +252,11 @@ private final class AudioSink: @unchecked Sendable {
                             return
                         }
                         self.level = Self.meter(data)
-                        do { try sink.append(foreground.process(data)) }
+                        do {
+                            let pcm = try foreground.process(data)
+                            for case .began in try activity.push(pcm) { self.earlyActivity?() }
+                            try sink.append(pcm)
+                        }
                         catch { self.failed(error.localizedDescription) }
                     }, onError: { [weak self] message in
                         guard let self, self.generation == id else { return }
@@ -350,6 +360,8 @@ private final class AudioSink: @unchecked Sendable {
     private var foreground = ForegroundAudio()
     private var evidence = SpeechEvidence()
     private var endpoint = VoiceActivity()
+    private var activity = VoiceActivity(adaptive: true)
+    private let onActivity: @MainActor () -> Void
     private var samplesSeen: Int64 = 0
     private let failed: @MainActor (String) -> Void
     private var finalizing: Task<Void, Never>?
@@ -361,7 +373,7 @@ private final class AudioSink: @unchecked Sendable {
         return await SpeechTranscriber.installedLocales.first { $0.identifier == supported.identifier }
     }
 
-    init(locale: Locale, turns: ContinuousTurns,
+    init(locale: Locale, turns: ContinuousTurns, onActivity: @escaping @MainActor () -> Void,
          failed: @escaping @MainActor (String) -> Void) async throws {
         let module = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -371,6 +383,7 @@ private final class AudioSink: @unchecked Sendable {
             throw AssistantError("无法转换本机听写音频。")
         }
         self.converter = converter
+        self.onActivity = onActivity
         self.failed = failed
         self.module = module
         analyzer = SpeechAnalyzer(modules: [module])
@@ -403,7 +416,9 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     func feed(_ pcm: Data) throws {
-        try deliver(foreground.process(pcm))
+        let filtered = try foreground.process(pcm)
+        for case .began in try activity.push(filtered) { onActivity() }
+        try deliver(filtered)
     }
 
     private func deliver(_ pcm: Data) throws {
@@ -485,6 +500,7 @@ extension Dictation {
     /// system input or desktop permissions are involved.
     static func replay(files: [AVAudioFile], language: String,
                        advance: @escaping @MainActor (Int) throws -> Bool,
+                       onActivity: @escaping @MainActor () -> Void = {},
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
                        onChange: @escaping @MainActor (String) -> Void,
                        onStable: @escaping @MainActor (String) -> Void,
@@ -495,7 +511,7 @@ extension Dictation {
         var stopped = false
         let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onStable: onStable) { stopped = true; onStop() }
         var problem: String?
-        let stream = try await LocalTranscriber(locale: locale, turns: turns) { problem = $0 }
+        let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }
         var filter = MicrophoneFilter()
         var next = ContinuousClock.now
