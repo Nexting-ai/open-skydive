@@ -14,8 +14,6 @@ OpenSkydive est une alternative open source à OpenAI Skydive. Utilisez des comm
 
 <p align="center">
   <img src="../floating-en.gif?v=voice-control" width="820" alt="Choisir les montagnes, centrer le titre et lancer le diaporama.">
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
-  <br><sub>Une commande vocale, trois clics dans une app de test Mac. Voix de synthèse et client local à base de règles. <a href="../voice-demo.md">Détails de la démo</a></sub>
 </p>
 
 OpenSkydive 0.7.4 · Reprenez une conversation locale dans Codex ou Claude Code ou connectez un client via MCP. [Agent / MCP](../../README.md#bring-your-own-agent)
@@ -73,6 +71,9 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 Les moyennes sur 60 secondes affichées à la fin de la vidéo d’OpenAI incluent le temps de décision du modèle. Sur le même Mac, les trois tests ont suivi la même séquence sur une grille de 16 × 16 cases. Après trois essais, nous avons mesuré le délai moyen entre l’envoi de la commande de dessin et la réception du clic correct par la fenêtre.
 
 Nexting MCP a détecté une intervention manuelle et s’est arrêté après 26,47 s (130 clics réussis). En 60 s, Cua Driver et Nexting Realtime ont enregistré respectivement 507 et 2 237 clics réussis. [Méthode et données](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Détails de la démo](../voice-demo.md)<br>
+<sub>Une commande vocale, trois clics dans une app de test Mac. Voix de synthèse et client local à base de règles.</sub>
 
 ## Loin du Mac
 

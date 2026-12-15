@@ -14,8 +14,6 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 <p align="center">
   <img src="../floating-zh.gif?v=voice-control" width="820" alt="把封面換成雪山，標題置中，然後開始播放。">
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
-  <br><sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。 <a href="../voice-demo.md#中文">錄製說明</a></sub>
 </p>
 
 OpenSkydive 0.7.4 · 可接續本機的 Codex 或 Claude Code 對話，也能透過 MCP 連接其他用戶端。 [Agent / MCP](../../README.md#bring-your-own-agent)
@@ -73,6 +71,9 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
 
 Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
+
+[中文影片](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [錄製說明](../voice-demo.md#中文)<br>
+<sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。</sub>
 
 ## 離開電腦後
 

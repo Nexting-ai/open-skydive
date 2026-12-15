@@ -8,8 +8,6 @@ OpenSkydive is an open-source alternative to OpenAI Skydive for macOS. Give [Cod
 
 <p align="center">
   <img src="docs/floating-en.gif?v=voice-control" width="820" alt="Choose the mountains, center the title, and start the slideshow.">
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
-  <br><sub>One voice command, three clicks in a Mac test app. Synthesized speech and a local, rule-based ACP client. <a href="docs/voice-demo.md">How it works</a></sub>
 </p>
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
@@ -88,6 +86,9 @@ For the **first 130 targets shared by all three local runs**, the local means we
 ## Documentation
 
 [User guide](docs/GUIDE.md) · [FAQ](docs/GUIDE.md#faq) · [Development and tests](docs/ARCHITECTURE.md#development) · [Field notes](https://nexting-ai.github.io/open-skydive/)
+
+[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [How it works](docs/voice-demo.md)<br>
+<sub>One voice command, three clicks in a Mac test app. Synthesized speech and a local, rule-based ACP client.</sub>
 
 [Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_en) is a separate product for managing coding agents from your phone.
 

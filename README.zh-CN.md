@@ -8,8 +8,6 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音指
 
 <p align="center">
   <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="把封面换成雪山，标题居中，然后开始放映。">
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
-  <br><sub>一句话，三次真实点击。演示使用合成语音、本地规则客户端和 Mac 测试窗口。 <a href="docs/voice-demo.md#中文">录制说明</a></sub>
 </p>
 
 <p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
@@ -88,6 +86,9 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 ## 文档
 
 [使用指南](docs/GUIDE.zh-CN.md) · [常见问题](docs/GUIDE.zh-CN.md#常见问题) · [开发与测试](docs/ARCHITECTURE.zh-CN.md#开发与测试) · [工程笔记](https://nexting-ai.github.io/open-skydive/zh/)
+
+[中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [录制说明](docs/voice-demo.md#中文)<br>
+<sub>一句话，三次真实点击。演示使用合成语音、本地规则客户端和 Mac 测试窗口。</sub>
 
 [Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_zh) 是另一款独立产品，让你用手机管理电脑上的编程 Agent。
 

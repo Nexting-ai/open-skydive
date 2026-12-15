@@ -14,8 +14,6 @@ OpenSkydive는 OpenAI Skydive를 대체할 수 있는 오픈 소스 Mac 앱입�
 
 <p align="center">
   <img src="../floating-en.gif?v=voice-control" width="820" alt="설산 표지를 선택하고 제목을 가운데 정렬한 다음 슬라이드 쇼를 시작합니다.">
-  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">▶ English with sound</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">▶ 中文有声版</a>
-  <br><sub>합성 음성 명령 한 번으로 로컬 규칙 기반 클라이언트가 Mac 테스트 앱에서 세 번 클릭합니다. <a href="../voice-demo.md">데모 방식</a></sub>
 </p>
 
 OpenSkydive 0.7.4 · Codex 또는 Claude Code의 로컬 대화를 이어 가거나 MCP로 클라이언트를 연결할 수 있습니다. [Agent / MCP](../../README.md#bring-your-own-agent)
@@ -73,6 +71,9 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 OpenAI 수치는 공식 영상 마지막에 나오는 60초 평균으로 모델의 판단 시간을 포함합니다. 로컬 테스트는 같은 Mac에서 16 × 16 격자에 같은 순서로 목표를 표시했습니다. 연습 3회 후 그리기 명령을 보낸 시점부터 테스트 창이 올바른 클릭을 받을 때까지의 시간을 평균했습니다.
 
 Nexting MCP는 수동 입력을 감지해 26.47초에 멈췄으며 130회 성공했습니다. Cua Driver와 Nexting Realtime은 각 60초 동안 각각 507회와 2,237회 성공했습니다. [측정 방법 및 데이터](https://nexting-ai.github.io/open-skydive/blue-grid/)
+
+[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [데모 방식](../voice-demo.md)<br>
+<sub>합성 음성 명령 한 번으로 로컬 규칙 기반 클라이언트가 Mac 테스트 앱에서 세 번 클릭합니다.</sub>
 
 ## 컴퓨터에서 자리를 비울 때
 
