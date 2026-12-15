@@ -18,6 +18,7 @@ private final class PillPanel: NSPanel {
     private var settingsWindow: NSPanel?
     private var workspace: NSPanel?
     private var localStop: Any?
+    private lazy var dockIcon = DockIcon(frame: NSRect(origin: .zero, size: NSApp.dockTile.size))
     private var statusItem: NSStatusItem?
     private var panels: [NSPanel] { [pill, settingsWindow, workspace].compactMap { $0 } }
     private var currentScreen: NSScreen? {
@@ -48,7 +49,8 @@ private final class PillPanel: NSPanel {
             delegate.bar.settings.handoff = selection
         }
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        // Launch as an agent so --mcp never creates a Dock tile. Promote only the desktop UI.
+        app.setActivationPolicy(.regular)
         withExtendedLifetime(delegate) { app.run() }
     }
 
@@ -60,6 +62,8 @@ private final class PillPanel: NSPanel {
         app.addItem(withTitle: L("Back to floating bar"), action: #selector(showBar), keyEquivalent: "0").target = self
         app.addItem(.separator())
         app.addItem(withTitle: L("Close window"), action: #selector(closeCurrent), keyEquivalent: "w").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle: L("Quit OpenSkydive"), action: #selector(quit), keyEquivalent: "q").target = self
         menu.addItem(withTitle: "OpenSkydive", action: nil, keyEquivalent: "").submenu = app
         let edit = NSMenu(title: L("Edit"))
         for (title, selector, key) in [(L("Undo"), "undo:", "z"), (L("Cut"), "cut:", "x"),
@@ -152,12 +156,21 @@ private final class PillPanel: NSPanel {
         stopAll()
         bar.settings.live = false
         pill.orderOut(nil)
+        dockIcon.setBarVisible(false)
         desktop.panel = nil
     }
 
     @objc private func closeCurrent() {
         if pill.isVisible { hideBar() }
         else if panels.contains(where: { $0.isVisible }) { showBar() }
+    }
+
+    func applicationDidHide(_ notification: Notification) {
+        dockIcon.setBarVisible(false)
+    }
+
+    func applicationDidUnhide(_ notification: Notification) {
+        dockIcon.setBarVisible(pill?.isVisible == true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -212,6 +225,7 @@ private final class PillPanel: NSPanel {
         position(panel)
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
+        dockIcon.setBarVisible(panel === pill)
     }
 
     @objc private func showBar() {

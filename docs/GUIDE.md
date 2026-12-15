@@ -15,6 +15,8 @@ open .build/OpenSkydive.app
 
 Open the app bundle for microphone support. The build script signs it locally.
 
+When the floating bar is open, the paper plane leaves the blue Dock icon. Closing the bar stops its tasks and returns the plane to the icon. Click the Dock icon or choose **Show bar** from the menu bar to bring it back. Press ⌘Q to quit.
+
 **Use the floating bar.** [Choose a local session](session-link.md) or create a new voice session. Tap the mic to talk. Pauses send text to the agent without a wake phrase. Nearby voices can also trigger actions. End the session with “stop” or the mic button. Screen and input access are separate from dictation.
 
 **Try it offline.** Press ⌘1 for the workspace. The first tab, **Practice**, accepts these English commands. Type one at a time and press Return.

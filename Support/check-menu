@@ -28,7 +28,7 @@ func check() throws {
     }
     let child = Process()
     child.executableURL = URL(fileURLWithPath: ".build/OpenSkydive.app/Contents/MacOS/OpenSkydive")
-    child.arguments = ["-ApplePersistenceIgnoreState", "YES"]
+    child.arguments = ["-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(zh-Hans)"]
     try child.run()
     defer { if child.isRunning { child.terminate() } }
     let app = AXUIElementCreateApplication(child.processIdentifier)
@@ -43,7 +43,9 @@ func check() throws {
     }
     func expect(_ title: String?) throws {
         try wait("未出现预期窗口 \(title ?? "已收起")") {
-            guard child.isRunning, let menu = status(),
+            guard child.isRunning,
+                  NSRunningApplication(processIdentifier: child.processIdentifier)?.activationPolicy == .regular,
+                  let menu = status(),
                   descendants(menu).contains(where: { read($0, "AXDescription") == "OpenSkydive" }) else { return false }
             let visible = windows()
             guard let title else { return visible.isEmpty }
@@ -66,11 +68,32 @@ func check() throws {
             throw CheckFailure("点击 \(value) 失败 · \(result.rawValue)")
         }
     }
+    func reopenFromDock() throws {
+        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first,
+              let testedURL = NSRunningApplication(processIdentifier: child.processIdentifier)?.bundleURL else {
+            throw CheckFailure("无法定位 Dock 或测试程序")
+        }
+        let root = AXUIElementCreateApplication(dock.processIdentifier)
+        let lists: [AXUIElement] = read(root, "AXChildren") ?? []
+        let tiles = lists.flatMap { read($0, "AXChildren") as [AXUIElement]? ?? [] }
+        let matches = tiles.filter { item in
+            let url: URL? = read(item, "AXURL")
+            return url?.resolvingSymlinksInPath() == testedURL.resolvingSymlinksInPath()
+        }
+        guard child.isRunning, matches.count == 1,
+              AXUIElementPerformAction(matches[0], kAXPressAction as CFString) == .success else {
+            throw CheckFailure("测试程序的 Dock 图标未能重新打开悬浮窗")
+        }
+    }
     let pill = "OpenSkydive · 悬浮窗"
     try expect(pill)
     try press("AXDescription", "设置")
     try expect("OpenSkydive")
     try press("AXSubrole", "AXCloseButton")
+    try expect(pill)
+    try press("AXDescription", "收起到菜单栏")
+    try expect(nil)
+    try reopenFromDock()
     try expect(pill)
     try press("AXDescription", "收起到菜单栏")
     try expect(nil)
@@ -89,7 +112,7 @@ func check() throws {
     try press("AXTitle", "退出 OpenSkydive", menu: true)
     try wait("退出后进程仍在运行") { !child.isRunning }
     guard child.terminationStatus == 0 else { throw CheckFailure("异常退出") }
-    print("Menu passed: settings close, hide, restore, workspace close, hide from menu, explicit quit.")
+    print("Menu passed: settings close, hide, restore, workspace close, hide from menu, Dock reopen, explicit quit.")
 }
 
 do { try check() } catch {
