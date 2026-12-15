@@ -1,29 +1,24 @@
-# OpenSkydive
-
-**An open-source alternative to OpenAI Skydive for Mac.** Point at a button by name, preview a click, or interrupt a task mid-sentence with your voice or keyboard.
-
-[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Compare with Skydive](#openskydive-vs-openai-skydive) · [Vision models](#connect-a-vision-model) · [FAQ](#faq) · [Nexting](#remote-agent-control-with-nexting)
-
-OpenSkydive 是一个可以随时改口的 Mac 桌面助手，也是 OpenAI Skydive 的开源替代方案。[阅读中文指南 →](README.zh-CN.md)
+<h1 align="center">OpenSkydive</h1>
 
 <p align="center">
-  <img src="docs/practice-demo.gif" width="42%" alt="A 15-second demo on the virtual desktop. A new command interrupts typing and switches on Focus.">
-  <img src="docs/live.png" width="42%" alt="Live mode opens with local commands selected and real clicks and typing disabled.">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<p align="center"><em>Left: the built-in practice desktop. Right: Live mode before you grant screen access.</em></p>
+<p align="center"><strong>An open-source alternative to OpenAI Skydive for Mac.</strong><br>
+Find a button by name, preview a click, or change your mind while the assistant is typing.</p>
 
-## Why OpenSkydive?
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#try-a-local-command">Local commands</a> · <a href="#connect-a-vision-model">Vision models</a> · <a href="#openskydive-vs-openai-skydive">Compare</a> · <a href="#faq">FAQ</a> · <a href="#remote-agent-control-with-nexting">Nexting</a></p>
 
-- **Find a control without clicking it.** Apple Vision reads Chinese and English labels on your main display. A local command can highlight a unique match without calling a model.
-- **Change your mind mid-task.** In Live mode, a new instruction cancels pending work. A late model reply cannot take over the new task.
-- **Choose what leaves your Mac.** Use local commands offline or connect a compatible vision model. You approve each screenshot separately from each real click or text entry.
+<p align="center">
+  <img src="docs/practice-demo.gif" width="310" alt="In Practice, the command click focus interrupts a note mid-sentence. The virtual Focus switch turns on and the unfinished note stays visible.">
+  <br><em>In Practice, “click focus” interrupts the note and leaves the last word unfinished.</em>
+</p>
 
-OpenSkydive is an independent, [MIT-licensed](LICENSE) Swift and SwiftUI prototype. The interface is in Simplified Chinese. The examples below include the exact labels and commands you can use.
+OpenSkydive is a native Swift and SwiftUI prototype for **local, real-time computer use on macOS**. It recognizes text on your screen, takes voice or keyboard commands, and asks before each real click or text entry. You can use it offline or connect a vision model.
 
 ## Quick start
 
-You'll need macOS 14 or later, a Swift 6 toolchain and the macOS SDK. There are no third-party Swift packages. The first demo needs no API key, screen recording access or Accessibility permission.
+Build from source with **macOS 14+, Swift 6 and the macOS SDK**. There are no third-party Swift packages. The keyboard demo needs no account, API key or system permissions.
 
 ```bash
 git clone https://github.com/ericshang98/open-skydive.git
@@ -32,53 +27,59 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-The script builds an ad hoc signed app in `.build/`. Launch the app bundle to use the microphone.
+Open the app bundle for microphone support. The build script signs it locally.
 
-**Try interrupting it.** In the default Practice tab (实时演练), click **写长便签** to start a long note. While the words are appearing, click **点击专注**. The note stops mid-sentence and the blue pointer moves to the virtual Focus switch. Your Mac's Focus setting stays unchanged. Click **重置** to reset the demo. You can also type `type Hello from my Mac`, `point to todo` or `click focus` in Practice.
+**Try it in English.** The app interface is in Simplified Chinese. The first tab, **实时演练** (Practice), accepts these English commands. Type one at a time and press Return.
 
-## OpenSkydive vs OpenAI Skydive
+| Command | What you should see |
+| --- | --- |
+| `point to todo` | The blue pointer moves to the task without checking it off. |
+| `click todo` | The task is checked off. |
+| `type Plan a beach trip for Saturday` | A note appears one character at a time. |
+| `click focus` | The virtual Focus switch toggles. Your Mac’s Focus setting stays unchanged. |
 
-| | OpenSkydive 0.2.0 | OpenAI Skydive |
-| --- | --- | --- |
-| Getting started | Build this Mac app from source. Local commands require no ChatGPT account or API key. | Open Skydive in the ChatGPT desktop app for Mac with an eligible account. |
-| Screen context | Local text recognition or one approved JPEG per model request. | A live desktop video feed gives the model continuous context. |
-| Taking action | Preview by default. Enable real input for the session and approve each click or short text entry. | Users can interrupt actions. Skydive pauses for review before certain actions. |
-
-The OpenAI column follows its [product announcement](https://openai.com/index/meet-skydive/) and [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). OpenSkydive has its own implementation and does not open or control a ChatGPT session.
+To reproduce the interruption in the demo, click **写长便签** (Write a long note), then **点击专注** (Click Focus) while the text is appearing. **重置** resets the virtual desktop.
 
 ## Explore the four tabs
 
-| Tab | What to try |
-| --- | --- |
-| 实时演练 · Practice | Write notes, check off a task and interrupt actions on a virtual desktop. |
-| 实时协作 · Live | Choose local commands or a streaming vision model. Sessions start in preview mode and last up to two minutes or six actions. |
-| 本机指路 · Find text | Highlight visible Chinese or English text on the main display for up to 60 seconds. Switching tabs stops capture. |
-| 任务助手 · Task assistant | Run an offline demo, inspect a single screenshot locally or use a non-streaming model. |
+| Tab | Use it to | What it can access |
+| --- | --- | --- |
+| 实时演练 · Practice | Try commands and interrupt them. | The virtual desktop only. |
+| 实时协作 · Live | Point, click or type using local commands or a streaming vision model. | Your main display for up to two minutes or six actions. Preview is the default. |
+| 本机指路 · Find text | Highlight Chinese or English text using Apple Vision OCR. | Your main display for up to 60 seconds. Switching tabs stops capture. |
+| 任务助手 · Task assistant | Try a simulated task, inspect one screenshot or use a non-streaming model. | The simulation or a single screenshot at a time. |
 
 ### Try a local command
 
-Run `Support/test-window` from another terminal in the project folder. Keep the test window visible on your main display and move the assistant away from the **Activate** button. The commands below use the Chinese verbs accepted in Live mode.
+**Local commands in Live mode use Chinese verbs.** You can paste the examples below even if your Mac uses another language. Run `Support/test-window` in another terminal from the project directory. Keep the **Activate** button visible on the main display.
 
-1. Choose **实时协作 → 本机口令**. Leave real input off and click **同意读取主屏 · 仅预览**. Type `指向 Activate` and press Return. A unique match should be circled. The test window should still say 等待点击 (waiting for a click).
-2. To try real input, click **停止** (Stop). Switch to the test window, then back to the assistant. Enable **本次允许真实点击和打字** and start the session. Check the target app shown at the top.
-3. Submit `点击 Activate`. Inspect the marker and click **确认执行这一步** to approve just that click. Once the test window shows 已点击, submit `输入 Sky42` and approve again. Look for `Sky42` in the field and `matched` in the test window's terminal.
-4. Click **停止** and close the test window to discard its contents. Esc stops work when the assistant has focus. Press ⌘Q to quit.
+1. **Point.** In **实时协作 → 本机口令**, leave real input off. Choose **同意读取主屏 · 仅预览** (preview only). Enter `指向 Activate`. A unique match gets a ring around it. The window should still say 等待点击 (waiting for a click).
+2. **Click.** To try real input, press **停止** (Stop), switch to the test window, then back to the assistant. Enable **本次允许真实点击和打字** and start the session. Verify the target app, enter `点击 Activate`, check the marker and select **确认执行这一步** (confirm this step).
+3. **Type.** Once the window says 已点击, enter `输入 Sky42` and approve again. Look for `Sky42` in the field and `matched` in the terminal.
+4. **Stop.** Click **停止** or press Esc with the assistant focused. Close the test window to discard its contents. Use ⌘Q to quit the assistant.
 
-If several labels match, try more specific text. If the screen changes or the screenshot is 30 seconds old, check the target again and resubmit. **Stopping cannot undo a click, text or a network request already sent.**
+<details>
+<summary>Live mode screenshot and troubleshooting</summary>
+
+<img src="docs/live.png" width="330" alt="Live mode with local commands selected and real input disabled.">
+
+If multiple labels match, hide duplicates or use a more specific label. If the screen changes or the screenshot is 30 seconds old, check the target and submit again. If a permission is missing, see [Permissions and privacy](#permissions-and-privacy).
+
+</details>
 
 ### Change course by voice
 
-In Live mode, tap the microphone. Try saying “指向搜索” (point to Search), then “换成指向设置” (switch to Settings). A new instruction interrupts the previous one. Say “停止” to end the session. Speech recognition runs on the device. Use the keyboard if your system language is unavailable.
+Tap the microphone in Live mode. Speech recognition runs on your Mac. If your system language is unavailable, use the keyboard. Say “指向搜索” (point to Search), then “换成指向设置” (switch to Settings). A new instruction cancels pending work, including late model replies. Say “停止” to end the session.
 
-Voice approval is off by default. If you explicitly enable it, “执行这一步” can approve a pending action. Nearby speech could trigger it by mistake. Sharing a screenshot always requires a button click.
+Voice approval is off by default. If enabled, “执行这一步” approves the pending action. Background speech can trigger it accidentally. Sharing a screenshot always requires a button click.
 
 ## Connect a vision model
 
-Choose **实时协作 → 流式视觉模型**. Enter the full Chat Completions endpoint, a vision model name and an optional Bearer token. For example, `http://127.0.0.1:8000/v1/chat/completions` works only if you already run a compatible local server there. Remote endpoints require HTTPS. The project includes no model or server.
+Choose **实时协作 → 流式视觉模型**. Enter the full Chat Completions URL, model name and optional Bearer token. Remote endpoints require HTTPS. For a local server you already run, an example URL is `http://127.0.0.1:8000/v1/chat/completions`.
 
-In preview mode, try “Find the zoom-in button in the toolbar.” The app observes the main display locally and freezes one frame for review. **The model's reply streams back.** Only when you click **同意发送这一张** does the endpoint receive that JPEG, your task and the current task's action history, which may include typed text. Each new image needs fresh approval.
+Try “Find the zoom-in button in the toolbar” in preview mode. OpenSkydive freezes one image for review. Click **同意发送这一张** only after checking the image and destination. The service receives that JPEG, your task and the task’s action history, including any text entered in those actions.
 
-Partial replies appear as text. Only a complete, validated suggestion can reach the approval step. For non-streaming responses, choose **任务助手 → 视觉模型**.
+**The reply streams back.** Only a complete, validated suggestion can be approved. Each new screenshot needs separate permission. For a non-streaming endpoint, use **任务助手 → 视觉模型**.
 
 <details>
 <summary>Endpoint contract and examples</summary>
@@ -108,9 +109,23 @@ Grant permissions as needed under **System Settings → Privacy & Security**. Re
 
 Screenshots cover the **entire main display**. The assistant excludes its windows, but notifications and other apps may be visible. Check the image and destination before sharing. The app uses an ephemeral network session and does not intentionally save screenshots or tokens to disk. The endpoint operator controls server-side retention.
 
-Real input is limited to single clicks and short text on the local Mac's main display. Focus can move, windows can change and on-screen text can mislead a model. Use a disposable test window. Avoid passwords, payments, deletions and sending messages.
+**Stopping cannot undo clicks, typing or network requests already sent.** Real input is limited to single clicks and short text on the local Mac's main display. Focus can move, windows can change and on-screen text can mislead a model. Use a disposable test window. Avoid passwords, payments, deletions and sending messages.
+
+## OpenSkydive vs OpenAI Skydive
+
+| | OpenSkydive 0.2.0 | OpenAI Skydive |
+| --- | --- | --- |
+| Getting started | Build this Mac app from source. Local commands require no ChatGPT account or API key. | Open Skydive in the ChatGPT desktop app for Mac with an eligible account. |
+| Screen context | Local text recognition or one approved JPEG per model request. | A live desktop video feed gives the model continuous context. |
+| Taking action | Preview by default. Enable real input for the session and approve each click or short text entry. | Users can interrupt actions. Skydive pauses for review before certain actions. |
+
+The OpenAI column follows its [product announcement](https://openai.com/index/meet-skydive/) and [Mac setup guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). OpenSkydive has its own implementation and does not open or control a ChatGPT session.
 
 ## FAQ
+
+### Which languages does OpenSkydive support?
+
+The app UI is in Simplified Chinese. Practice accepts English and Chinese commands. Live local commands use Chinese verbs with Chinese or English screen labels. Speech recognition depends on your Mac’s current language and on-device support. The language links above switch the documentation.
 
 ### Can I use OpenSkydive without ChatGPT Pro?
 
@@ -132,7 +147,7 @@ OpenSkydive 0.2.0 operates on the main display of the Mac running it. It has no 
 
 Stepping away while Codex or Claude Code is working on your computer? [Use Nexting to manage your AI agents from your phone →](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_en)
 
-Nexting is a separate product. OpenSkydive runs on its own, and its sessions do not transfer to Nexting.
+Nexting is a separate product. OpenSkydive sessions cannot be transferred to it.
 
 ## How it works
 

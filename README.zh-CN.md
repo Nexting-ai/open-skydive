@@ -1,27 +1,24 @@
-# OpenSkydive
-
-**OpenAI Skydive 的开源替代方案，一个可以随时改口的 Mac 桌面助手。** 用语音或文字让它指出按钮、预览点击位置，也可以在它打字时换一条指令。
-
-[English](README.md) · [快速开始](#快速开始) · [对比 OpenAI Skydive](#与-openai-skydive-对比) · [接入视觉模型](#接入视觉模型) · [常见问题](#常见问题) · [Nexting](#用-nexting-远程管理-ai-智能体)
+<h1 align="center">OpenSkydive</h1>
 
 <p align="center">
-  <img src="docs/practice-demo.gif" width="42%" alt="15 秒虚拟桌面演示。写便签时收到新口令，助手停笔并打开虚拟专注开关。">
-  <img src="docs/live.png" width="42%" alt="实时协作默认选中本机口令，真实点击和打字默认关闭。">
+  <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<p align="center"><em>左图是内置虚拟桌面的演练过程，右图是开启主屏读取前的实时协作界面。</em></p>
+<p align="center"><strong>OpenAI Skydive 的开源替代方案，适用于 Mac。</strong><br>
+让助手圈出按钮，确认后再点。写到一半改了主意，也可以随时打断。</p>
 
-## 为什么用 OpenSkydive
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="#用自带的测试窗口试一次">本机口令</a> · <a href="#接入视觉模型">视觉模型</a> · <a href="#与-openai-skydive-对比">功能对比</a> · <a href="#常见问题">常见问题</a> · <a href="#用-nexting-远程管理-ai-智能体">Nexting</a></p>
 
-- **只指路，也可以。** Apple Vision 在本机识别主屏上的中英文文字。用「指向」口令，找到唯一匹配项就能圈出来，无需调用模型。
-- **做到一半可以改口。** 实时协作中，新指令会打断旧任务。即使模型稍后才回复，旧建议也不会接着执行。
-- **你决定哪些内容能离开电脑。** 可以离线使用本机口令，也可以接入兼容的视觉模型。发送每张截图和执行每次点击或输入，都要分别确认。
+<p align="center">
+  <img src="docs/practice-demo.gif" width="310" alt="在虚拟桌面上写便签，中途切换指令后，指针转向专注开关，已输入的半句话保留下来。">
+  <br><em>还没写完 Saturday，助手就收到新口令，转去打开虚拟专注开关。</em>
+</p>
 
-OpenSkydive 用 Swift 和 SwiftUI 独立开发，采用 [MIT 许可证](LICENSE)，当前原型提供简体中文界面。
+OpenSkydive 是用 Swift 和 SwiftUI 开发的 macOS 原生桌面助手原型。它可以在本机识别屏幕文字，接受语音或键盘指令，每次真实点击和输入前都会请你确认。常用口令可以离线运行，复杂任务可以接入视觉模型。
 
 ## 快速开始
 
-需要 macOS 14 或更高版本、Swift 6 工具链和 macOS SDK。项目没有第三方 Swift 包。第一次体验无需 API 密钥，也不用开放录屏或辅助功能权限。
+需要 **macOS 14 或更高版本、Swift 6 和 macOS SDK**。项目没有第三方 Swift 包。第一次用键盘演练，无需账号、API 密钥或系统权限。
 
 ```bash
 git clone https://github.com/ericshang98/open-skydive.git
@@ -30,19 +27,18 @@ Support/build-app
 open .build/OpenSkydive.app
 ```
 
-脚本会在项目的 `.build/` 下生成本机签名的应用。要使用麦克风，请从这个应用包启动。
+脚本会为生成的应用做本机签名。要用麦克风，请从应用包启动。
 
-**试着打断它。** 在默认打开的「实时演练」里点「写长便签」，趁文字还在出现时点「点击专注」。便签会保留已经写好的半句话，蓝色指针转去打开虚拟开关。整个过程只发生在演练区，Mac 的专注模式不会改变。点「重置」可以再试一次。
+**先试试打断助手。** 默认打开「实时演练」，在输入框里逐条输入下列口令，按回车提交。
 
-## 与 OpenAI Skydive 对比
-
-| | OpenSkydive 0.2.0 | OpenAI Skydive |
+| 口令 | 对应的英文口令 | 预期结果 |
 | --- | --- | --- |
-| 怎么开始 | 从源码构建 Mac 应用。本机口令无需 ChatGPT 账号或 API 密钥。 | 用符合条件的账号，在 Mac 版 ChatGPT 桌面应用中打开 Skydive。 |
-| 模型能看到什么 | 可在本机识别文字。使用视觉模型时，每次请求只附一张你同意发送的截图。 | 模型通过实时桌面视频持续观察屏幕。 |
-| 什么时候会动手 | 默认只预览。本次启用真实输入后，每次点击或输入短文本都要确认。 | 可以中途打断，执行部分操作前会暂停让用户检查。 |
+| `指向待办` | `point to todo` | 蓝色指针移到待办上，勾选状态不变。 |
+| `点击待办` | `click todo` | 待办变为已完成。 |
+| `输入 周六去海边` | `type Plan a beach trip for Saturday` | 便签逐字显示你提供的文字。 |
+| `点击专注` | `click focus` | 切换虚拟开关，Mac 的专注模式保持原样。 |
 
-OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 [Mac 使用指南](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)。OpenSkydive 独立运行，不会打开或控制你的 ChatGPT 会话。
+想复现动图里的效果，点「写长便签」，趁文字还在出现时点「点击专注」。便签会保留已经写好的半句话。点「重置」可恢复初始状态。
 
 ## 从指路到动手
 
@@ -55,7 +51,7 @@ OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 
 
 ### 用自带的测试窗口试一次
 
-在项目目录的另一个终端运行 `Support/test-window`。把测试窗口放在主屏上，确保浮窗没有遮住 **Activate** 按钮。
+**「实时协作」的本机口令使用中文动词。** 在项目目录的另一个终端运行 `Support/test-window`。把测试窗口放在主屏上，确保浮窗没有遮住 **Activate** 按钮。
 
 1. 切回「实时协作」→「本机口令」，保持真实输入关闭，点「同意读取主屏 · 仅预览」。输入 `指向 Activate`，按回车。如果只匹配到一处，助手会圈出按钮，测试窗口仍显示「等待点击」。
 2. 想试真实输入时，先点「停止」。切到测试窗口，再回到助手，勾选「本次允许真实点击和打字」，开启逐步操作。核对顶部显示的目标应用。
@@ -63,6 +59,13 @@ OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 
 4. 点「停止」结束协作，关闭测试窗口即可丢弃里面的文字。浮窗有焦点时也可按 Esc 停止，按 ⌘Q 退出应用。
 
 找不到按钮或匹配到多处时，检查主屏上是否还有同名文字，换更具体的词再试。画面变化或截图超过 30 秒可能使操作失效，请重新检查目标。**停止无法撤回已经发出的点击、文字或网络请求。**
+
+<details>
+<summary>查看实时协作界面</summary>
+
+<img src="docs/live.png" width="330" alt="实时协作默认选中本机口令，真实点击和打字默认关闭。">
+
+</details>
 
 ### 用语音改口
 
@@ -108,7 +111,21 @@ OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 
 
 当前只支持本机 Mac 主屏上的单击和短文本输入。窗口、焦点和屏幕内容都可能变化，模型也可能被画面里的文字误导。请用无敏感信息的测试窗口，避免处理密码、支付、删除和对外发送等操作。
 
+## 与 OpenAI Skydive 对比
+
+| | OpenSkydive 0.2.0 | OpenAI Skydive |
+| --- | --- | --- |
+| 怎么开始 | 从源码构建 Mac 应用。本机口令无需 ChatGPT 账号或 API 密钥。 | 用符合条件的账号，在 Mac 版 ChatGPT 桌面应用中打开 Skydive。 |
+| 模型能看到什么 | 可在本机识别文字。使用视觉模型时，每次请求只附一张你同意发送的截图。 | 模型通过实时桌面视频持续观察屏幕。 |
+| 什么时候会动手 | 默认只预览。本次启用真实输入后，每次点击或输入短文本都要确认。 | 可以中途打断，执行部分操作前会暂停让用户检查。 |
+
+OpenAI 一栏依据其[产品介绍](https://openai.com/index/meet-skydive/)和 [Mac 使用指南](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)。OpenSkydive 独立运行，不会打开或控制你的 ChatGPT 会话。
+
 ## 常见问题
+
+### 支持哪些语言？
+
+应用界面是简体中文。演练支持中英文口令，实时协作的本机口令使用中文动词，可匹配中英文屏幕文字。语音识别取决于 Mac 当前语言和设备端支持情况。页首语言切换只影响文档。
 
 ### 不用 ChatGPT Pro，也能免费体验吗？
 

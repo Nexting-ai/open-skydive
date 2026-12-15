@@ -1,0 +1,50 @@
+<h1 align="center">OpenSkydive</h1>
+
+<p align="center">
+  <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Português (Brasil)</strong>
+</p>
+
+**Uma alternativa de código aberto ao OpenAI Skydive para Mac.** Peça por voz ou pelo teclado para o assistente apontar um botão e decida se quer que ele clique. Você pode mudar a instrução até no meio da digitação.
+
+O protótipo foi desenvolvido em Swift e SwiftUI. A interface está em chinês simplificado. Os nomes dos botões abaixo aparecem exatamente como no aplicativo.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="Um novo comando interrompe a digitação de uma nota e ativa o modo Foco na mesa virtual."></p>
+
+## Compilar o aplicativo
+
+Você precisa do macOS 14 ou posterior, do Swift 6 e do SDK do macOS. Para praticar com o teclado, não é preciso ter conta, chave de API ou permissão para gravar a tela.
+
+```bash
+git clone https://github.com/ericshang98/open-skydive.git
+cd open-skydive
+Support/build-app
+open .build/OpenSkydive.app
+```
+
+## Experimente na mesa virtual
+
+Na primeira aba, **实时演练** (prática), digite `point to todo` e pressione Return. O ponteiro azul vai até a tarefa. Digite `click todo` para marcá-la como concluída.
+
+Clique em **写长便签** (escrever uma nota longa) e, enquanto o texto aparece, em **点击专注** (ativar o Foco). A nota fica pela metade e só o controle virtual muda. A configuração do Mac continua igual. Clique em **重置** para recomeçar.
+
+## Encontre um botão na tela principal
+
+Abra outro terminal na pasta do projeto e execute `Support/test-window`. Deixe o botão **Activate** visível.
+
+1. Em **实时协作 → 本机口令**, clique em **同意读取主屏 · 仅预览** (apenas visualizar). Digite `指向 Activate`. Se houver uma única correspondência, o assistente vai circular o botão.
+2. Para testar um clique real, clique em **停止**, passe para a janela de teste e volte ao assistente. Marque **本次允许真实点击和打字**, inicie a sessão e confira o aplicativo de destino.
+3. Digite `点击 Activate`, confira a posição e clique em **确认执行这一步** (confirmar esta etapa). Quando aparecer **已点击**, digite `输入 Sky42` e confirme novamente. O terminal deve exibir `matched`.
+
+Cada sessão dura até dois minutos ou seis ações. Clique em **停止** ou pressione Esc com o assistente em foco. Parar a sessão não desfaz cliques, textos digitados ou solicitações já enviadas.
+
+## Permissões e privacidade
+
+A prévia exige permissão para gravar a tela. Para clicar e digitar, permita também o acesso à Acessibilidade. O uso da voz exige microfone e reconhecimento de fala no aparelho para o idioma do sistema. No modo ao vivo, os comandos locais usam verbos em chinês e reconhecem textos em chinês simplificado e inglês.
+
+Os comandos locais funcionam offline. Para usar um modelo de visão, selecione **实时协作 → 流式视觉模型** e informe a URL completa de Chat Completions, o nome do modelo e, se necessário, um token. Antes de clicar em **同意发送这一张**, confira o destino e a captura da tela principal inteira. O serviço recebe a imagem, a instrução e o histórico de ações, que pode incluir o texto digitado. Cada envio e cada ação exigem confirmações separadas.
+
+## Quando estiver longe do Mac
+
+[Controle o Codex ou o Claude Code pelo celular com o Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_pt_br). É um produto independente e não permite retomar sessões do OpenSkydive.
+
+[Conexão de modelos em inglês](../../README.md#connect-a-vision-model) · [Desenvolvimento e testes em inglês](../../README.md#development) · [Licença MIT](../../LICENSE)

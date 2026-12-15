@@ -1,0 +1,50 @@
+<h1 align="center">OpenSkydive</h1>
+
+<p align="center">
+  <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
+</p>
+
+**Mac에서 사용할 수 있는 OpenAI Skydive의 오픈 소스 대안입니다.** 음성이나 키보드로 버튼을 찾아 위치를 확인한 뒤 클릭을 승인할 수 있습니다. 글을 입력하는 도중에도 지시를 바꿀 수 있습니다.
+
+Swift와 SwiftUI로 만든 프로토타입입니다. 앱 화면은 중국어 간체로 표시되므로 아래 설명에 실제 버튼 이름을 함께 적었습니다.
+
+<p align="center"><img src="../practice-demo.gif" width="310" alt="가상 데스크톱에서 메모 입력을 중단하고 집중 모드 스위치를 켜는 모습"></p>
+
+## 소스에서 빌드하기
+
+macOS 14 이상, Swift 6, macOS SDK가 필요합니다. 키보드로 연습할 때는 계정, API 키, 화면 기록 권한이 필요 없습니다.
+
+```bash
+git clone https://github.com/ericshang98/open-skydive.git
+cd open-skydive
+Support/build-app
+open .build/OpenSkydive.app
+```
+
+## 가상 데스크톱에서 연습하기
+
+첫 탭인 **实时演练**에서 `point to todo`를 입력하고 Return 키를 누르세요. 파란 포인터가 할 일로 이동합니다. `click todo`를 입력하면 완료로 표시됩니다.
+
+**写长便签**(긴 메모 쓰기)을 누르고 글자가 나타나는 동안 **点击专注**(집중 모드 클릭)를 누르세요. 입력한 내용은 그대로 남고 가상 스위치가 켜집니다. Mac의 실제 집중 모드 설정은 그대로입니다. **重置**를 누르면 처음으로 돌아갑니다.
+
+## 주 디스플레이에서 버튼 찾기
+
+프로젝트 폴더에서 터미널을 하나 더 열고 `Support/test-window`를 실행하세요. **Activate** 버튼이 보이도록 창을 배치하세요.
+
+1. **实时协作 → 本机口令**에서 **同意读取主屏 · 仅预览**(미리 보기 전용)을 누르세요. `指向 Activate`를 입력하면 일치하는 버튼이 하나일 때 그 위치에 원이 표시됩니다.
+2. 실제 클릭을 시험하려면 **停止**를 누르고 테스트 창으로 전환했다가 돌아오세요. **本次允许真实点击和打字**를 켜고 세션을 시작한 뒤 대상 앱을 확인하세요.
+3. `点击 Activate`를 입력하고 위치를 확인한 뒤 **确认执行这一步**(이번 동작 승인)를 누르세요. **已点击**가 표시되면 `输入 Sky42`를 입력하고 다시 승인하세요. 터미널에 `matched`가 표시됩니다.
+
+한 세션은 최대 2분 또는 6회 동작까지입니다. **停止**를 누르거나 앱에 포커스가 있을 때 Esc를 누르면 중지됩니다. 이미 전달된 입력이나 전송된 요청은 취소할 수 없습니다.
+
+## 권한과 개인정보
+
+미리 보기에는 화면 기록 권한이 필요하고 실제 조작에는 손쉬운 사용 권한도 필요합니다. 음성 입력은 마이크 및 음성 인식 권한과 현재 시스템 언어의 기기 내 음성 인식 지원이 필요합니다. 실시간 모드의 로컬 명령은 중국어 동사를 사용하며 중국어 간체와 영어로 된 화면 문구를 인식합니다.
+
+로컬 명령은 오프라인으로 사용할 수 있습니다. 이미지 인식 모델을 쓰려면 **实时协作 → 流式视觉模型**에 Chat Completions 전체 URL과 모델 이름을 입력하고 필요하면 토큰을 추가하세요. **同意发送这一张**을 누르기 전에 주 디스플레이 전체 캡처와 전송 주소를 확인하세요. 서비스에 이미지, 지시 사항, 입력한 텍스트가 포함될 수 있는 작업 기록이 전송됩니다. 이미지 전송과 동작 실행은 매번 따로 승인합니다.
+
+## 컴퓨터에서 자리를 비울 때
+
+[Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_ko)을 사용하면 컴퓨터에서 실행 중인 Codex나 Claude Code를 휴대폰에서 관리할 수 있습니다. 별도 제품이므로 OpenSkydive 세션은 이어서 사용할 수 없습니다.
+
+[모델 연결 규격(영문)](../../README.md#connect-a-vision-model) · [개발 및 테스트(영문)](../../README.md#development) · [MIT 라이선스](../../LICENSE)
