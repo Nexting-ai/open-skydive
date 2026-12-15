@@ -21,11 +21,13 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音找
 需要 **macOS 14 或更高版本、Swift 6 和 macOS SDK**。键盘演练无需账号、API 密钥或录屏权限。
 
 ```bash
-git clone --branch codex/skydive-localized-preview https://github.com/Nexting-ai/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
 ```
+
+**直接开始对话。** 点悬浮条的「连接 Agent」，选择 Codex 或 Claude Code，再选一条空闲会话。点麦克风直接说话，停顿后自动发送。说「停止」或点麦克风结束。看屏和键鼠操作需要单独允许。[会话和权限](docs/session-link.md) · [更新记录](CHANGELOG.md)
 
 悬浮条、语音草稿、菜单和演练区支持八种语言，中文可选简繁。在 **系统设置 → 通用 → 语言与地区 → 应用程序** 中选择语言，再重新打开 OpenSkydive。部分高级设置、连接诊断和实时协作提示仍为中文。
 
@@ -33,7 +35,7 @@ open .build/OpenSkydive.app
 
 ## 接入你自己的 Agent
 
-| 接入方式 | OpenSkydive 0.7 · development |
+| 接入方式 | OpenSkydive 0.7.4 |
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |

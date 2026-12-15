@@ -25,14 +25,14 @@ extension ChatPlanner {
             try Task.checkCancellation()
             guard let data = try events.push(byte) else { continue }
             if data == "[DONE]" {
-                guard stopped else { throw AssistantError("模型未正常结束输出，已拒绝本次动作。") }
+                guard stopped else { throw AssistantError(L("Incomplete response. Action rejected.")) }
                 return text
             }
 
             guard let chunk = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any],
                   chunk["error"] == nil,
                   let choices = chunk["choices"] as? [[String: Any]] else {
-                throw AssistantError("模型返回流式错误或无效的数据片段。")
+                throw AssistantError(L("Invalid stream chunk or model error."))
             }
             // Some providers include a final usage-only chunk before [DONE].
             if choices.isEmpty, chunk["usage"] is [String: Any] { continue }
@@ -40,17 +40,17 @@ extension ChatPlanner {
                   (choice["index"] == nil || choice["index"] as? Int == 0),
                   let delta = choice["delta"] as? [String: Any],
                   ["tool_calls", "function_call", "refusal"].allSatisfy({ delta[$0] == nil || delta[$0] is NSNull }) else {
-                throw AssistantError("流式响应包含多条建议、工具调用或不支持的内容。")
+                throw AssistantError(L("Stream contains multiple actions, tool calls or unsupported content."))
             }
             if let reason = choice["finish_reason"], !(reason is NSNull) {
                 guard reason as? String == "stop" else {
-                    throw AssistantError("模型输出被截断或中止，已拒绝本次动作。")
+                    throw AssistantError(L("Response truncated or interrupted. Action rejected."))
                 }
                 stopped = true
             }
             if let content = delta["content"], !(content is NSNull) {
                 guard let piece = content as? String, text.utf8.count + piece.utf8.count <= 16_384 else {
-                    throw AssistantError("模型输出格式无效或过长。")
+                    throw AssistantError(L("Invalid or oversized model output."))
                 }
                 if !piece.isEmpty {
                     text += piece
@@ -60,7 +60,7 @@ extension ChatPlanner {
             }
         }
         try Task.checkCancellation()
-        throw AssistantError("模型连接提前结束，缺少 [DONE] 终止事件。")
+        throw AssistantError(L("Connection closed before [DONE]."))
     }
 }
 
@@ -75,7 +75,7 @@ private struct EventReader {
     mutating func push(_ byte: UInt8) throws -> String? {
         received += 1
         guard received <= 1_048_576, line.count <= 65_536 else {
-            throw AssistantError("模型事件流超出大小限制。")
+            throw AssistantError(L("Stream size limit exceeded."))
         }
         let skip = afterCR && byte == 10
         afterCR = byte == 13
@@ -93,7 +93,7 @@ private struct EventReader {
             line.removeFirst(3)
         }
         guard let string = String(bytes: line, encoding: .utf8) else {
-            throw AssistantError("模型事件流不是有效的 UTF-8 文本。")
+            throw AssistantError(L("Invalid UTF-8 stream."))
         }
         line.removeAll(keepingCapacity: true)
         if string.isEmpty { return nil }
@@ -102,7 +102,7 @@ private struct EventReader {
         let payload = value.first == " " ? value.dropFirst() : value
         switch parts[0] {
         case "data": fields.append(String(payload))
-        case "event" where payload == "error": throw AssistantError("模型服务返回错误事件。")
+        case "event" where payload == "error": throw AssistantError(L("Model service returned an error event."))
         default: break
         }
         return nil

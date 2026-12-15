@@ -13,15 +13,14 @@ O OpenSkydive é um projeto independente, sem vínculo com a OpenAI.
 O OpenSkydive é uma alternativa de código aberto ao OpenAI Skydive. Use comandos locais ou conecte o modelo de visão de sua escolha. Confira onde o assistente vai clicar e mude a instrução enquanto ele digita.
 
 <p align="center">
-  <img src="../practice-demo.gif" width="40%" alt="Um novo comando interrompe a digitação de uma nota e ativa o modo Foco na mesa virtual.">
-  &nbsp;
-  <img src="../live.png" width="40%" alt="Prévia dos comandos locais no modo ao vivo.">
-  <br><em>À esquerda, um comando interrompe a digitação. À direita, a prévia do modo ao vivo.</em>
+  <img src="../floating-en.gif" width="760" alt="Um cliente de teste local simula o Claude Code. Antes do envio, a reunião muda de quinta para sexta.">
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Prévia em desenvolvimento</a> · Um cliente de teste local simula o Claude Code. Antes do envio, a reunião muda de quinta para sexta.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
-A versão 0.2.0 ainda não oferece um servidor MCP nem uma interface de linha de comando para que agentes externos controlem o Mac. [Andamento das integrações em inglês](../../README.md#bring-your-own-agent)
+OpenSkydive 0.7.4 · Retome uma conversa local do Codex ou Claude Code ou conecte um cliente via MCP. [Agent / MCP](../../README.md#bring-your-own-agent)
 
-O protótipo foi desenvolvido em Swift e SwiftUI. A interface está em chinês simplificado. Os nomes dos botões abaixo aparecem exatamente como no aplicativo.
+O app oferece oito idiomas, incluindo chinês simplificado e tradicional. Escolha o idioma em **Ajustes do Sistema → Geral → Idioma e Região → Aplicativos** e reabra o OpenSkydive.
 
 [Arquitetura e organização do código-fonte (em inglês)](../../README.md#architecture)
 
@@ -38,25 +37,23 @@ open .build/OpenSkydive.app
 
 ## Experimente na mesa virtual
 
-Na primeira aba, **实时演练** (prática), digite `point to todo` e pressione Return. O ponteiro azul vai até a tarefa. Digite `click todo` para marcá-la como concluída.
-
-Clique em **写长便签** (escrever uma nota longa) e, enquanto o texto aparece, em **点击专注** (ativar o Foco). A nota fica pela metade e só o controle virtual muda. A configuração do Mac continua igual. Clique em **重置** para recomeçar.
+Abra o espaço de trabalho com ⌘1. Em **Prática**, selecione **Escrever nota** e, durante a digitação, **Clicar na tarefa**. A nota parcial fica visível e a tarefa virtual é marcada.
 
 ## Encontre um botão na tela principal
 
 Abra outro terminal na pasta do projeto e execute `Support/test-window`. Deixe o botão **Activate** visível.
 
-1. Em **实时协作 → 本机口令**, clique em **同意读取主屏 · 仅预览** (apenas visualizar). Digite `指向 Activate`. Se houver uma única correspondência, o assistente vai circular o botão.
-2. Para testar um clique real, clique em **停止**, passe para a janela de teste e volte ao assistente. Marque **本次允许真实点击和打字**, inicie a sessão e confira o aplicativo de destino.
-3. Digite `点击 Activate`, confira a posição e clique em **确认执行这一步** (confirmar esta etapa). Quando aparecer **已点击**, digite `输入 Sky42` e confirme novamente. O terminal deve exibir `matched`.
+1. Em **Ao vivo → Comandos locais**, clique em **Permitir leitura · Apenas prévia**. Digite `指向 Activate`. Se houver uma única correspondência, o assistente vai circular o botão.
+2. Para testar um clique real, clique em **Parar**, passe para a janela de teste e volte ao assistente. Marque **Permitir cliques e digitação reais nesta sessão**, inicie a sessão e confira o aplicativo de destino.
+3. Digite `点击 Activate`, confira a posição e clique em **Confirmar esta etapa**. Quando aparecer **已点击**, digite `输入 Sky42` e confirme novamente. O terminal deve exibir `matched`.
 
-Cada sessão dura até dois minutos ou seis ações. Clique em **停止** ou pressione Esc com o assistente em foco. Parar a sessão não desfaz cliques, textos digitados ou solicitações já enviadas.
+Cada sessão dura até dois minutos ou seis ações. Clique em **Parar** ou pressione Esc com o assistente em foco. Parar a sessão não desfaz cliques, textos digitados ou solicitações já enviadas.
 
 ## Permissões e privacidade
 
 A prévia exige permissão para gravar a tela. Para clicar e digitar, permita também o acesso à Acessibilidade. O uso da voz exige microfone e reconhecimento de fala no aparelho para o idioma do sistema. No modo ao vivo, os comandos locais usam verbos em chinês e reconhecem textos em chinês simplificado e inglês.
 
-Os comandos locais funcionam offline. Para usar um modelo de visão, selecione **实时协作 → 流式视觉模型** e informe a URL completa de Chat Completions, o nome do modelo e, se necessário, um token. Antes de clicar em **同意发送这一张**, confira o destino e a captura da tela principal inteira. O serviço recebe a imagem, a instrução e o histórico de ações, que pode incluir o texto digitado. Cada envio e cada ação exigem confirmações separadas.
+Os comandos locais funcionam offline. Para usar um modelo de visão, selecione **Ao vivo → Visão em fluxo** e informe a URL completa de Chat Completions, o nome do modelo e, se necessário, um token. Antes de clicar em **Enviar esta imagem**, confira o destino e a captura da tela principal inteira. O serviço recebe a imagem, a instrução e o histórico de ações, que pode incluir o texto digitado. Cada envio e cada ação exigem confirmações separadas.
 
 ## Tempo de reação ao quadrado azul
 

@@ -131,7 +131,7 @@ struct LiveView: View {
                 }
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
-                    if !error.isEmpty || loop.message != "尚未开始" {
+                    if !error.isEmpty || loop.message != L("Not started") {
                         Label(error.isEmpty ? loop.message : error, systemImage: "info.circle")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }

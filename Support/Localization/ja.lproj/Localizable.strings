@@ -485,3 +485,15 @@
 "指向 Search · Highlight text" = "指向 Search · 文字を強調";
 "点击 Search · Click one unique match" = "点击 Search · 一致が1件の場合のみクリック";
 "输入 Hello · Type in the focused field" = "输入 Hello · 選択中の欄に入力";
+"Choose a session in Agents first." = "まずエージェント画面でセッションを選んでください。";
+"Echo cancellation on" = "エコー除去オン";
+"Headphones recommended" = "ヘッドフォン推奨";
+"Auto · Physical devices only" = "自動 · 物理デバイスのみ";
+" · Virtual input" = " · 仮想入力";
+"Uses the selected agent’s quota. Nearby voices may also be heard." = "選択したエージェントの利用枠を使います。周囲の声も拾うことがあります。";
+"Open Settings" = "設定を開く";
+"Check %@" = "%@を確認";
+"Choose session" = "セッションを選択";
+"Resume local session" = "ローカルセッションを再開";
+"Resume" = "再開";
+"The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "一覧はこのMacでのみ読み取ります。元のタスクが終わるのを待ってください。発言と返信は選んだ会話に保存されます。";

@@ -21,19 +21,21 @@ An open-source alternative to OpenAI Skydive for macOS. Find a button by voice, 
 Build from source with **macOS 14+, Swift 6 and the macOS SDK**. Keyboard practice needs no account, API key or screen access.
 
 ```bash
-git clone --branch codex/skydive-localized-preview https://github.com/Nexting-ai/open-skydive.git
+git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
 ```
 
-The floating bar follows your Mac’s language. Change it in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. This preview localizes the bar, voice drafts, menus and practice workspace in eight languages, including both Chinese scripts. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
+**Start a voice conversation.** Choose **Connect agent** in the floating bar, select Codex or Claude Code and pick an idle conversation. Tap the mic and speak. Pauses send text automatically. Say “stop” or tap the mic to end. Desktop control requires a separate session grant. [Permissions and session details](docs/session-link.md) · [Release notes](CHANGELOG.md)
+
+The floating bar follows your Mac’s language. Change it in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. The app localizes the bar, voice drafts, menus and practice workspace in eight languages, including both Chinese scripts. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
 
 Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it types, click **Click task**. Only the virtual task changes. Press ⌘0 to return to the floating bar.
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.7 · development |
+| Connection | OpenSkydive 0.7.4 |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |

@@ -13,15 +13,14 @@ OpenSkydive ist ein unabhängiges Projekt und nicht mit OpenAI verbunden.
 OpenSkydive ist eine Open-Source-Alternative zu OpenAI Skydive. Nutze lokale Befehle oder verbinde ein Bildverarbeitungsmodell deiner Wahl. Prüfe vor dem Klick das Ziel und ändere den Auftrag noch während der Eingabe.
 
 <p align="center">
-  <img src="../practice-demo.gif" width="40%" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein.">
-  &nbsp;
-  <img src="../live.png" width="40%" alt="Vorschau lokaler Befehle im Live-Modus.">
-  <br><em>Links unterbricht ein neuer Befehl die Eingabe. Rechts siehst du die Vorschau im Live-Modus.</em>
+  <img src="../floating-en.gif" width="760" alt="Ein lokaler Testclient simuliert Claude Code. Vor dem Senden wird Donnerstag auf Freitag geändert.">
+  <br><sub><a href="https://github.com/Nexting-ai/open-skydive/tree/codex/skydive-localized-preview">Entwicklungsvorschau</a> · Ein lokaler Testclient simuliert Claude Code. Vor dem Senden wird Donnerstag auf Freitag geändert.</sub>
+  <br><a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4">English MP4</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4">中文 MP4</a>
 </p>
 
-Version 0.2.0 bietet noch keinen MCP-Server und keine Kommandozeilenschnittstelle für die Desktopsteuerung durch externe Agenten. [Stand der Integrationen auf Englisch](../../README.md#bring-your-own-agent)
+OpenSkydive 0.7.4 · Setze eine lokale Unterhaltung mit Codex oder Claude Code fort oder verbinde einen Client über MCP. [Agent / MCP](../../README.md#bring-your-own-agent)
 
-Der Prototyp ist in Swift und SwiftUI geschrieben. Die Oberfläche ist auf vereinfachtem Chinesisch. Die Anleitung zeigt die Beschriftungen so, wie sie in der App stehen.
+Die App unterstützt acht Sprachen, darunter Chinesisch in beiden Schriftvarianten. Unter **Systemeinstellungen → Allgemein → Sprache & Region → Programme** die Sprache wählen und OpenSkydive neu öffnen.
 
 [Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture)
 
@@ -38,25 +37,23 @@ open .build/OpenSkydive.app
 
 ## Auf dem virtuellen Schreibtisch üben
 
-Gib im ersten Tab **实时演练** (Übung) den Befehl `point to todo` ein und drücke die Eingabetaste. Der blaue Zeiger wandert zur Aufgabe. Mit `click todo` hakst du sie ab.
-
-Klicke auf **写长便签** (lange Notiz schreiben) und noch während der Eingabe auf **点击专注** (Fokus einschalten). Die angefangene Notiz bleibt stehen. Nur der virtuelle Schalter ändert sich. Mit **重置** setzt du die Übung zurück.
+Öffne den Arbeitsbereich mit ⌘1. Wähle **Üben** und dann **Notiz schreiben**. Klicke während der Eingabe auf **Aufgabe klicken**. Der Text bleibt stehen und die virtuelle Aufgabe wird abgehakt.
 
 ## Eine Schaltfläche auf dem Hauptbildschirm finden
 
 Öffne im Projektordner ein zweites Terminal und führe `Support/test-window` aus. Die Schaltfläche **Activate** muss sichtbar bleiben.
 
-1. Wähle **实时协作 → 本机口令** und klicke auf **同意读取主屏 · 仅预览** (nur Vorschau). Gib `指向 Activate` ein. Bei genau einem Treffer markiert ein Kreis die Schaltfläche.
-2. Für einen echten Klick drückst du **停止**, wechselst zum Testfenster und zurück zum Assistenten. Aktiviere **本次允许真实点击和打字**, starte die Sitzung und prüfe die Zielanwendung.
-3. Gib `点击 Activate` ein, prüfe die Markierung und klicke auf **确认执行这一步** (diesen Schritt bestätigen). Sobald **已点击** erscheint, gib `输入 Sky42` ein und bestätige erneut. Im Terminal sollte `matched` erscheinen.
+1. Wähle **Live → Lokale Befehle** und klicke auf **Bildschirmlesen erlauben · Nur Vorschau**. Gib `指向 Activate` ein. Bei genau einem Treffer markiert ein Kreis die Schaltfläche.
+2. Für einen echten Klick drückst du **Stopp**, wechselst zum Testfenster und zurück zum Assistenten. Aktiviere **Echte Klicks und Eingaben für diese Sitzung erlauben**, starte die Sitzung und prüfe die Zielanwendung.
+3. Gib `点击 Activate` ein, prüfe die Markierung und klicke auf **Schritt bestätigen**. Sobald **已点击** erscheint, gib `输入 Sky42` ein und bestätige erneut. Im Terminal sollte `matched` erscheinen.
 
-Eine Sitzung endet nach spätestens zwei Minuten oder sechs Aktionen. Klicke auf **停止** oder drücke bei aktivem Assistenten Esc. Bereits ausgeführte Klicks, Eingaben und gesendete Anfragen lassen sich dadurch nicht zurücknehmen.
+Eine Sitzung endet nach spätestens zwei Minuten oder sechs Aktionen. Klicke auf **Stopp** oder drücke bei aktivem Assistenten Esc. Bereits ausgeführte Klicks, Eingaben und gesendete Anfragen lassen sich dadurch nicht zurücknehmen.
 
 ## Berechtigungen und Datenschutz
 
 Für die Vorschau ist die Bildschirmaufnahme erforderlich, für Klicks und Texteingaben zusätzlich die Freigabe unter „Bedienungshilfen“. Für Sprachbefehle brauchst du Zugriff auf das Mikrofon und die lokale Spracherkennung in deiner Systemsprache. Im Live-Modus verwenden lokale Befehle chinesische Verben. Die Texterkennung unterstützt vereinfachtes Chinesisch und Englisch.
 
-Lokale Befehle funktionieren offline. Für ein Bildverarbeitungsmodell wählst du **实时协作 → 流式视觉模型** und gibst die vollständige URL für Chat Completions, den Modellnamen und bei Bedarf ein Token ein. Prüfe vor dem Klick auf **同意发送这一张** die Zieladresse und das Bild des gesamten Hauptbildschirms. Der Dienst erhält dieses Bild, deinen Auftrag und den Aktionsverlauf, der eingegebenen Text enthalten kann. Jedes Bild und jede Aktion bestätigst du einzeln.
+Lokale Befehle funktionieren offline. Für ein Bildverarbeitungsmodell wählst du **Live → Bildstream** und gibst die vollständige URL für Chat Completions, den Modellnamen und bei Bedarf ein Token ein. Prüfe vor dem Klick auf **Dieses Bild senden** die Zieladresse und das Bild des gesamten Hauptbildschirms. Der Dienst erhält dieses Bild, deinen Auftrag und den Aktionsverlauf, der eingegebenen Text enthalten kann. Jedes Bild und jede Aktion bestätigst du einzeln.
 
 ## Reaktionszeit beim Klick auf das blaue Feld
 

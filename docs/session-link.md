@@ -4,8 +4,8 @@ The Mac app can run by itself. It can also open a local conversation selected in
 
 ## In the floating bar
 
-1. Open **连接 Agent** and choose Codex or Claude Code. The app lists that agent’s local sessions automatically. An existing connection also has a **选会话** shortcut. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
-2. Check the project, timestamp and ID suffix. Hover over the title for the full identity. Choose **继续** and check the ID on the bar. Use **新建语音会话** for a separate conversation.
+1. Open **Connect agent** and choose Codex or Claude Code. The app lists that agent’s local sessions automatically. An existing connection also has a **Choose session** shortcut. The latest 60 eligible sessions can be filtered by title, project or ID. Paste a complete native UUID and press Return to look up an older record.
+2. Check the project, timestamp and ID suffix. Hover over the title for the full identity. Choose **Resume** and check the ID on the bar. Use **New voice session** for a separate conversation.
 3. Finish any ongoing work in the original client first. Start the microphone. Speak normally. After a pause, the transcript goes to that agent under its existing login, and the resumed conversation may retain the transcript, replies and tool results. Local shortcuts such as opening the browser run on the Mac without a model round trip. Background noise is filtered locally. Nearby speech can still trigger actions. Say “stop” or click the microphone to end the session.
 4. Grant screen and input access separately when needed. Screens can include the entire main display. Stop with the microphone button, Stop or Escape. Stop ends the voice process and revokes its grant. It cannot undo a completed input. Refresh the selection after the transcript changes.
 

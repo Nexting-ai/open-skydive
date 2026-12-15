@@ -191,7 +191,7 @@ import SwiftUI
         } else if settings.brain == .agent {
             if drafting || (settings.voiceRoute == nil && settings.directory.focus?.voiceTicket != nil) { agentMic() }
             else if let voiceRoute { converse(voiceRoute) }
-            else { notice = "请先在 Agent 页选择一条会话。" }
+            else { notice = L("Choose a session in Agents first.") }
         } else if !loop.active {
             begin(mic: true)
         } else if session.conversation?.state != .connecting {
@@ -335,7 +335,7 @@ struct BarSurface: View {
                             Text(route.name).fontWeight(.semibold)
                             Text(route.label).foregroundStyle(.secondary)
                             Spacer()
-                            Text(session.voice.echoCancellation ? "已开启回声消除" : "建议使用耳机")
+                            Text(session.voice.echoCancellation ? L("Echo cancellation on") : L("Headphones recommended"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }.lineLimit(1)
                         Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? L("Preparing microphone…") : session.voice.hint) : bar.talk.heard)

@@ -14,7 +14,7 @@ public struct Scene: Sendable {
     private let pixels: [UInt8]
 
     public init(_ pixels: [UInt8]) throws {
-        guard pixels.count == Self.width * Self.height else { throw AssistantError("画面校验数据不完整。") }
+        guard pixels.count == Self.width * Self.height else { throw AssistantError(L("Incomplete screen validation data.")) }
         self.pixels = pixels
     }
 
@@ -51,7 +51,7 @@ public enum LivePhase: Equatable, Sendable {
 /// or an approved input. Screen updates never grant either permission.
 @Observable @MainActor public final class LiveLoop {
     public private(set) var phase = LivePhase.off
-    public private(set) var message = "尚未开始"
+    public private(set) var message = L("Not started")
     public private(set) var goal = ""
     public private(set) var draft = ""
     public private(set) var proposal: Action?
@@ -98,7 +98,7 @@ public enum LivePhase: Equatable, Sendable {
         frames = 0
         emitted = 0
         phase = .ready
-        message = "正在等待主屏画面…"
+        message = L("Waiting for the main display…")
     }
 
     func useContinuousModel() {
@@ -172,7 +172,7 @@ public enum LivePhase: Equatable, Sendable {
         onInvalidate?()
     }
 
-    public func stop(_ reason: String = "已停止。已发送的内容和输入无法撤回。") {
+    public func stop(_ reason: String = L("Stopped. Sent data and input cannot be recalled.")) {
         onDisconnect?()
         onDisconnect = nil
         invalidate()
@@ -210,18 +210,18 @@ public enum LivePhase: Equatable, Sendable {
         if let old = latest {
             guard old.frame.displayID == sample.frame.displayID, old.frame.bounds == sample.frame.bounds,
                   old.frame.targetPID == sample.frame.targetPID else {
-                stop("显示器或绑定的应用发生变化，已停止。")
+                stop(L("Display or target app changed. Stopped."))
                 return
             }
             guard sample.frame.capturedAt >= old.frame.capturedAt else { return }
         }
         latest = sample
         frames += 1
-        if frames == 1 && onFeedback == nil { message = "已连接主屏，可输入或说出指令。" }
+        if frames == 1 && onFeedback == nil { message = L("Display connected. Type or speak a command.") }
         if phase == .observing {
             checkFeedback()
         } else if phase == .proposed || phase == .streaming || (phase == .ready && proposal != nil) {
-            if changed(near: proposal) { resetTurn("画面发生变化，旧建议已作废。请重新提交。") }
+            if changed(near: proposal) { resetTurn(L("Screen changed. Suggestion expired. Submit again.")) }
         }
     }
 
@@ -254,7 +254,7 @@ public enum LivePhase: Equatable, Sendable {
     public func interrupt() {
         guard active else { return }
         let partial = phase == .executing
-        resetTurn(partial ? "已中断，部分输入可能已发出。" : "已放弃旧指令，等待新指令。")
+        resetTurn(partial ? L("Interrupted. Some input may have been sent.") : L("Previous command discarded. Ready for a new one."))
         goal = ""
         currentActions = []
         if onFeedback == nil { history = [] }
@@ -290,9 +290,9 @@ public enum LivePhase: Equatable, Sendable {
         let next = words.trimmingCharacters(in: .whitespacesAndNewlines)
         if ["停止", "stop", "取消"].contains(next.lowercased()) { stop(); return }
         interrupt()
-        guard !next.isEmpty, next.utf16.count <= 1000 else { message = "请输入 1–1000 个 UTF-16 单元的指令。"; return }
+        guard !next.isEmpty, next.utf16.count <= 1000 else { message = L("Enter a command of 1–1000 UTF-16 units."); return }
         goal = next
-        guard let latest else { message = "首帧尚未到达，请稍后重试。"; return }
+        guard let latest else { message = L("First frame not ready. Retry shortly."); return }
         if remote {
             freeze(latest)
         } else {
@@ -313,25 +313,25 @@ public enum LivePhase: Equatable, Sendable {
             }
             let pointOnly = goal.hasPrefix("指向")
             guard pointOnly || goal.hasPrefix("点击") else {
-                throw AssistantError("本机支持「指向 文件」「点击 搜索」「输入 你好」。其他任务可切换到模型。")
+                throw AssistantError(L("Local commands include “指向 File”, “点击 Search” and “输入 Hello”. Use a model for other tasks."))
             }
             let label = String(goal.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            guard !label.isEmpty else { throw AssistantError("请说出目标文字。") }
+            guard !label.isEmpty else { throw AssistantError(L("Say the target text.")) }
             guard let recognized, !latest.scene.differs(from: recognized.scene) else {
                 waitingForText = true
-                message = "正在本机定位「\(label)」…"
+                message = L("Finding “%@” locally…", label)
                 return
             }
             let matches = TextRegion.matching(label, in: regions)
             guard matches.count == 1, let match = matches.first else {
-                throw AssistantError(matches.isEmpty ? "没有找到「\(label)」，请换词或重试。" : "匹配了多处，请给出更具体的目标。")
+                throw AssistantError(matches.isEmpty ? L("“%@” not found. Retry or change the text.", label) : L("Multiple matches. Be more specific."))
             }
             let position = try Position(x: match.box.midX, y: 1 - match.box.midY)
             frozen = recognized
             guard !changed(near: .click(position)) else {
                 frozen = nil
                 waitingForText = true
-                message = "目标位置有变化，正在重新定位…"
+                message = L("Target moved. Locating again…")
                 return
             }
             // Use the newest still-matching pixels for confirmation.
@@ -339,7 +339,7 @@ public enum LivePhase: Equatable, Sendable {
             if pointOnly {
                 proposal = .click(position)
                 phase = .ready
-                message = "已标出「\(label)」，仅指向。"
+                message = L("Highlighted “%@”. Point only.", label)
             } else {
                 propose(.click(position))
             }
@@ -350,7 +350,7 @@ public enum LivePhase: Equatable, Sendable {
         frozen = sample
         proposal = nil
         phase = .consent
-        message = "已冻结本张画面。新画面只在本机处理。"
+        message = L("Frame frozen. New frames stay local.")
     }
 
     public func refresh() {
@@ -368,14 +368,14 @@ public enum LivePhase: Equatable, Sendable {
 
     public func sendFrozen() {
         guard phase == .consent, let frozen, let planner else { return }
-        guard !changed(near: nil) else { resetTurn("画面已变化，请刷新预览后再发送。"); return }
+        guard !changed(near: nil) else { resetTurn(L("Screen changed. Refresh before sending.")); return }
         let token = generation
         let input = PlannerInput(goal: goal, frame: frozen.frame, history: history)
         draft = ""
         firstDeltaMS = nil
         completionMS = nil
         phase = .streaming
-        message = "正在等待流式回复…"
+        message = L("Waiting for a streaming response…")
         worker = Task { [weak self] in
             let start = ContinuousClock.now
             do {
@@ -399,7 +399,7 @@ public enum LivePhase: Equatable, Sendable {
         guard token == generation, phase == .streaming, !fragment.isEmpty else { return }
         if firstDeltaMS == nil { firstDeltaMS = Self.elapsed(since: start) }
         draft = String((draft + fragment).prefix(512))
-        message = "模型正在生成建议，尚不可执行。"
+        message = L("Model still generating. Cannot act yet.")
     }
 
     private func propose(_ action: Action) {
@@ -407,13 +407,13 @@ public enum LivePhase: Equatable, Sendable {
             proposal = nil
             frozen = nil
             phase = .ready
-            message = "模型报告结束：\(text)"
+            message = L("Model finished · %@", text)
             return
         }
-        guard !changed(near: action) else { resetTurn("目标已变，建议已作废。"); return }
+        guard !changed(near: action) else { resetTurn(L("Target changed. Suggestion expired.")); return }
         proposal = action
         phase = .proposed
-        message = live ? "请核对目标和动作，确认后只执行一次。" : "仅预览，未发出任何输入。"
+        message = live ? L("Check target and action. Approve to run once.") : L("Preview only. No input sent.")
     }
 
     public func approve() {
@@ -422,34 +422,34 @@ public enum LivePhase: Equatable, Sendable {
             resetTurn("目标应用已切到后台。回到目标后再说新指令，会话保持连接。")
             return
         }
-        guard emitted < TaskLoop.maxActions else { stop("已达到本轮操作上限。"); return }
+        guard emitted < TaskLoop.maxActions else { stop(L("Action limit reached.")); return }
         do { try frozen.frame.requireFresh() } catch { resetTurn(error.localizedDescription); return }
-        guard !changed(near: proposal) else { resetTurn("画面已变化，请重新定位。"); return }
+        guard !changed(near: proposal) else { resetTurn(L("Screen changed. Locate again.")); return }
         let token = generation
         phase = .executing
         actionStarted = .now
         emitted += 1
-        message = "正在执行，可随时停止或改口。"
+        message = L("Running. Stop or revise anytime.")
         worker = Task { [weak self] in
             guard let self, token == self.generation else { return }
             do {
                 try await self.device.performLive(proposal, on: frozen.frame) { [weak self] in
                     guard let self, self.generation == token, self.phase == .executing else { throw CancellationError() }
                     if case .click = proposal, self.changed(near: proposal) {
-                        throw AssistantError("点击目标已变化，已中止。")
+                        throw AssistantError(L("Click target changed. Canceled."))
                     }
                 }
                 guard token == self.generation else { return }
                 self.history.append(proposal)
                 if self.emitted >= TaskLoop.maxActions {
-                    self.stop("已发出第 6 步，协作已结束。请核对实际结果。")
+                    self.stop(L("Step 6 sent. Session ended. Verify the result."))
                     return
                 }
                 self.proposal = nil
                 self.phase = .observing
                 // A frame sampled during partial typing cannot authorize the next step.
                 if self.automatic, case .type = proposal { self.actionStarted = .now }
-                self.message = "已发出输入，等待屏幕反馈…"
+                self.message = L("Input sent. Waiting for screen update…")
                 self.checkFeedback()
                 guard self.phase == .observing else { return }
                 if self.automatic, let refresh = self.refreshAfterInput {
@@ -462,7 +462,7 @@ public enum LivePhase: Equatable, Sendable {
                 guard token == self.generation, self.phase == .observing else { return }
                 self.phase = .ready
                 self.frozen = nil
-                self.message = "未检测到明显变化，请自行核对，未自动重试。"
+                self.message = L("No visible change. Check manually. No automatic retry.")
             } catch {
                 guard token == self.generation else { return }
                 self.stop(error.localizedDescription)
@@ -475,7 +475,7 @@ public enum LivePhase: Equatable, Sendable {
               let frozen, latest.frame.jpeg != frozen.frame.jpeg else { return }
         phase = .ready
         self.frozen = nil
-        message = "输入已发出，屏幕有更新，请核对结果。"
+        message = L("Input sent. Screen changed. Verify the result.")
         if let onFeedback, let last = history.last {
             onFeedback(last)
         } else if remote && emitted < TaskLoop.maxActions {

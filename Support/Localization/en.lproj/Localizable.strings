@@ -485,3 +485,15 @@
 "指向 Search · Highlight text" = "指向 Search · Highlight text";
 "点击 Search · Click one unique match" = "点击 Search · Click one unique match";
 "输入 Hello · Type in the focused field" = "输入 Hello · Type in the focused field";
+"Choose a session in Agents first." = "Choose a session in Agents first.";
+"Echo cancellation on" = "Echo cancellation on";
+"Headphones recommended" = "Headphones recommended";
+"Auto · Physical devices only" = "Auto · Physical devices only";
+" · Virtual input" = " · Virtual input";
+"Uses the selected agent’s quota. Nearby voices may also be heard." = "Uses the selected agent’s quota. Nearby voices may also be heard.";
+"Open Settings" = "Open Settings";
+"Check %@" = "Check %@";
+"Choose session" = "Choose session";
+"Resume local session" = "Resume local session";
+"Resume" = "Resume";
+"The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation.";

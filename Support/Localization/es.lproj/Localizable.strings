@@ -485,3 +485,15 @@
 "指向 Search · Highlight text" = "指向 Search · Resaltar texto";
 "点击 Search · Click one unique match" = "点击 Search · Pulsar si hay una sola coincidencia";
 "输入 Hello · Type in the focused field" = "输入 Hello · Escribir en el campo activo";
+"Choose a session in Agents first." = "Selecciona una sesión en Agentes.";
+"Echo cancellation on" = "Cancelación de eco activada";
+"Headphones recommended" = "Se recomienda usar auriculares";
+"Auto · Physical devices only" = "Auto · Solo dispositivos físicos";
+" · Virtual input" = " · Entrada virtual";
+"Uses the selected agent’s quota. Nearby voices may also be heard." = "Usa la cuota del agente elegido. Puede captar voces cercanas.";
+"Open Settings" = "Abrir ajustes";
+"Check %@" = "Comprobar %@";
+"Choose session" = "Elegir sesión";
+"Resume local session" = "Retomar sesión local";
+"Resume" = "Reanudar";
+"The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "La lista se lee en este Mac. Espera a que termine la tarea original. Los mensajes y respuestas se guardan en el chat elegido.";

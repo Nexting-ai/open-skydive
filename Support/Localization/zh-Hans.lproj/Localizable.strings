@@ -485,3 +485,15 @@
 "指向 Search · Highlight text" = "指向 搜索　只在屏幕上圈出文字";
 "点击 Search · Click one unique match" = "点击 搜索　只匹配唯一目标";
 "输入 Hello · Type in the focused field" = "输入 你好　在已选文本框里打字";
+"Choose a session in Agents first." = "请先在 Agent 页选择一条会话。";
+"Echo cancellation on" = "已开启回声消除";
+"Headphones recommended" = "建议使用耳机";
+"Auto · Physical devices only" = "自动 · 仅物理设备";
+" · Virtual input" = " · 虚拟输入";
+"Uses the selected agent’s quota. Nearby voices may also be heard." = "使用所选 Agent 的额度。旁人靠近麦克风时也可能被听到。";
+"Open Settings" = "前往设置";
+"Check %@" = "检查%@";
+"Choose session" = "选会话";
+"Resume local session" = "继续本机会话";
+"Resume" = "继续";
+"The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation." = "列表只在本机读取。开麦后，文字和回复会写入原会话。请先等原任务结束。";

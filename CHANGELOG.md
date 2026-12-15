@@ -1,0 +1,24 @@
+# OpenSkydive releases
+
+## 0.7.4
+
+This source release brings the floating bar, local conversation picker, continuous speech and localized workspace together on macOS. [Build and run](README.md#quick-start) · [中文使用指南](docs/GUIDE.zh-CN.md)
+
+- **Resume a conversation.** Choose an idle local Codex or Claude Code session, or start a separate voice session. The picker checks the original session ID again when you connect. Avoid using both clients at the same time.
+- **Talk directly.** Tap the mic, ask a question or open an app. Pauses send the transcript automatically. Speak again to interrupt, then say “stop” or tap the mic to end. No wake phrase or per-message review is required for continuous Agent speech.
+- **Control access.** The local list and app shortcuts work without screen capture. Grant screen and input access separately to the selected agent. Closing the mic revokes its session grant. A resumed conversation can retain transcripts, replies and tool output. The optional [temporary Claude terminal](docs/agent.md#claude-code-的可选终端入口) skips Claude tool prompts. Normal voice sessions use the default permission mode.
+- **Connect other clients.** Use the [local MCP bridge or ACP voice setup](docs/agent.md). [Nexting host integration](docs/session-link.md#nexting-host-integration) accepts a local session selection. The host still needs to provide its own launch button.
+- **Language support.** The bar and workspace use eight languages, including both Chinese scripts. Some advanced settings and diagnostics remain in Chinese.
+
+### Maintenance map
+
+| Change | Start here | Local check |
+| --- | --- | --- |
+| Session discovery and identity | [LocalSession.swift](Sources/AssistantCore/LocalSession.swift) | `Support/swift-local test` |
+| Microphone filtering and interruption | [ForegroundAudio.swift](Sources/AssistantCore/ForegroundAudio.swift), [Dictation.swift](Sources/OpenSkydive/Dictation.swift), [ContinuousTurns.swift](Sources/AssistantCore/ContinuousTurns.swift) | `Support/check-handsfree` |
+| Floating bar and session access | [BarSurface.swift](Sources/OpenSkydive/BarSurface.swift), [VoiceAgent.swift](Sources/OpenSkydive/VoiceAgent.swift) | `Support/check-bar` |
+| MCP routing and cancellation | [AgentServer.swift](Sources/OpenSkydive/AgentServer.swift), [AgentSync.swift](Sources/OpenSkydive/AgentSync.swift) | `Support/check-agent` and `Support/check-sync` |
+
+Build the app first. The recorded checks used Swift 6.2 or later and macOS 26 with Mandarin speech resources. The separate [OpenSkydive Bench v0.1.0](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.1.0) contains the product and speech replay suites. The local checks use simulated clients and generated speech. They do not establish performance with live accounts or in a crowded room.
+
+**Known limit.** Filtering uses audio levels and timestamps, without speaker identification. Nearby speech can trigger a command. Very quiet speech can be missed. Use a headset in shared spaces and turn off the mic when leaving.

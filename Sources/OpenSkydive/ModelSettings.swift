@@ -602,7 +602,7 @@ struct ModelSettingsView: View {
             if !peer.busy, target == nil, page == .agent,
                let item = InstalledAgent.known.first(where: { $0.name == peer.name }),
                LocalSession.Engine(executable: item.executable) != nil {
-                Button("选会话") { copyResult = ""; target = item }
+                Button(L("Choose session")) { copyResult = ""; target = item }
             }
             if peer.busy {
                 Button(L("Revoke")) { directory.revoke(peer) }.foregroundStyle(.red)
@@ -670,8 +670,8 @@ struct ModelSettingsView: View {
             Divider()
             row(L("Microphone")) {
                 Picker(L("Microphone"), selection: $settings.deviceID) {
-                    Text("自动 · 仅物理设备").tag(UInt32(0))
-                    ForEach(microphones) { mic in Text(verbatim: mic.name + (mic.virtual ? " · 虚拟输入" : "")).tag(mic.id) }
+                    Text(L("Auto · Physical devices only")).tag(UInt32(0))
+                    ForEach(microphones) { mic in Text(verbatim: mic.name + (mic.virtual ? L(" · Virtual input") : "")).tag(mic.id) }
                     if settings.deviceID != 0 && !microphones.contains(where: { $0.id == settings.deviceID }) {
                         Text(L("Device disconnected")).tag(settings.deviceID)
                     }
@@ -700,7 +700,7 @@ struct ModelSettingsView: View {
                     Button(L("Choose agent")) { target = nil; page = .agent }
                     if settings.voiceRoute != nil { Button("恢复跟随") { settings.voiceRoute = nil } }
                 }
-                note("使用所选 Agent 的额度。旁人靠近麦克风时也可能被听到。", symbol: "info.circle")
+                note(L("Uses the selected agent’s quota. Nearby voices may also be heard."), symbol: "info.circle")
             }
         case .transcription:
             connection(speech: true)
@@ -816,7 +816,7 @@ struct ModelSettingsView: View {
                                 Text(L("Allowed")).font(.callout)
                             }.foregroundStyle(ink.opacity(0.77))
                         } else {
-                            Button("前往设置") { Task { await permission.request(); checkPermissions() } }
+                            Button(L("Open Settings")) { Task { await permission.request(); checkPermissions() } }
                                 .buttonBorderShape(.capsule).controlSize(.regular)
                                 .accessibilityLabel(L("Enable %@", permission.title))
                         }
@@ -963,7 +963,7 @@ struct DesktopPermissionButton: View {
     @State private var missing: SystemPrivacy?
 
     var body: some View {
-        Button(missing.map { "检查" + $0.title } ?? title) {
+        Button(missing.map { L("Check %@", $0.title) } ?? title) {
             guard let needed = SystemPrivacy.missing(forControl: control) else {
                 if missing == nil { action() } else { refresh() }
                 return
@@ -1022,13 +1022,13 @@ private struct SessionPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label("继续本机会话", systemImage: "bubble.left.and.bubble.right").font(.headline)
+                Label(L("Resume local session"), systemImage: "bubble.left.and.bubble.right").font(.headline)
                 Spacer()
                 Button("刷新") {
                     request = UUID()
                 }.disabled(loading)
             }
-            Text("列表只在本机读取。开麦后，文字和回复会写入原会话。请先等原任务结束。")
+            Text(L("The list stays on this Mac. Finish the original task first. Voice messages and replies go into the selected conversation."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if loading {
                 ProgressView("正在读取本机记录…").controlSize(.small)
@@ -1053,7 +1053,7 @@ private struct SessionPicker: View {
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }.help(row.id + "\n" + row.project)
                         Spacer()
-                        Button("继续") { choose(row) }.accessibilityLabel("继续 " + row.title + " " + row.code)
+                        Button(L("Resume")) { choose(row) }.accessibilityLabel(L("Resume") + " " + row.title + " " + row.code)
                     }
                 }
                 if matches.count > limit { Button("显示更多") { limit += 10 } }
