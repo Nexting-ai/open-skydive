@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "指示、変更、停止の音声入力を開始したときだけマイクを使用し、端末で認識します。";
+"NSSpeechRecognitionUsageDescription" = "ライブでは音声を区切って処理します。音声承認を有効にすると発話で操作を実行できます。画像の送信は毎回別途承認が必要です。";

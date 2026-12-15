@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Le micro sert uniquement à la dictée locale des tâches, corrections et commandes d’arrêt quand vous l’activez.";
+"NSSpeechRecognitionUsageDescription" = "Le mode direct traite des extraits vocaux. Si la confirmation vocale est active, une phrase peut exécuter l’action. Chaque capture nécessite un accord distinct.";

@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "仅在你开启听写后使用麦克风，在本机识别任务、改口或停止指令。";
+"NSSpeechRecognitionUsageDescription" = "实时协作会处理语音片段。启用语音确认后，口令可执行当前动作。发送截图仍需单独同意。";

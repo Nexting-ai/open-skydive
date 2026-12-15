@@ -35,7 +35,7 @@ final class DisplayFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         let start = ContinuousClock.now
         let source = CIImage(cvPixelBuffer: buffer)
         guard let image = context.createCGImage(source, from: source.extent) else {
-            feed.continuation.finish(throwing: AssistantError("无法读取屏幕图像。"))
+            feed.continuation.finish(throwing: AssistantError(L("Cannot read the screen image.")))
             return
         }
         publish(image, at: start)
@@ -96,7 +96,7 @@ final class DisplayFrames: NSObject, SCStreamOutput, SCStreamDelegate {
 @Observable @MainActor final class GuideSession {
     var query = "" { didSet { if running { draw() } } }
     private(set) var running = false
-    private(set) var message = "输入要找的屏幕文字，例如「文件」。"
+    private(set) var message = L("Enter screen text to find, such as “File”.")
     private(set) var milliseconds: Int?
     private(set) var count = 0
     @ObservationIgnored private var regions: [TextRegion] = []
@@ -112,15 +112,15 @@ final class DisplayFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         let hits = TextRegion.matching(query, in: regions)
         overlay.show(hits.prefix(8).map { $0.onScreen(screen) }, screen: screen)
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            message = "输入屏幕上的文字来定位。"
+            message = L("Enter the text to locate.")
         } else if hits.isEmpty {
-            message = count == 0 ? "正在读取主屏…" : "未找到匹配文字，可直接换词。"
+            message = count == 0 ? L("Reading the main display…") : L("No match. Try different text.")
         } else {
-            message = hits.count > 8 ? "匹配 \(hits.count) 处，已标出前 8 处。" : "主屏已标出 \(hits.count) 处，可继续换词。"
+            message = hits.count > 8 ? L("%@ matches. First 8 highlighted.", hits.count) : L("%@ matches highlighted. Try another query anytime.", hits.count)
         }
     }
 
-    func stop(_ text: String = "本机识别已停止，标记已清除。") {
+    func stop(_ text: String = L("Recognition stopped. Markers cleared.")) {
         guard running else { return }
         session = UUID()
         running = false
@@ -152,19 +152,19 @@ final class DisplayFrames: NSObject, SCStreamOutput, SCStreamDelegate {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard token == session else { return }
                 if count == 0 && end - ContinuousClock.now < .seconds(58) {
-                    message = "正在初始化本机文字识别，首次使用可能需要十几秒。可随时停止。"
+                    message = L("Starting local OCR. First use may take several seconds. Stop anytime.")
                 }
                 if display != CGMainDisplayID() || screen != CGDisplayBounds(display) {
-                    stop("显示器已变化，请重新开始。")
+                    stop(L("Display changed. Restart the session."))
                     return
                 }
             }
-            stop("本次 60 秒识别已结束。")
+            stop(L("Recognition ended after 60 seconds."))
         }
         worker = Task {
             do {
                 try await observe(token)
-                if session == token { stop("屏幕流已结束。") }
+                if session == token { stop(L("Screen stream ended.")) }
             } catch {
                 if session == token { stop(error.localizedDescription) }
             }
@@ -192,7 +192,7 @@ final class DisplayFrames: NSObject, SCStreamOutput, SCStreamDelegate {
             if elapsed > .milliseconds(500), source.hasNewerFrame(than: sample) {
                 overlay.hide()
                 regions = []
-                message = "画面变动过快，正在识别最新一帧…"
+                message = L("Screen changing quickly. Reading the latest frame…")
                 continue
             }
             milliseconds = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
@@ -211,7 +211,7 @@ extension DisplayFrames {
         try Task.checkCancellation()
         guard let target = content.displays.first(where: { $0.displayID == display }),
               let own = content.applications.first(where: { $0.processID == getpid() }) else {
-            throw AssistantError("无法确定主屏或排除助手窗口。")
+            throw AssistantError(L("Cannot find the main display or exclude this window."))
         }
         let filter = SCContentFilter(display: target, excludingApplications: [own], exceptingWindows: [])
         let config = SCStreamConfiguration()

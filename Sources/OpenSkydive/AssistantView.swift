@@ -16,15 +16,15 @@ struct TaskAssistantView: View {
 
     private var stage: String {
         switch loop.phase {
-        case .idle: "准备就绪"
-        case .capturing: "截取主屏"
-        case .consent: "等待发送许可"
-        case .planning: "规划中"
-        case .approval: "等待动作确认"
-        case .acting: "正在操作"
-        case .finished: "已结束"
-        case .stopped: "已停止"
-        case .failed: "任务中断"
+        case .idle: L("Ready")
+        case .capturing: L("Capturing display")
+        case .consent: L("Awaiting permission to send")
+        case .planning: L("Planning")
+        case .approval: L("Awaiting approval")
+        case .acting: L("Acting")
+        case .finished: L("Finished")
+        case .stopped: L("Stopped")
+        case .failed: L("Task interrupted")
         }
     }
 
@@ -41,14 +41,14 @@ struct TaskAssistantView: View {
                 Spacer()
                 if loop.phase.running {
                     Button(role: .destructive) { loop.stop() } label: {
-                        Label("停止  Esc", systemImage: "stop.fill")
+                        Label(L("Stop  Esc"), systemImage: "stop.fill")
                     }.buttonStyle(.borderedProminent).tint(.red)
                 } else if voice.busy {
-                    Button("结束听写") { voice.stop() }.buttonStyle(.borderedProminent)
+                    Button(L("End dictation")) { voice.stop() }.buttonStyle(.borderedProminent)
                 } else {
                     Button { error = ""; live = false; loop.previewScreen() } label: {
-                        Label("主屏预览", systemImage: "viewfinder")
-                    }.help("仅在本地截图，排除助手窗口")
+                        Label(L("Preview display"), systemImage: "viewfinder")
+                    }.help(L("Local screenshot excluding this window"))
                 }
             }.padding(.horizontal, 20).padding(.vertical, 12)
             Divider()
@@ -70,10 +70,10 @@ struct TaskAssistantView: View {
             Divider()
             if case .remote(let destination, _) = loop.mode, loop.phase == .consent {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("发送主屏截图、任务文字和已发出动作？", systemImage: "arrow.up.circle")
+                    Label(L("Send the screenshot, task and previous actions?"), systemImage: "arrow.up.circle")
                         .font(.headline)
                     Text(verbatim: destination).font(.callout).textSelection(.enabled)
-                    Text("包括主屏上的通知和其他应用内容。").font(.caption)
+                    Text(L("Includes notifications and other apps on the main display.")).font(.caption)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.vertical, 10)
@@ -88,70 +88,70 @@ struct TaskAssistantView: View {
     }
 
     private var subtitle: String {
-        if voice.busy { return "语音只在本机识别" }
+        if voice.busy { return L("Speech stays on this Mac") }
         if !loop.phase.running && loop.phase != .finished {
-            return remote ? "逐张确认发送 · 默认只预览" : "离线模拟 · 不会操作电脑"
+            return remote ? L("Approve each image · Preview by default") : L("Offline simulation · No Mac input")
         }
         switch loop.mode {
-        case .demo: return "离线模拟 · 虚拟便签"
-        case .local: return "仅本地预览"
+        case .demo: return L("Offline simulation · Virtual note")
+        case .local: return L("Local preview only")
         case .remote(_, let enabled):
-            return enabled ? "真实输入 · 已发出 \(loop.history.count) / \(TaskLoop.maxActions) 步" : "模型预览 · 不执行动作"
+            return enabled ? L("Real input · %@ / %@ steps sent", loop.history.count, TaskLoop.maxActions) : L("Model preview · No actions")
         }
     }
 
     @ViewBuilder private var editor: some View {
-        Picker("工作模式", selection: $remote) {
-            Text("离线模拟").tag(false)
-            Text("视觉模型").tag(true)
+        Picker(L("Mode"), selection: $remote) {
+            Text(L("Offline simulation")).tag(false)
+            Text(L("Vision model")).tag(true)
         }.labelsHidden().pickerStyle(.segmented).disabled(voice.busy)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(remote ? "描述任务" : "想在便签上写什么？").font(.headline)
+                Text(remote ? L("Describe the task") : L("What should the note say?")).font(.headline)
                 Spacer()
                 Button {
                     error = ""
                     voice.busy ? voice.stop() : voice.start()
                 } label: {
-                    Label(voice.busy ? "结束" : "听写", systemImage: voice.busy ? "stop.circle.fill" : "mic")
+                    Label(voice.busy ? L("End") : L("Dictate"), systemImage: voice.busy ? "stop.circle.fill" : "mic")
                 }.buttonStyle(.borderless)
             }
-            TextField(remote ? "例如：找到搜索框并点击" : "例如：周六早上去海边散步", text: $voice.text, axis: .vertical)
+            TextField(remote ? L("Find the search field and click it") : L("Walk by the sea on Saturday morning"), text: $voice.text, axis: .vertical)
                 .lineLimit(3...6).font(.body).textFieldStyle(.plain).disabled(voice.busy)
             if !voice.hint.isEmpty { Text(voice.hint).font(.callout).foregroundStyle(.secondary) }
         }.padding(14).background(.background, in: RoundedRectangle(cornerRadius: 12))
         if remote {
             VStack(alignment: .leading, spacing: 9) {
-                Text("Chat Completions 接口").font(.headline)
+                Text(L("Chat Completions endpoint")).font(.headline)
                 TextField("https://…/v1/chat/completions", text: $endpoint)
                 HStack {
-                    TextField("视觉模型名称", text: $model)
-                    SecureField("令牌（可选）", text: $token)
+                    TextField(L("Vision model name"), text: $model)
+                    SecureField(L("Optional token"), text: $token)
                 }
-                Text("仅在本次打开期间保留。请核实服务地址。").font(.caption).foregroundStyle(.secondary)
+                Text(L("Kept for this session only. Check the server address.")).font(.caption).foregroundStyle(.secondary)
             }.textFieldStyle(.roundedBorder)
-            Toggle("为本次任务启用真实输入，每步都需确认", isOn: $live).toggleStyle(.checkbox)
+            Toggle(L("Enable real input for this task. Confirm every step."), isOn: $live).toggleStyle(.checkbox)
             if live {
-                Text("请先打开目标应用。点击和打字可能改变数据，请勿用于敏感操作。")
+                Text(L("Open the target app first. Clicks and typing can change data. Avoid sensitive tasks."))
                     .font(.callout).foregroundStyle(.orange)
             }
         } else {
             note
-            Text("模拟器会点击虚拟便签，再写下你的原文。无需联网、录屏或辅助功能权限。")
+            Text(L("The simulator types into a virtual note. No network, screen capture or Accessibility access needed."))
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private var note: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("虚拟便签", systemImage: "note.text").font(.caption.bold()).foregroundStyle(.secondary)
+            Label(L("Virtual note"), systemImage: "note.text").font(.caption.bold()).foregroundStyle(.secondary)
             ZStack {
                 if case .type(let value) = loop.history.last, loop.mode == .demo {
                     Text(value).font(.title3).textSelection(.enabled)
                 } else if loop.history.count == 1 && loop.mode == .demo {
-                    Label("已选中输入区", systemImage: "cursorarrow.click.2").foregroundStyle(accent)
+                    Label(L("Field selected"), systemImage: "cursorarrow.click.2").foregroundStyle(accent)
                 } else {
-                    Text("等待输入").foregroundStyle(.secondary)
+                    Text(L("Awaiting input")).foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity, minHeight: 65)
         }.padding(14).background(.yellow.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
@@ -164,9 +164,9 @@ struct TaskAssistantView: View {
         if loop.mode == .demo { note }
         if let frame = loop.frame, let image = NSImage(data: frame.jpeg) {
             HStack {
-                Label("主显示器 · 已排除助手", systemImage: "display").font(.caption)
+                Label(L("Main display · Assistant excluded"), systemImage: "display").font(.caption)
                 Spacer()
-                Button(zoom ? "适合窗口" : "放大检查") { zoom.toggle() }
+                Button(zoom ? L("Fit to window") : L("Zoom in")) { zoom.toggle() }
             }
             let preview = Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
                 .overlay {
@@ -187,19 +187,19 @@ struct TaskAssistantView: View {
             }
         }
         if !loop.history.isEmpty {
-            DisclosureGroup("已发出动作（\(loop.history.count)）") {
+            DisclosureGroup(L("Sent actions (%@)", loop.history.count)) {
                 ForEach(loop.history.indices, id: \.self) { i in
-                    Text("\(i + 1). \(loop.history[i].description)").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(i + 1). \(loop.history[i].displayText)").frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
         if case .remote(_, let live) = loop.mode {
             if let action = loop.proposal {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("模型建议").font(.caption.bold()).foregroundStyle(.secondary)
-                    Text(action.description).font(.headline).textSelection(.enabled)
+                    Text(L("Model suggestion")).font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(action.displayText).font(.headline).textSelection(.enabled)
                     if live {
-                        Text("截图 30 秒后失效。将尝试激活「\(loop.frame?.targetName ?? "未知应用")」。点击按屏幕位置执行，输入发往焦点所在处。")
+                        Text(L("Screenshot expires in 30 s. Activating “%@”. Clicks use screen coordinates. Typing goes to the focused field.", loop.frame?.targetName ?? L("Unknown app")))
                     }
                 }.padding(12).background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }
@@ -216,20 +216,20 @@ struct TaskAssistantView: View {
         switch loop.phase {
         case .idle, .failed, .stopped:
             Spacer()
-            Button(remote ? "截图并检查" : "开始模拟", action: start)
+            Button(remote ? L("Capture and review") : L("Start simulation"), action: start)
                 .disabled(voice.busy || voice.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.borderedProminent)
         case .consent, .approval:
-            Button("重新截图") { loop.recapture() }
+            Button(L("Capture again")) { loop.recapture() }
             Spacer()
             if loop.phase == .consent {
-                Button("同意发送这一张") { loop.consentToSend() }.buttonStyle(.borderedProminent)
+                Button(L("Send this image only")) { loop.consentToSend() }.buttonStyle(.borderedProminent)
             } else {
-                Button("确认执行这一步") { loop.approveAction() }.buttonStyle(.borderedProminent).tint(.orange)
+                Button(L("Approve this step")) { loop.approveAction() }.buttonStyle(.borderedProminent).tint(.orange)
             }
         case .finished:
             Spacer()
-            Button("返回编辑") { loop.reset() }.buttonStyle(.borderedProminent)
+            Button(L("Back to editing")) { loop.reset() }.buttonStyle(.borderedProminent)
         default:
             ProgressView().controlSize(.small)
             Text(stage).foregroundStyle(.secondary)

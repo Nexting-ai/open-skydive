@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "The microphone is used only when you start on-device dictation for tasks, corrections and stop commands.";
+"NSSpeechRecognitionUsageDescription" = "Live processes speech segments. With voice approval enabled, a phrase can execute the current action. Each screenshot still requires separate consent.";

@@ -13,11 +13,11 @@ struct WorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("工作区", selection: $tab) {
-                Text("实时演练").tag(0)
-                Text("实时协作").tag(3)
-                Text("本机指路").tag(1)
-                Text("任务助手").tag(2)
+            Picker(L("Workspace"), selection: $tab) {
+                Text(L("Practice")).tag(0)
+                Text(L("Live")).tag(3)
+                Text(L("Find text")).tag(1)
+                Text(L("Tasks")).tag(2)
             }.pickerStyle(.segmented).labelsHidden()
                 .padding(.horizontal, 20).padding(.vertical, 10)
                 .disabled(loop.phase.running || voice.busy || practiceVoice.busy)
@@ -54,19 +54,24 @@ private struct PracticeView: View {
     @Bindable var voice: Dictation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var editing: Bool
-    private let examples = ["指向待办", "点击待办", "点击专注", "输入 今天想去海边散步，回家之前记得买牛奶和面包。"]
+    private let examples = [
+        (title: L("Point to task"), command: "point to todo"),
+        (title: L("Click task"), command: "click todo"),
+        (title: L("Click Focus"), command: "click focus"),
+        (title: L("Write a long note"), command: "type " + L("Take a walk by the sea today and pick up milk and bread on the way home."))
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("虚拟桌面", systemImage: "rectangle.on.rectangle").font(.headline)
-                Text("离线 · 无系统输入").font(.caption).foregroundStyle(.secondary)
+                Label(L("Virtual desktop"), systemImage: "rectangle.on.rectangle").font(.headline)
+                Text(L("Offline · No Mac input")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if lab.running {
-                    Button("停止  Esc", role: .destructive) { lab.stop() }
+                    Button(L("Stop  Esc"), role: .destructive) { lab.stop() }
                         .buttonStyle(.borderedProminent).tint(.red)
                 } else {
-                    Button("重置") { lab.reset(); voice.text = "" }.disabled(voice.busy)
+                    Button(L("Reset")) { lab.reset(); voice.text = "" }.disabled(voice.busy)
                 }
             }
             ScrollView {
@@ -74,14 +79,14 @@ private struct PracticeView: View {
                     desktop
                     Text(lab.message).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2)) {
                         ForEach(examples.indices, id: \.self) { index in
-                            Button(index == 3 ? "写长便签" : examples[index]) {
-                                lab.submit(examples[index])
+                            Button(examples[index].title) {
+                                lab.submit(examples[index].command)
                             }.controlSize(.small)
                         }
                     }.disabled(voice.busy)
-                    Text("试试先写长便签，在打字时点「点击专注」。助手会立刻改做新任务。")
+                    Text(L("Start a long note, then click Focus while it types to switch tasks."))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -97,13 +102,13 @@ private struct PracticeView: View {
                 } label: {
                     Image(systemName: voice.busy ? "stop.circle.fill" : "mic.fill")
                         .font(.title3).foregroundStyle(voice.busy ? Color.red : Color.secondary)
-                }.buttonStyle(.plain).help(voice.busy ? "结束听写" : "本机听写")
-                TextField("输入指令，如「点击待办」", text: $voice.text)
+                }.buttonStyle(.plain).help(voice.busy ? L("End dictation") : L("On-device dictation"))
+                TextField(L("Try “click todo”"), text: $voice.text)
                     .textFieldStyle(.plain).focused($editing).onSubmit(run).disabled(voice.busy)
                 Button(action: run) {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 26))
                 }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    .disabled(voice.text.isEmpty || voice.busy).help("在虚拟桌面运行")
+                    .disabled(voice.text.isEmpty || voice.busy).help(L("Run on the virtual desktop"))
             }.padding(12).background(.background, in: RoundedRectangle(cornerRadius: 15))
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(.secondary.opacity(0.22)))
         }.padding(20).onAppear { editing = true }
@@ -120,17 +125,17 @@ private struct PracticeView: View {
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "paperplane.fill")
-                Text("我的工作台").font(.headline)
+                Text(L("My desk")).font(.headline)
                 Spacer()
-                Text(lab.todoDone ? "待办  1 / 1" : "待办  0 / 1").monospacedDigit().font(.caption)
+                Text(lab.todoDone ? L("Task  1 / 1") : L("Task  0 / 1")).monospacedDigit().font(.caption)
             }.foregroundStyle(.white).padding(.bottom, 14)
             VStack(spacing: 8) {
                 tile(.note, icon: "note.text", color: .orange,
-                     value: lab.note.isEmpty ? "还没有内容" : lab.note)
+                     value: lab.note.isEmpty ? L("Empty note") : lab.note)
                 tile(.todo, icon: lab.todoDone ? "checkmark.circle.fill" : "circle", color: .teal,
-                     value: lab.todoDone ? "已完成 · 整理桌面" : "整理桌面")
+                     value: lab.todoDone ? L("Done · Tidy the desk") : L("Tidy the desk"))
                 tile(.focus, icon: lab.focusOn ? "moon.fill" : "moon", color: .indigo,
-                     value: lab.focusOn ? "已开启" : "已关闭")
+                     value: lab.focusOn ? L("On") : L("Off"))
             }.overlay(alignment: .topTrailing) {
                 if lab.pointer != nil {
                     Image(systemName: "cursorarrow").font(.system(size: 23, weight: .bold))
@@ -152,7 +157,7 @@ private struct PracticeView: View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.title2).foregroundStyle(color).frame(width: 27)
             VStack(alignment: .leading, spacing: 3) {
-                Text(target.rawValue).font(.caption.bold()).foregroundStyle(.secondary)
+                Text(target.displayName).font(.caption.bold()).foregroundStyle(.secondary)
                 Text(value).lineLimit(2).truncationMode(.head)
             }
             Spacer(minLength: 42)
@@ -169,32 +174,32 @@ private struct GuideView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Label(guide.running ? "正在本机识别主屏" : "在屏幕上找文字", systemImage: "text.viewfinder")
+                Label(guide.running ? L("Reading the main display locally") : L("Find text on screen"), systemImage: "text.viewfinder")
                     .font(.headline)
                 Spacer()
                 if guide.running {
-                    Button("停止  Esc", role: .destructive) { guide.stop() }
+                    Button(L("Stop  Esc"), role: .destructive) { guide.stop() }
                         .buttonStyle(.borderedProminent).tint(.red)
                 }
             }
-            TextField("输入要标记的文字", text: $guide.query)
+            TextField(L("Text to highlight"), text: $guide.query)
                 .controlSize(.large).textFieldStyle(.roundedBorder)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(guide.message).font(.body).fixedSize(horizontal: false, vertical: true)
                     if let time = guide.milliseconds {
-                        Text("已识别 \(guide.count) 帧 · 最近一帧处理耗时 \(time) ms")
+                        Text(L("Frames %@ · Latest %@ ms", guide.count, time))
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     Divider()
-                    Label("最多连续读取主屏 60 秒。使用 Apple Vision 在本机识别中英文，排除助手窗口。", systemImage: "display")
-                    Label("屏幕画面和文字不上传，不点击、不打字。橙色框不会挡住鼠标。", systemImage: "lock")
-                    Label("可随时改词。切走此页会停止识别并清除标记。", systemImage: "rectangle.dashed")
+                    Label(L("Apple Vision reads Chinese and English locally for up to 60 seconds, excluding this window."), systemImage: "display")
+                    Label(L("No uploads, clicks or typing. The orange markers let clicks through."), systemImage: "lock")
+                    Label(L("Change the query anytime. Leaving this tab stops recognition and clears markers."), systemImage: "rectangle.dashed")
                 }.frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !guide.running {
-                Button("同意在本机连续识别主屏") { guide.start() }
+                Button(L("Allow continuous local reading of the main display")) { guide.start() }
                     .controlSize(.large).buttonStyle(.borderedProminent)
                     .disabled(guide.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

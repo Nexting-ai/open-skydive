@@ -57,12 +57,12 @@ private final class AudioSink: @unchecked Sendable {
         guard !busy else { return }
         busy = true
         prefix = text
-        hint = "正在检查本机听写和麦克风权限…"
+        hint = L("Checking dictation and microphone permissions…")
         let id = generation
         Task {
             do {
                 guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil else {
-                    throw AssistantError("请从构建好的 OpenSkydive.app 启动，命令行裸程序不支持听写。")
+                    throw AssistantError(L("Open OpenSkydive.app to dictate. The command line cannot use dictation."))
                 }
                 let status = await withCheckedContinuation { continuation in
                     SFSpeechRecognizer.requestAuthorization { @Sendable status in
@@ -71,22 +71,22 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 guard id == generation else { return }
                 guard status == .authorized else {
-                    throw AssistantError("请在「系统设置 → 隐私与安全性 → 语音识别」允许 OpenSkydive。")
+                    throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Speech Recognition."))
                 }
                 guard let recognizer = SFSpeechRecognizer(locale: .current),
                       recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-                    throw AssistantError("系统当前语言的本机识别不可用，请改用文字输入。")
+                    throw AssistantError(L("On-device recognition unavailable for this language. Use the keyboard."))
                 }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
                 guard id == generation else { return }
                 guard granted else {
-                    throw AssistantError("请在「系统设置 → 隐私与安全性 → 麦克风」允许 OpenSkydive。")
+                    throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Microphone."))
                 }
                 let engine = AVAudioEngine()
                 let node = engine.inputNode
                 let format = node.outputFormat(forBus: 0)
                 guard format.sampleRate > 0, format.channelCount > 0 else {
-                    throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
+                    throw AssistantError(L("No microphone. Check your input device."))
                 }
                 self.recognizer = recognizer
                 self.engine = engine
@@ -102,7 +102,7 @@ private final class AudioSink: @unchecked Sendable {
                         guard let owner, owner.generation == id else { return }
                         if failed {
                             owner.stop()
-                            owner.hint = "本机识别中断，请重试或使用文字输入。"
+                            owner.hint = L("Recognition interrupted. Retry or type.")
                             return
                         }
                         if let phrase {
@@ -117,7 +117,7 @@ private final class AudioSink: @unchecked Sendable {
                 }
                 engine.prepare()
                 try engine.start()
-                hint = turns == nil ? "正在本机听写，结束后可编辑文字。" : "正在本机听写，说「停止」可结束。"
+                hint = turns == nil ? L("Dictating locally. Edit when finished.") : L("Dictating locally. Say “stop” to end.")
             } catch {
                 guard generation == id else { return }
                 stop()

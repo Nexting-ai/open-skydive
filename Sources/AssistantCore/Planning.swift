@@ -13,7 +13,7 @@ public struct Position: Equatable, Sendable {
 
     public init(x: Double, y: Double) throws {
         guard (0...1).contains(x), (0...1).contains(y) else {
-            throw AssistantError("点击坐标超出图片范围。")
+            throw AssistantError(L("Click outside image."))
         }
         self.x = x
         self.y = y
@@ -22,7 +22,7 @@ public struct Position: Equatable, Sendable {
     public func point(in display: CGRect) throws -> CGPoint {
         guard !display.isInfinite, !display.isNull, display.width >= 1, display.height >= 1,
               display.origin.x.isFinite, display.origin.y.isFinite else {
-            throw AssistantError("显示器尺寸无效，请重新截图。")
+            throw AssistantError(L("Invalid screen size. Capture again."))
         }
         return CGPoint(x: display.minX + min(floor(display.width * x), display.width - 1),
                        y: display.minY + min(floor(display.height * y), display.height - 1))
@@ -40,7 +40,7 @@ public enum Action: Equatable, Sendable {
             guard !value.isEmpty, value.utf16.count <= 120,
                   value.rangeOfCharacter(from: forbidden) == nil,
                   value.allSatisfy({ $0.utf16.count <= 20 }) else {
-                throw AssistantError("只允许输入 1–120 个 UTF-16 单元的单行文本，不能包含控制字符或超长组合字符。")
+                throw AssistantError(L("Enter one line of 1–120 UTF-16 units without control characters or oversized character clusters."))
             }
         }
     }
@@ -54,23 +54,23 @@ public enum Action: Equatable, Sendable {
         let data = Data(content.utf8)
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AssistantError("模型未返回单个 JSON 动作。请检查模型是否支持视觉和结构化输出。")
+            throw AssistantError(L("Expected one JSON action. Check vision and structured output support."))
         }
         let keys = Set(object.keys)
         let result: Action
         switch reply.action {
         case "click" where keys == ["action", "x", "y"]:
-            guard let x = reply.x, let y = reply.y else { throw AssistantError("缺少点击坐标。") }
+            guard let x = reply.x, let y = reply.y else { throw AssistantError(L("Missing click coordinates.")) }
             result = .click(try Position(x: x, y: y))
         case "type" where keys == ["action", "text"]:
             result = .type(reply.text ?? "")
         case "done" where keys == ["action", "text"]:
             guard let text = reply.text, !text.isEmpty, text.count <= 400 else {
-                throw AssistantError("模型的结束说明无效。")
+                throw AssistantError(L("Invalid completion message."))
             }
             result = .done(text)
         default:
-            throw AssistantError("不支持的动作或字段。仅接受 click、type 和 done。")
+            throw AssistantError(L("Unsupported action or field. Only click, type and done are allowed."))
         }
         try result.validate()
         return result
@@ -96,7 +96,7 @@ public struct Frame: Sendable {
 
     public func requireFresh(at now: ContinuousClock.Instant = .now) throws {
         guard now >= capturedAt, now - capturedAt < .seconds(30) else {
-            throw AssistantError("截图已超过 30 秒，已取消动作。请重新截图。")
+            throw AssistantError(L("Screenshot older than 30 s. Action canceled. Capture again."))
         }
     }
 
@@ -134,7 +134,7 @@ public struct DemoPlanner: VisionPlanner {
         switch observation.history.count {
         case 0: return .click(try Position(x: 0.5, y: 0.55))
         case 1: return .type(observation.goal)
-        default: return .done("文字已写入虚拟便签。没有操作你的电脑。")
+        default: return .done(L("Virtual note updated. No Mac input."))
         }
     }
 }

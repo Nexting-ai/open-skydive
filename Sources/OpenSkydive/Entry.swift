@@ -23,15 +23,15 @@ import SwiftUI
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "退出 OpenSkydive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: L("Quit OpenSkydive"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(withTitle: "OpenSkydive", action: nil, keyEquivalent: "").submenu = app
-        let edit = NSMenu(title: "编辑")
-        for (title, selector, key) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"),
-                                       ("拷贝", "copy:", "c"), ("粘贴", "paste:", "v"),
-                                       ("全选", "selectAll:", "a")] {
+        let edit = NSMenu(title: L("Edit"))
+        for (title, selector, key) in [(L("Undo"), "undo:", "z"), (L("Cut"), "cut:", "x"),
+                                       (L("Copy"), "copy:", "c"), (L("Paste"), "paste:", "v"),
+                                       (L("Select All"), "selectAll:", "a")] {
             edit.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
         }
-        menu.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        menu.addItem(withTitle: L("Edit"), action: nil, keyEquivalent: "").submenu = edit
         NSApp.mainMenu = menu
 
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 490, height: 640),
@@ -60,7 +60,7 @@ import SwiftUI
         }
         desktop.takeover = { [weak self] in
             guard let self else { return }
-            if self.live.loop.active { self.live.loop.stop("你已接管，协作停止。已发出的输入无法撤回。") }
+            if self.live.loop.active { self.live.loop.stop(L("You took over. Stopped. Sent input cannot be undone.")) }
             self.loop.userTookOver()
         }
     }

@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "작업, 수정, 중지 명령의 기기 내 받아쓰기를 시작할 때만 마이크를 사용합니다.";
+"NSSpeechRecognitionUsageDescription" = "실시간 모드는 음성 구간을 처리합니다. 음성 승인 시 말로 동작을 실행할 수 있습니다. 화면 전송은 매번 별도 동의가 필요합니다.";

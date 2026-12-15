@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "El micrófono solo se usa al activar el dictado local de tareas, cambios y órdenes de parada.";
+"NSSpeechRecognitionUsageDescription" = "El modo en vivo procesa fragmentos de voz. Con aprobación por voz, una frase puede ejecutar la acción. Cada captura requiere permiso aparte.";

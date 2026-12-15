@@ -27,9 +27,9 @@ struct LiveView: View {
                                 .foregroundStyle(.secondary).lineLimit(4)
                         }
                         if !loop.history.isEmpty {
-                            DisclosureGroup("本次任务已发出的动作（\(loop.history.count)）") {
+                            DisclosureGroup(L("Sent actions (%@)", loop.history.count)) {
                                 ForEach(loop.history.indices, id: \.self) { i in
-                                    Text(loop.history[i].description).frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(loop.history[i].displayText).frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             }.font(.callout)
                         }
@@ -47,50 +47,50 @@ struct LiveView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("实时协作", systemImage: "cursorarrow.motionlines").font(.title2.bold())
-            Picker("规划方式", selection: $remote) {
-                Text("本机口令").tag(false)
-                Text("流式视觉模型").tag(true)
+            Label(L("Live"), systemImage: "cursorarrow.motionlines").font(.title2.bold())
+            Picker(L("Planner"), selection: $remote) {
+                Text(L("Local commands")).tag(false)
+                Text(L("Streaming vision")).tag(true)
             }.labelsHidden().pickerStyle(.segmented)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if !error.isEmpty || loop.message != "尚未开始" {
+                    if !error.isEmpty || loop.message != L("Not started") {
                         Text(error.isEmpty ? loop.message : error).foregroundStyle(.orange)
                     }
                     if remote {
-                        Text("支持 SSE 的 Chat Completions 接口").font(.headline)
+                        Text(L("Chat Completions endpoint with SSE")).font(.headline)
                         TextField("https://…/v1/chat/completions", text: $endpoint)
                         HStack {
-                            TextField("视觉模型名称", text: $model)
-                            SecureField("可选令牌", text: $token)
+                            TextField(L("Vision model name"), text: $model)
+                            SecureField(L("Optional token"), text: $token)
                         }
-                        Text("发送前会冻结画面。逐张确认后，模型才能看到该图、指令和本任务已发出的动作。语音只在本机转文字。")
+                        Text(L("Each request needs approval to share one frozen frame, the command and previous actions. Speech is transcribed locally."))
                     } else {
-                        Text("本机识别 · 不联网").font(.headline)
+                        Text(L("On this Mac · Offline")).font(.headline)
                         VStack(alignment: .leading, spacing: 12) {
-                            Label("指向 搜索　只在屏幕上圈出文字", systemImage: "scope")
-                            Label("点击 搜索　只匹配唯一目标", systemImage: "cursorarrow.click")
-                            Label("输入 你好　在已选文本框里打字", systemImage: "keyboard")
+                            Label(L("指向 Search · Highlight text"), systemImage: "scope")
+                            Label(L("点击 Search · Click one unique match"), systemImage: "cursorarrow.click")
+                            Label(L("输入 Hello · Type in the focused field"), systemImage: "keyboard")
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                             .background(.blue.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
                     }
-                    Text("点麦克风说出指令，用「换成…」改口，说「停止」结束。").foregroundStyle(.secondary)
+                    Text(L("Tap the mic. Say “换成…” to revise or “stop” to end.")).foregroundStyle(.secondary)
                     Divider()
-                    Toggle("本次允许真实点击和打字", isOn: $allowInput)
+                    Toggle(L("Allow real clicks and typing this session"), isOn: $allowInput)
                     if allowInput {
-                        Text("请先切到目标应用，再回到助手。将绑定最近的外部应用，每一步需单独确认。请使用无敏感信息的测试窗口。")
-                        Toggle("也允许用「执行这一步」确认当前动作", isOn: $allowVoice)
+                        Text(L("Switch to the test app and back. Approve each step here. Use a window without sensitive data."))
+                        Toggle(L("Also accept “执行这一步” as approval"), isOn: $allowVoice)
                         if allowVoice {
-                            Text("周围声音也可能被识别为确认。请在安静环境使用，切勿处理敏感操作。").foregroundStyle(.orange)
+                            Text(L("Background speech can approve a step. Use a quiet space and avoid sensitive tasks.")).foregroundStyle(.orange)
                         }
                     }
                 }.fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading).textFieldStyle(.roundedBorder)
             }
-            Text("开启后连续读取主屏，排除助手窗口。最长 2 分钟，最多 6 步。可以随时停止或切走。")
+            Text(L("Read the main display continuously, excluding this window. Up to 2 minutes or 6 steps. Stop or switch tabs anytime."))
                 .font(.callout).foregroundStyle(.secondary)
             Button(action: start) {
-                Text(allowInput ? "同意读取主屏并开启逐步操作" : "同意读取主屏 · 仅预览")
+                Text(allowInput ? L("Allow screen reading and step-by-step control") : L("Allow screen reading · Preview only"))
                     .frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large)
         }
@@ -111,13 +111,13 @@ struct LiveView: View {
         HStack {
             Circle().fill(loop.live ? Color.orange : Color.green).frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 3) {
-                Text(loop.live ? "真实输入 · " + session.targetName : "仅预览 · 不操作电脑")
+                Text(loop.live ? L("Real input · %@", session.targetName) : L("Preview only · No input"))
                     .font(.headline).lineLimit(1)
-                Text("\(loop.remote ? "流式模型" : "本机口令") · 正在读取主屏 · \(session.seconds) 秒")
+                Text(L("%@ · Reading display · %@ s", loop.remote ? L("Streaming model") : L("Local commands"), session.seconds))
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer()
-            Button("停止  Esc", role: .destructive) { loop.stop() }
+            Button(L("Stop  Esc"), role: .destructive) { loop.stop() }
                 .buttonStyle(.borderedProminent).tint(.red)
         }
     }
@@ -125,9 +125,9 @@ struct LiveView: View {
     @ViewBuilder private var preview: some View {
         if let sample = loop.frozen ?? loop.latest, let image = NSImage(data: sample.frame.jpeg) {
             HStack {
-                Text(loop.frozen == nil ? "实时主屏" : "冻结预览 · 后台继续观察").font(.caption.bold())
+                Text(loop.frozen == nil ? L("Main display · Live") : L("Frozen preview · Still observing")).font(.caption.bold())
                 Spacer()
-                Button(zoom ? "缩小" : "放大检查") { zoom.toggle() }.controlSize(.small)
+                Button(zoom ? L("Zoom out") : L("Zoom in")) { zoom.toggle() }.controlSize(.small)
             }
             let picture = Image(nsImage: image).resizable().scaledToFit().overlay {
                 if case .click(let point) = loop.proposal {
@@ -149,43 +149,43 @@ struct LiveView: View {
 
     private var metrics: some View {
         HStack(spacing: 10) {
-            Text("\(loop.frames) 帧")
-            Text("编码 \(session.captureMS) ms")
-            if let value = session.ocrMS { Text("识别 \(value) ms") }
-            if let value = loop.firstDeltaMS { Text("首段 \(value) ms") }
-            if let value = loop.completionMS { Text("完整 \(value) ms") }
+            Text(L("%@ frames", loop.frames))
+            Text(L("Encode %@ ms", session.captureMS))
+            if let value = session.ocrMS { Text(L("OCR %@ ms", value)) }
+            if let value = loop.firstDeltaMS { Text(L("First chunk %@ ms", value)) }
+            if let value = loop.completionMS { Text(L("Total %@ ms", value)) }
         }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var decisions: some View {
         if loop.phase == .consent {
             VStack(alignment: .leading, spacing: 6) {
-                Text("发送本张主屏、以下文字和本任务已发出的动作？").font(.headline)
+                Text(L("Send the screenshot, task and previous actions?")).font(.headline)
                 Text(verbatim: session.destination).font(.caption).textSelection(.enabled)
                 ScrollView { Text(verbatim: loop.goal).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 48)
                 HStack {
-                    Button("更新预览") { loop.refresh() }
+                    Button(L("Refresh preview")) { loop.refresh() }
                     Spacer()
-                    Button("同意发送这一张") { loop.sendFrozen() }.buttonStyle(.borderedProminent)
+                    Button(L("Send this image only")) { loop.sendFrozen() }.buttonStyle(.borderedProminent)
                 }
             }.padding(10).background(.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
         } else if let action = loop.proposal {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: loop.phase == .ready ? "仅指向 · " + loop.goal : action.description).font(.headline).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: loop.phase == .ready ? L("Point only · %@", loop.goal) : action.displayText).font(.headline).fixedSize(horizontal: false, vertical: true)
                 if loop.phase == .proposed && loop.live {
                     HStack {
-                        Button("放弃") { loop.interrupt() }
-                        if loop.voiceApproval { Text("或说「执行这一步」").font(.caption) }
+                        Button(L("Discard")) { loop.interrupt() }
+                        if loop.voiceApproval { Text(L("Or say “执行这一步”")).font(.caption) }
                         Spacer()
-                        Button("确认执行这一步") { loop.approve() }.buttonStyle(.borderedProminent).tint(.orange)
+                        Button(L("Approve this step")) { loop.approve() }.buttonStyle(.borderedProminent).tint(.orange)
                     }
                 }
             }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         } else if loop.phase == .streaming || loop.phase == .executing {
-            Button("中断当前动作，继续协作") { loop.interrupt() }
+            Button(L("Interrupt this action and stay live")) { loop.interrupt() }
         } else if !loop.goal.isEmpty && loop.phase == .ready {
-            Button("用最新画面重新规划") { loop.refresh() }
+            Button(L("Replan using the latest frame")) { loop.refresh() }
         }
     }
 
@@ -197,8 +197,8 @@ struct LiveView: View {
             HStack {
                 Button { session.toggleSpeech() } label: {
                     Image(systemName: session.voice.busy ? "stop.circle.fill" : "mic.fill")
-                }.help(session.voice.busy ? "结束听写" : "本机实时听写")
-                TextField(loop.remote ? "输入任务或改口" : "指向、点击或输入…", text: Binding(
+                }.help(session.voice.busy ? L("End dictation") : L("Live on-device dictation"))
+                TextField(loop.remote ? L("Enter or revise a task") : L("Point, click or type…"), text: Binding(
                     get: { session.input },
                     set: { value in
                         if session.voice.busy { session.voice.stop() }
@@ -206,7 +206,7 @@ struct LiveView: View {
                         session.input = value
                     }
                 )).textFieldStyle(.roundedBorder).onSubmit(submit)
-                Button("提交", action: submit).disabled(session.input.isEmpty || session.voice.busy)
+                Button(L("Submit"), action: submit).disabled(session.input.isEmpty || session.voice.busy)
             }.controlSize(.large)
         }
     }

@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Das Mikrofon wird nur beim Start des lokalen Diktats für Aufgaben, Korrekturen und Stoppbefehle verwendet.";
+"NSSpeechRecognitionUsageDescription" = "Live verarbeitet Sprachabschnitte. Bei aktivierter Sprachbestätigung kann ein Satz die Aktion ausführen. Jedes Bild erfordert eine eigene Zustimmung.";
