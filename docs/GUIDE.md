@@ -17,7 +17,9 @@ Open the app bundle for microphone support. The build script signs it locally.
 
 Click the blue Dock icon to open the floating bar. The paper plane lifts off and expands into the bar. Closing the bar stops its tasks and sends the plane back. With Reduce Motion enabled, the bar opens and closes immediately. You can also choose **Show bar** from the menu bar. Press ⌘Q to quit.
 
-**Use the floating bar.** [Choose a local session](session-link.md) or create a new voice session. Tap the mic to talk. Pauses send text to the agent without a wake phrase. Nearby voices can also trigger actions. End the session with “stop” or the mic button. Screen and input access are separate from dictation.
+**Use the floating bar.** Click **Choose agent or session**. Next to Codex or Claude Code, click **New chat** or **Choose session** to [resume an idle chat](session-link.md#in-the-floating-bar). Turning on the mic lets the agent and its model see the entire main display and control the active app. Click **Revoke** to keep talking without desktop control.
+
+Try saying “Open my browser.” A pause sends your command. Nearby voices can also trigger actions. Say “Stop” or tap the mic again to end the session. In a resumed chat, you can also [click and type by voice](session-link.md#local-actions).
 
 **Try it offline.** Press ⌘1 for the workspace. The first tab, **Practice**, accepts these English commands. Type one at a time and press Return.
 
@@ -112,9 +114,9 @@ Screenshots cover the **entire main display**. The assistant excludes its window
 
 ### Which languages does OpenSkydive support?
 
-The app supports eight languages, with both Simplified and Traditional Chinese. It follows macOS by default. To switch, select a language in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive.
+The app supports eight languages, with both Simplified and Traditional Chinese. It follows macOS by default. To switch, select a language in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
 
- Practice accepts English and Chinese commands. Live local commands use Chinese verbs with Chinese or English screen labels. Speech recognition depends on your Mac’s current language and on-device support. The language links above switch the documentation.
+Practice accepts English and Chinese commands. Live local commands use Chinese verbs with Chinese or English screen labels. Speech recognition depends on your Mac’s current language and on-device support. The language links above switch the documentation.
 
 ### Can I use OpenSkydive without ChatGPT Pro?
 

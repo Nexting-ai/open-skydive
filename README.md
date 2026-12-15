@@ -14,22 +14,18 @@ OpenSkydive is an open-source alternative to OpenAI Skydive for macOS. Give [Cod
 
 ## Quick start
 
-Build from source with **macOS 14+, Swift 6 and the macOS SDK**. Keyboard practice needs no account, API key or screen access.
+Requires macOS 14+, Swift 6 and the macOS SDK.
 
 ```bash
-git clone https://github.com/Nexting-ai/open-skydive.git
-cd open-skydive
-Support/build-app
-open .build/OpenSkydive.app
+git clone https://github.com/Nexting-ai/open-skydive.git &&
+cd open-skydive &&
+Support/build-app && open .build/OpenSkydive.app
 ```
 
-**Start a voice conversation.** Click **Choose agent or session** on the floating bar. Choose **New chat** beside an agent, or **Choose session** beside Codex or Claude Code to resume an idle conversation. Tap the mic and speak. Pauses send text automatically. Say “stop” or tap the mic to end. In a Codex or Claude Code voice session, turning on the mic also enables desktop control. The agent and its model can see the entire main display and interact with the active app. Select **Revoke** to keep talking without control. [Permissions and session details](docs/session-link.md) · [Release notes](CHANGELOG.md)
+1. On the floating bar, click **Choose agent or session** → **New chat** beside Codex or Claude Code.
+2. Tap the mic and say **“Open my browser.”** OpenSkydive sends commands when you pause. Say **“Stop”** to finish.
 
-**Try a local action in a resumed chat.** Bring the target app to the front. Say “Click label Help” or, with an ordinary text field focused, “Type text Hello”. Speaking again stops pending input. These shortcuts run on this Mac. Other requests use the selected agent. [How commands are routed](docs/session-link.md#local-actions)
-
-The floating bar follows your Mac’s language. Change it in **System Settings → General → Language & Region → Applications** and reopen OpenSkydive. The app localizes the bar, voice drafts, menus and practice workspace in eight languages, including both Chinese scripts. Some advanced settings, connection diagnostics and Live prompts are still in Chinese.
-
-Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it types, click **Click task**. Only the virtual task changes. Press ⌘0 to return to the floating bar.
+With the mic on, the agent and its model can see your entire main display and control the active app. Click [**Revoke**](docs/session-link.md#in-the-floating-bar) to keep talking without desktop control.
 
 ## Bring your own agent
 
@@ -37,7 +33,7 @@ Open **Workspace** (⌘1), choose **Practice**, then **Write a note**. While it 
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
 | Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
-| Codex and Claude Code | Choose an existing local conversation or a new voice session. |
+| Codex and Claude Code | [Start or resume a chat](docs/session-link.md#in-the-floating-bar). [Click and type by voice](docs/session-link.md#local-actions). |
 | Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
 
 Experimental options · [Codex voice clips and live media for custom agents](docs/live-agent.md). Both are off by default.
@@ -89,7 +85,7 @@ For the **first 130 targets shared by all three local runs**, the local means we
 
 ## Documentation
 
-[User guide](docs/GUIDE.md) · [FAQ](docs/GUIDE.md#faq) · [Development and tests](docs/ARCHITECTURE.md#development) · [Field notes](https://nexting-ai.github.io/open-skydive/)
+[User guide](docs/GUIDE.md) · [FAQ](docs/GUIDE.md#faq) · [Release notes](CHANGELOG.md) · [Development and tests](docs/ARCHITECTURE.md#development) · [Field notes](https://nexting-ai.github.io/open-skydive/)
 
 [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [How it works](docs/voice-demo.md)<br>
 <sub>One voice command, three clicks in a Mac test app. Synthesized speech and a local, rule-based ACP client.</sub>

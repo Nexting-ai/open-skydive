@@ -14,22 +14,18 @@ OpenSkydive 是面向 macOS 的 OpenAI Skydive 开源替代方案。用语音指
 
 ## 快速开始
 
-需要 **macOS 14 或更高版本、Swift 6 和 macOS SDK**。键盘演练无需账号、API 密钥或录屏权限。
+需要 macOS 14+、Swift 6 和 macOS SDK。
 
 ```bash
-git clone https://github.com/Nexting-ai/open-skydive.git
-cd open-skydive
-Support/build-app
-open .build/OpenSkydive.app
+git clone https://github.com/Nexting-ai/open-skydive.git &&
+cd open-skydive &&
+Support/build-app && open .build/OpenSkydive.app
 ```
 
-**直接开始对话。** 点浮窗的「选 Agent 或会话」。点 Agent 旁的「新会话」，或在 Codex、Claude Code 旁点「选会话」接着聊。点麦克风直接说话，停顿后自动发送。说「停止」或点麦克风结束。开麦后，Codex 或 Claude Code 及其模型可以查看整个主屏、在前台应用点击和输入。仅缺少系统权限时会提示开启。点「撤销」可继续聊天并停止电脑操作。[会话和权限](docs/session-link.md) · [更新记录](CHANGELOG.md)
+1. 点悬浮条的 **选 Agent 或会话**，在 Codex 或 Claude Code 旁点 **新会话**。
+2. 点麦克风，说 **「打开浏览器」**。停顿后自动发送，说 **「停止」** 结束。
 
-**在已有会话里试一次本机操作。** 切到目标应用。说「点击文字帮助」，或把光标放进普通文本框，说「输入文字你好」。再次出声会打断待执行的输入。快操作在本机完成，其他请求仍交给选定的 Agent。[操作范围和限制](docs/session-link.md#本机快操作)
-
-悬浮条、语音草稿、菜单和演练区支持八种语言，中文可选简繁。在 **系统设置 → 通用 → 语言与地区 → 应用程序** 中选择语言，再重新打开 OpenSkydive。部分高级设置、连接诊断和实时协作提示仍为中文。
-
-按 ⌘1 打开「工作区」，在「实时演练」中点「写一张便签」。打字时点「点击待办」，只会勾选虚拟桌面的待办。按 ⌘0 回到悬浮条。
+开麦后，Agent 及其模型能看到整个主屏，并能操作前台应用。点 [**撤销**](docs/session-link.md#本机接续) 可收回控制权，继续聊天。
 
 ## 接入你自己的 Agent
 
@@ -37,7 +33,7 @@ open .build/OpenSkydive.app
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
-| Codex、Claude Code | 选好会话，点麦克风直接说「打开浏览器」。[连续对话](docs/agent.md#连续语音) |
+| Codex、Claude Code | [新建或接续会话](docs/session-link.md#本机接续)，用语音[点击或输入](docs/session-link.md#本机快操作)。 |
 | 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
 实验选项支持[给 Codex 附上当句录音，以及向自定义 Agent 持续发送音频和画面](docs/live-agent.md)。两项默认关闭。
@@ -89,7 +85,7 @@ https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538
 
 ## 文档
 
-[使用指南](docs/GUIDE.zh-CN.md) · [常见问题](docs/GUIDE.zh-CN.md#常见问题) · [开发与测试](docs/ARCHITECTURE.zh-CN.md#开发与测试) · [工程笔记](https://nexting-ai.github.io/open-skydive/zh/)
+[使用指南](docs/GUIDE.zh-CN.md) · [常见问题](docs/GUIDE.zh-CN.md#常见问题) · [更新记录](CHANGELOG.md) · [开发与测试](docs/ARCHITECTURE.zh-CN.md#开发与测试) · [工程笔记](https://nexting-ai.github.io/open-skydive/zh/)
 
 [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [录制说明](docs/voice-demo.md#中文)<br>
 <sub>一句话，三次真实点击。演示使用合成语音、本地规则客户端和 Mac 测试窗口。</sub>
