@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How fast can you click the blue square? · OpenSkydive</title>
+<meta name="description" content="See how three OpenAI configurations and three local click paths respond to a blue square.">
+<link rel="canonical" href="https://ericshang98.github.io/open-skydive/blue-grid/">
+<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/blue-grid/">
+<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/blue-grid/">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="./replay.css">
+<script defer src="./replay.js"></script>
+</head>
+<body>
+<nav><a class="brand" href="../"><img width="28" height="28" alt="" src="../icon.svg">OpenSkydive</a>
+<a href="../zh/blue-grid/">中文</a>
+<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<main>
+<div class="heading">
+<div><h1>How fast can you click the blue square?</h1><p>Six runs · Average response time in milliseconds · Different test methods</p></div>
+<div class="toolbar"><button type="button" id="start">Play both</button><button type="button" id="restart">Restart</button></div>
+</div>
+<div class="wall">
+<section>
+<div class="source"><h2>OpenAI demo</h2><small>Model selects the target</small></div>
+<iframe id="official" title="OpenAI Skydive comparison" src="https://player.vimeo.com/video/1255220650?h=bb4965e9e1&amp;dnt=1&amp;muted=1&amp;autopause=0&amp;playsinline=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+<dl><div><dt>ChatGPT Computer Use</dt><dd>4,656 ms<small>12 hits</small></dd></div><div><dt>Skydive Default</dt><dd>276 ms<small>210 hits</small></dd></div><div><dt>Skydive Fastest</dt><dd>178 ms<small>322 hits</small></dd></div></dl>
+</section>
+<section>
+<div class="source"><h2>Local Mac replay</h2><small>Fixed-color detection</small></div>
+<video id="local" aria-label="Three local blue-grid recordings" poster="./local-60s.png" src="./local-60s.mp4" muted playsinline controls preload="metadata"></video>
+<dl><div><dt>Nexting MCP*</dt><dd>203.20 ms<small>130 hits</small></dd></div><div><dt>Cua Driver</dt><dd>117.91 ms<small>507 hits</small></dd></div><div><dt>Nexting Realtime</dt><dd>26.43 ms<small>2,237 hits</small></dd></div></dl>
+</section>
+</div>
+<footer>
+<span role="status" id="status">Use Play both to follow the OpenAI video.</span>
+<a href="https://player.vimeo.com/video/1255220650?h=bb4965e9e1">OpenAI video ↗</a>
+<a href="./local-60s.mp4">Local replay · MP4</a>
+</footer>
+<p class="note"><strong>These runs measure different things.</strong> OpenAI includes model reasoning. The local runs locate a fixed color without a model. None of the six measures OpenSkydive itself. *Nexting MCP stopped at 26.47 s.</p>
+<details>
+<summary>Methods and per-click data</summary>
+<p>OpenAI numbers come from the final scorecards in the original video. See <a href="https://openai.com/index/meet-skydive/">OpenAI’s announcement</a>. The two videos are aligned for viewing only. Use the logs for timing.</p>
+<p>Local runs on 15 December 2026 used the same seed (14723) on a 16 × 16 grid. Each run started after three warm-up hits. We measured from submitting the draw command to the test window receiving a hit. The replays show captured frames at 1× with a two-second hold at the end.</p>
+<p>The MCP run stopped when its manual takeover monitor fired. Cua Driver and Nexting Realtime ran for 60 seconds. For the first 130 matched targets, mean times were 203.20, 125.19 and 25.89 ms respectively. Nexting Realtime is a separate experimental input path.</p>
+<p>CSV　<a href="./mcp-partial.csv">Nexting MCP</a> · <a href="./cua-60s.csv">Cua Driver</a> · <a href="./nexting-60s.csv">Nexting Realtime</a></p>
+</details>
+</main>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蓝块一亮，多久能点中？ · OpenSkydive</title>
+<meta name="description" content="并排观看 OpenAI 官方演示和三条本机点击路径的回放。">
+<link rel="canonical" href="https://ericshang98.github.io/open-skydive/zh/blue-grid/">
+<link rel="alternate" hreflang="en" href="https://ericshang98.github.io/open-skydive/blue-grid/">
+<link rel="alternate" hreflang="zh-Hans" href="https://ericshang98.github.io/open-skydive/zh/blue-grid/">
+<link rel="icon" href="../../icon.svg">
+<link rel="stylesheet" href="../../blue-grid/replay.css">
+<script defer src="../../blue-grid/replay.js"></script>
+</head>
+<body>
+<nav><a class="brand" href="../"><img width="28" height="28" alt="" src="../../icon.svg">OpenSkydive</a>
+<a href="../../blue-grid/">English</a>
+<a href="https://github.com/ericshang98/open-skydive">GitHub ↗</a></nav>
+<main>
+<div class="heading">
+<div><h1>蓝块一亮，多久能点中？</h1><p>六路视频 · 平均反应时间（毫秒）· 两组测试方法不同</p></div>
+<div class="toolbar"><button type="button" id="start">一起播放</button><button type="button" id="restart">从头播放</button></div>
+</div>
+<div class="wall">
+<section>
+<div class="source"><h2>OpenAI 官方演示</h2><small>模型判断点击位置</small></div>
+<iframe id="official" title="OpenAI Skydive 对比视频" src="https://player.vimeo.com/video/1255220650?h=bb4965e9e1&amp;dnt=1&amp;muted=1&amp;autopause=0&amp;playsinline=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+<dl><div><dt>ChatGPT Computer Use</dt><dd>4,656 ms<small>12 次命中</small></dd></div><div><dt>Skydive Default</dt><dd>276 ms<small>210 次命中</small></dd></div><div><dt>Skydive Fastest</dt><dd>178 ms<small>322 次命中</small></dd></div></dl>
+</section>
+<section>
+<div class="source"><h2>Mac 本机回放</h2><small>固定颜色定位</small></div>
+<video id="local" aria-label="三路本机蓝块测试回放" poster="../../blue-grid/local-60s.png" src="../../blue-grid/local-60s.mp4" muted playsinline controls preload="metadata"></video>
+<dl><div><dt>Nexting MCP*</dt><dd>203.20 ms<small>130 次命中</small></dd></div><div><dt>Cua Driver</dt><dd>117.91 ms<small>507 次命中</small></dd></div><div><dt>Nexting Realtime</dt><dd>26.43 ms<small>2,237 次命中</small></dd></div></dl>
+</section>
+</div>
+<footer>
+<span role="status" id="status">点击「一起播放」，本机回放会跟随官方视频进度。</span>
+<a href="https://player.vimeo.com/video/1255220650?h=bb4965e9e1">官方原片 ↗</a>
+<a href="../../blue-grid/local-60s.mp4">本机回放 · MP4</a>
+</footer>
+<p class="note"><strong>两组数字的含义不同。</strong> 官方成绩包含模型推理。本机实验按固定颜色定位，无需模型。六路均未测量 OpenSkydive 应用本身。*Nexting MCP 在 26.47 秒时中止。</p>
+<details>
+<summary>计时方法与逐次记录</summary>
+<p>官方数字取自视频片尾，方法见 <a href="https://openai.com/index/meet-skydive/">OpenAI 发布说明</a>。两个播放器只对齐播放进度，不能据此计算通用 Agent 的加速倍数。</p>
+<p>2026 年 12 月 15 日的本机实验使用 16 × 16 网格和同一随机种子 14723。各路径分别运行，预热三次。计时从提交绘制到测试窗口收到点击，视频按原速回放采集帧，片尾停留两秒供读数。</p>
+<p>Nexting MCP 检测到人工接管后停止，另两路跑满 60 秒。只统计三路顺序一致的前 130 个目标，Nexting MCP、Cua Driver、Nexting Realtime 的平均耗时分别为 203.20、125.19 和 25.89 毫秒。Nexting Realtime 是独立实验路径。</p>
+<p>CSV　<a href="../../blue-grid/mcp-partial.csv">Nexting MCP</a> · <a href="../../blue-grid/cua-60s.csv">Cua Driver</a> · <a href="../../blue-grid/nexting-60s.csv">Nexting Realtime</a></p>
+</details>
+</main>
+</body>
+</html>

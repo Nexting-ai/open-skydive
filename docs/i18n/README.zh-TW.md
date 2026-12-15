@@ -16,6 +16,8 @@ OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
 這是以 Swift 和 SwiftUI 開發的原型。應用程式介面為簡體中文，以下保留畫面上的按鈕名稱，方便對照。
 
+[觀看六路同步對比](https://ericshang98.github.io/open-skydive/zh/blue-grid/)
+
 <p align="center"><img src="../practice-demo.gif" width="310" alt="輸入便條時切換指令，游標轉向虛擬的專注模式開關。"></p>
 
 [架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码)
@@ -55,4 +57,4 @@ open .build/OpenSkydive.app
 
 想用手機管理電腦上的 Codex 或 Claude Code？[了解 Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_zh_tw)。這是獨立產品，無法接手 OpenSkydive 的工作階段。
 
-[模型介面（英文）](../../README.md#connect-a-vision-model) · [開發與測試（英文）](../../README.md#development) · [MIT 授權條款](../../LICENSE)
+[模型介面（英文）](../GUIDE.md#connect-a-vision-model) · [開發與測試（英文）](../ARCHITECTURE.md#development) · [MIT 授權條款](../../LICENSE)

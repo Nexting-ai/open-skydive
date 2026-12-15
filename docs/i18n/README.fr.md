@@ -16,6 +16,8 @@ La version 0.2.0 ne propose pas encore de serveur MCP ni d’interface en ligne 
 
 Ce prototype est écrit en Swift et SwiftUI. L’interface est en chinois simplifié. Les libellés ci-dessous reprennent ceux de l’application pour vous aider à vous repérer.
 
+[Voir les six essais côte à côte](https://ericshang98.github.io/open-skydive/blue-grid/)
+
 <p align="center"><img src="../practice-demo.gif" width="310" alt="Une nouvelle consigne interrompt la saisie d’une note et active le mode Concentration sur le bureau virtuel."></p>
 
 [Architecture et organisation du code source (en anglais)](../../README.md#architecture)
@@ -57,4 +59,4 @@ Les commandes locales fonctionnent hors ligne. Pour utiliser un modèle de visio
 
 [Pilotez Codex ou Claude Code depuis votre téléphone avec Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_fr). Ce produit indépendant ne reprend pas les sessions OpenSkydive.
 
-[Connexion des modèles en anglais](../../README.md#connect-a-vision-model) · [Développement et tests en anglais](../../README.md#development) · [Licence MIT](../../LICENSE)
+[Connexion des modèles en anglais](../GUIDE.md#connect-a-vision-model) · [Développement et tests en anglais](../ARCHITECTURE.md#development) · [Licence MIT](../../LICENSE)

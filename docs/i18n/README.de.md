@@ -16,6 +16,8 @@ Version 0.2.0 bietet noch keinen MCP-Server und keine Kommandozeilenschnittstell
 
 Der Prototyp ist in Swift und SwiftUI geschrieben. Die Oberfläche ist auf vereinfachtem Chinesisch. Die Anleitung zeigt die Beschriftungen so, wie sie in der App stehen.
 
+[Sechs Durchläufe im Video vergleichen](https://ericshang98.github.io/open-skydive/blue-grid/)
+
 <p align="center"><img src="../practice-demo.gif" width="310" alt="Ein neuer Befehl unterbricht die Eingabe einer Notiz und schaltet den Fokus auf dem virtuellen Schreibtisch ein."></p>
 
 [Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture)
@@ -57,4 +59,4 @@ Lokale Befehle funktionieren offline. Für ein Bildverarbeitungsmodell wählst d
 
 [Mit Nexting kannst du Codex oder Claude Code vom Smartphone aus steuern](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_de). Nexting ist ein separates Produkt und übernimmt keine OpenSkydive-Sitzungen.
 
-[Modellanbindung auf Englisch](../../README.md#connect-a-vision-model) · [Entwicklung und Tests auf Englisch](../../README.md#development) · [MIT-Lizenz](../../LICENSE)
+[Modellanbindung auf Englisch](../GUIDE.md#connect-a-vision-model) · [Entwicklung und Tests auf Englisch](../ARCHITECTURE.md#development) · [MIT-Lizenz](../../LICENSE)

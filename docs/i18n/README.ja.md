@@ -16,6 +16,8 @@ OpenSkydive は、OpenAI Skydive の代わりに使えるオープンソース�
 
 Swift と SwiftUI で開発した試作版です。画面は簡体字中国語のため、以下の手順では実際のボタン名を併記しています。
 
+[6 通りの比較動画を見る](https://ericshang98.github.io/open-skydive/blue-grid/)
+
 <p align="center"><img src="../practice-demo.gif" width="310" alt="仮想デスクトップでメモの入力を中断し、集中モードのスイッチをオンにする様子。"></p>
 
 [アーキテクチャとソースコードの構成（英語）](../../README.md#architecture)
@@ -57,4 +59,4 @@ open .build/OpenSkydive.app
 
 [Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_ja) を使うと、パソコンで動いている Codex や Claude Code をスマートフォンから操作できます。別製品のため、OpenSkydive のセッションは引き継げません。
 
-[モデルの接続仕様（英語）](../../README.md#connect-a-vision-model) · [開発とテスト（英語）](../../README.md#development) · [MIT ライセンス](../../LICENSE)
+[モデルの接続仕様（英語）](../GUIDE.md#connect-a-vision-model) · [開発とテスト（英語）](../ARCHITECTURE.md#development) · [MIT ライセンス](../../LICENSE)

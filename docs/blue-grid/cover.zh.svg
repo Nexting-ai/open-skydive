@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 410" width="1120" height="410">
+<title>蓝块点击 · 六路回放</title>
+<defs>
+  <pattern id="cells" width="9" height="9" patternUnits="userSpaceOnUse">
+    <path d="M9 0H0V9" fill="none" stroke="#466282" stroke-width="1"/>
+  </pattern>
+  <g id="board"><rect width="144" height="144" fill="#0d1b30"/><rect width="144" height="144" fill="url(#cells)" stroke="#466282"/></g>
+</defs>
+<rect width="1120" height="410" rx="21" fill="#09111f"/>
+<g font-family="Arial, Helvetica, sans-serif" fill="#f4f8ff">
+<rect x="36" y="32" width="16" height="16" rx="3" fill="#399afa"/>
+<text x="68" y="50" font-size="28" font-weight="bold">蓝块点击 · 六路回放</text>
+<rect x="894" y="18" width="190" height="46" rx="23" fill="#deefff"/>
+<path fill="#102543" d="M919 32v18l15-9z"/>
+<text x="997" y="48" font-size="21" text-anchor="middle" font-weight="bold" fill="#102543">同步播放</text>
+<path d="M36 83H1084M560 106V380" stroke="#344764"/>
+<g text-anchor="middle">
+<text x="287" y="125" fill="#a8cdf7" font-size="22" font-weight="bold">OpenAI 官方 · 模型判断</text>
+<text x="833" y="125" fill="#a8cdf7" font-size="22" font-weight="bold">本机测试 · 固定颜色定位</text>
+<text x="108" y="167" font-size="19" font-weight="bold">ChatGPT CU</text>
+<g transform="translate(36,186)"><use href="#board"/><rect x="72" y="108" width="9" height="9" fill="#3da6ff"/></g>
+<text x="108" y="377" font-size="28" font-weight="bold">4,656<tspan font-size="17" fill="#a8bfd8"> ms</tspan></text>
+<text x="287" y="167" font-size="19" font-weight="bold">Skydive Default</text>
+<g transform="translate(215,186)"><use href="#board"/><rect x="54" y="72" width="9" height="9" fill="#3da6ff"/></g>
+<text x="287" y="377" font-size="28" font-weight="bold">276<tspan font-size="17" fill="#a8bfd8"> ms</tspan></text>
+<text x="466" y="167" font-size="19" font-weight="bold">Skydive Fastest</text>
+<g transform="translate(394,186)"><use href="#board"/><rect x="81" y="27" width="9" height="9" fill="#3da6ff"/></g>
+<text x="466" y="377" font-size="28" font-weight="bold">178<tspan font-size="17" fill="#a8bfd8"> ms</tspan></text>
+<text x="654" y="167" font-size="19" font-weight="bold">Nexting MCP*</text>
+<g transform="translate(582,186)"><use href="#board"/><rect x="45" y="90" width="9" height="9" fill="#3da6ff"/></g>
+<text x="654" y="377" font-size="28" font-weight="bold">203.20<tspan font-size="17" fill="#a8bfd8"> ms</tspan></text>
+<text x="833" y="167" font-size="19" font-weight="bold">Cua Driver</text>
+<g transform="translate(761,186)"><use href="#board"/><rect x="81" y="126" width="9" height="9" fill="#3da6ff"/></g>
+<text x="833" y="377" font-size="28" font-weight="bold">117.91<tspan font-size="17" fill="#a8bfd8"> ms</tspan></text>
+<text x="1012" y="167" font-size="19" font-weight="bold">Nexting Realtime</text>
+<g transform="translate(940,186)"><use href="#board"/><rect x="45" y="0" width="9" height="9" fill="#3da6ff"/></g>
+<text x="1012" y="377" font-size="28" font-weight="bold">26.43<tspan font-size="17" fill="#a8bfd8"> ms</tspan></text>
+</g></g>
+</svg>

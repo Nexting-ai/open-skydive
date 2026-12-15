@@ -16,6 +16,8 @@ OpenSkydive는 OpenAI Skydive를 대체할 수 있는 오픈 소스 Mac 앱입�
 
 Swift와 SwiftUI로 만든 프로토타입입니다. 앱 화면은 중국어 간체로 표시되므로 아래 설명에 실제 버튼 이름을 함께 적었습니다.
 
+[여섯 가지 실험 영상 비교](https://ericshang98.github.io/open-skydive/blue-grid/)
+
 <p align="center"><img src="../practice-demo.gif" width="310" alt="가상 데스크톱에서 메모 입력을 중단하고 집중 모드 스위치를 켜는 모습"></p>
 
 [아키텍처 및 소스 코드 구조(영어)](../../README.md#architecture)
@@ -57,4 +59,4 @@ open .build/OpenSkydive.app
 
 [Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_ko)을 사용하면 컴퓨터에서 실행 중인 Codex나 Claude Code를 휴대폰에서 관리할 수 있습니다. 별도 제품이므로 OpenSkydive 세션은 이어서 사용할 수 없습니다.
 
-[모델 연결 규격(영문)](../../README.md#connect-a-vision-model) · [개발 및 테스트(영문)](../../README.md#development) · [MIT 라이선스](../../LICENSE)
+[모델 연결 규격(영문)](../GUIDE.md#connect-a-vision-model) · [개발 및 테스트(영문)](../ARCHITECTURE.md#development) · [MIT 라이선스](../../LICENSE)
