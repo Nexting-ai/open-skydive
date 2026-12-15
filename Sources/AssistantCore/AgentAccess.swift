@@ -54,11 +54,9 @@ import Foundation
         let count = loop.history.count
         let token = loop.beginModelTurn("Agent", frame: current.sample)
         try loop.modelResult(action, start: .now, token: token)
-        while loop.active && loop.phase != .ready {
-            do { try await Task.sleep(for: .milliseconds(25)) }
-            catch { loop.interrupt(); throw error }
-        }
-        guard loop.active, authorized, loop.history.count == count + 1 else {
+        try await loop.waitForAction(token)
+        try Task.checkCancellation()
+        guard loop.completedAction(token), authorized, loop.history.count == count + 1 else {
             throw AssistantError(loop.message + " 请重新检查实际结果，勿自动重试。")
         }
         return "系统已发出输入。请用新画面检查结果。"

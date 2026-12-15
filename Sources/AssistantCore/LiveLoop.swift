@@ -50,7 +50,9 @@ public enum LivePhase: Equatable, Sendable {
 /// Only this controller can turn a frozen observation into a one-shot model request
 /// or an approved input. Screen updates never grant either permission.
 @Observable @MainActor public final class LiveLoop {
-    public private(set) var phase = LivePhase.off
+    public private(set) var phase = LivePhase.off {
+        didSet { if phase == .ready { signal(.action) } }
+    }
     public private(set) var message = L("Not started")
     public private(set) var goal = ""
     public private(set) var draft = ""
@@ -161,8 +163,60 @@ public enum LivePhase: Equatable, Sendable {
         } else { approve() }
     }
 
+    // Only an event crosses this boundary. The current frame stays in the
+    // loop and the caller must still check the target, grant and frame ID.
+    private enum Event { case firstFrame, action }
+    @ObservationIgnored private var waits: [UUID: (Event, AsyncStream<Void>.Continuation)] = [:]
+
+    private func signal(_ event: Event? = nil) {
+        for (kind, continuation) in waits.values where event == nil || event == kind {
+            continuation.finish()
+        }
+    }
+
+    private func wait(_ event: Event, timeout: Duration? = nil) async throws {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        waits[id] = (event, continuation)
+        let timer = timeout.map { duration in
+            Task {
+                do { try await Task.sleep(for: duration) } catch { return }
+                continuation.finish()
+            }
+        }
+        defer {
+            timer?.cancel()
+            waits[id] = nil
+        }
+        // Finishing the stream wakes the waiter even if it hasn't suspended yet.
+        for await _ in stream {}
+        try Task.checkCancellation()
+    }
+
+    public func waitForFirstFrame(timeout: Duration) async throws {
+        try Task.checkCancellation()
+        guard active, latest == nil else { return }
+        let token = generation
+        try await wait(.firstFrame, timeout: timeout)
+        guard token == generation else { throw CancellationError() }
+    }
+
+    func waitForAction(_ token: UUID) async throws {
+        guard token == generation, active, phase != .ready else { return }
+        do { try await wait(.action) }
+        catch {
+            if generation == token && active { interrupt() }
+            throw error
+        }
+    }
+
+    func completedAction(_ token: UUID) -> Bool {
+        generation == token && phase == .ready
+    }
+
     private func invalidate() {
         generation = UUID()
+        signal()
         worker?.cancel()
         worker = nil
         frozen = nil
@@ -221,6 +275,7 @@ public enum LivePhase: Equatable, Sendable {
         }
         latest = sample
         frames += 1
+        if frames == 1 { signal(.firstFrame) }
         if frames == 1 && onFeedback == nil { message = L("Display connected. Type or speak a command.") }
         if phase == .observing {
             checkFeedback()

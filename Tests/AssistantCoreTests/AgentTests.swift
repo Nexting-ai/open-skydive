@@ -23,6 +23,67 @@ import Testing
         return (loop, AgentAccess(loop: loop))
     }
 
+    @Test func firstFrameWaitDoesNotGrantAccess() async throws {
+        let (loop, bridge) = setup()
+        try await loop.waitForFirstFrame(timeout: .milliseconds(1))
+        #expect(loop.latest == nil && !bridge.authorized)
+        let frame = try sample(3)
+        let producer = Task { @MainActor in loop.ingest(frame) }
+        try await loop.waitForFirstFrame(timeout: .seconds(1))
+        await producer.value
+        #expect(loop.latest?.frame.jpeg == frame.frame.jpeg && !bridge.authorized)
+        #expect(throws: AssistantError.self) { try bridge.observe() }
+        loop.stop()
+    }
+
+    @Test func firstFrameFromRestartCannotCompleteOldWait() async throws {
+        let (loop, _) = setup()
+        let frame = try sample(3)
+        let restart = Task { @MainActor in
+            loop.stop()
+            loop.start(planner: nil, live: true, automatic: true)
+            loop.ingest(frame)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await loop.waitForFirstFrame(timeout: .seconds(1))
+        }
+        await restart.value
+        #expect(loop.active && loop.latest != nil)
+        loop.stop()
+    }
+
+    @Test func feedbackInterruptedByTakeoverCannotReportSuccess() async throws {
+        let (loop, bridge) = setup()
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let frame = try bridge.observe()
+        let input = Task { try await bridge.perform(id: frame.id, action: .type("one")) }
+        for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(loop.phase == .observing)
+        loop.userTookOver()
+        loop.ingest(try sample(6))
+        await #expect(throws: AssistantError.self) { try await input.value }
+        #expect(device.issued == [.type("one")])
+        #expect(loop.phase == .ready && bridge.authorized)
+        loop.stop()
+    }
+
+    @Test func cancellingFeedbackReleasesWaitAndConsumesTicket() async throws {
+        let (loop, bridge) = setup()
+        loop.ingest(try sample(1))
+        try bridge.grant()
+        let frame = try bridge.observe()
+        let input = Task { try await bridge.perform(id: frame.id, action: .type("one")) }
+        for _ in 0..<100 where loop.phase != .observing { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(loop.phase == .observing)
+        input.cancel()
+        await #expect(throws: CancellationError.self) { try await input.value }
+        #expect(loop.phase == .ready)
+        await #expect(throws: AssistantError.self) { try await bridge.perform(id: frame.id, action: .type("replay")) }
+        #expect(device.issued == [.type("one")])
+        loop.stop()
+    }
+
     @Test func noFrameBeforeApprovalAndNoControlInPreview() async throws {
         let (loop, bridge) = setup(live: false)
         #expect(throws: AssistantError.self) { try bridge.grant() }

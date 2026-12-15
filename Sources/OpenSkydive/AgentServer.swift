@@ -357,10 +357,7 @@ import AssistantCore
         show(visible: false)
         controller.control = controller.wantsControl
         controller.preview()
-        let end = ContinuousClock.now + .seconds(5)
-        while controller.session.loop.active && controller.session.loop.latest == nil && .now < end {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await controller.session.loop.waitForFirstFrame(timeout: .seconds(5))
         try Task.checkCancellation()
         guard controller.session.loop.active, controller.session.loop.latest?.frame.targetPID == target,
               controller.desktop.targetAvailable(), VoiceProcess.host() == host else {

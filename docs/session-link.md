@@ -11,6 +11,14 @@ The Mac app can run by itself. It can also open a local conversation selected in
 
 The app reads bounded excerpts of local Codex rollouts and Claude project logs on demand. Titles may be abbreviated or missing. It skips duplicate IDs, subagent files and detected busy sessions. A file cannot establish exclusive ownership of a live agent. Avoid sending from two clients at once. The launcher checks the file again before starting the voice process. Codex must confirm the requested idle thread and the isolated tool inventory. Claude Code receives the exact ID via `--resume`; the app checks its session identity before accepting desktop tool calls. There is no fallback to the latest conversation. Other clients can connect with [MCP or ACP](agent.md).
 
+## What runs in real time
+
+[OpenAI's Skydive design](https://openai.com/index/meet-skydive/) sends live desktop video and audio tokens directly to the model. The [Terra system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) describes fast probes for safety monitoring. Neither source describes a separate language model for routing user commands.
+
+OpenSkydive uses the agent you selected for general reasoning. The current Codex and Claude Code adapters send text turns after on-device dictation. No second language model or API key is required for routing. Partial speech can interrupt a task or prepare a local action. Only a stable command can trigger local input.
+
+During an authorized control session, the Mac keeps receiving display updates while an action runs. The managed bridge wakes on the first frame, then returns the updated observation with the action receipt when available. It checks the original session, target and single-use frame before input. A cancelled turn cannot use a later turn's feedback. The model sees individual tool results. Continuous video stays on the Mac.
+
 ## Local actions
 
 Resume an idle Codex or Claude Code chat, start the microphone and focus the target. No additional API key is needed for these commands.
