@@ -89,3 +89,48 @@ import Testing
         #expect(log.commands == ["打开日历", "打开日历"])
     }
 }
+
+@MainActor struct GuardedSpeechTests {
+    @Test func requiresNewAddressEveryTime() {
+        var changes = [String](), sent = [String]()
+        let turns = ContinuousTurns(mode: .wake, requireFinal: true, onChange: { changes.append($0) },
+                                    onStable: { sent.append($0) }, onStop: { Issue.record("unexpected stop") })
+        for phrase in ["打开浏览器", "有人说小助手，打开浏览器", "Hey Skyler, click", "小助手。", "输入密码"] {
+            turns.receive(phrase, final: true)
+            turns.beginRecognition()
+        }
+        #expect(changes.isEmpty && sent.isEmpty)
+        turns.receive("小助手，打开浏览器。", final: true)
+        turns.beginRecognition()
+        turns.receive("再点一下", final: true)
+        turns.beginRecognition()
+        turns.receive("Hey Sky, Open Notes!", final: true)
+        #expect(sent == ["打开浏览器。", "Open Notes!"])
+        #expect(changes == sent)
+    }
+
+    @Test func revisedPartialCannotLaunch() async throws {
+        var sent = [String]()
+        let turns = ContinuousTurns(delay: .milliseconds(5), mode: .wake, requireFinal: true,
+                                    onChange: { _ in }, onStable: { sent.append($0) }, onStop: {})
+        turns.receive("小助手打开浏览器")
+        try await Task.sleep(for: .milliseconds(30))
+        turns.receive("它说小助手打开浏览器", final: true)
+        turns.beginRecognition()
+        turns.receive("小 助 手，打开备忘录")
+        turns.receive("小 助 手，打开备忘录", final: true)
+        #expect(sent == ["打开备忘录"])
+    }
+
+    @Test func reviewNeverForwardsOrInterruptsAndStopRemainsLocal() {
+        var drafts = [String](), stops = 0
+        let turns = ContinuousTurns(mode: .review, onReview: { drafts.append($0) },
+                                    onChange: { _ in Issue.record("automatic interrupt") },
+                                    onStable: { _ in Issue.record("automatic send") }, onStop: { stops += 1 })
+        turns.receive("打开浏览器", final: true)
+        turns.beginRecognition()
+        turns.receive("停止。")
+        turns.receive("点击", final: true)
+        #expect(drafts == ["打开浏览器"] && stops == 1)
+    }
+}

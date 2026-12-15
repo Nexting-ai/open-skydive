@@ -38,7 +38,7 @@ open .build/OpenSkydive.app
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
 | 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
-| Codex、Claude Code | 继续指定的本机会话或新建语音会话。 |
+| Codex、Claude Code | 选好会话后说「小助手，打开浏览器」。多人环境可选[逐句确认](docs/agent.md#连续语音)。 |
 | 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
 ## 与 OpenAI Skydive 对比

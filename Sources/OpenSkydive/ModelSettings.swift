@@ -12,6 +12,7 @@ import SwiftUI
     var voiceRoute: VoiceRoute?
     var handoff: NextingSelection?
     var draftOnly = false
+    var inputMode: VoiceInputMode = .wake
     var allowClick = true
     var allowType = true
     var scope: InputScope { .init(click: allowClick, type: allowType) }
@@ -259,7 +260,16 @@ struct ModelSettingsView: View {
                     case .agent: agentPage
                     case .model: modelPage
                     case .speech: speechPage
-                    case .control: controlPage
+                    case .control:
+                        controlPage.task {
+                            // System Settings can update while this panel remains visible.
+                            while !Task.isCancelled {
+                                if NSApp.windows.contains(where: { $0.isVisible && $0.title == "OpenSkydive" }) {
+                                    checkPermissions()
+                                }
+                                do { try await Task.sleep(for: .seconds(1)) } catch { break }
+                            }
+                        }
                     }
                 }.padding(.horizontal, 38).padding(.vertical, 12)
             }.id(page == .agent ? (target?.name ?? "connections") : page.rawValue)
@@ -513,7 +523,7 @@ struct ModelSettingsView: View {
                             Spacer()
                             Button("新建语音会话") { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
                         }
-                        Text("点浮窗麦克风开启独立会话，沿用客户端登录。停顿自动发送文字，开口打断。使用客户端额度与权限，屏幕共享另行授权。")
+                        Text("点浮窗麦克风开启独立会话。当前方式为「\(settings.inputMode.rawValue)」，可在「语音」页更改。沿用客户端登录和额度，屏幕共享另行授权。")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 12)
                 }
@@ -655,8 +665,8 @@ struct ModelSettingsView: View {
             Divider()
             row("麦克风") {
                 Picker("麦克风", selection: $settings.deviceID) {
-                    Text("自动 · 优先物理设备").tag(UInt32(0))
-                    ForEach(microphones) { mic in Text(verbatim: mic.name).tag(mic.id) }
+                    Text("自动 · 仅物理设备").tag(UInt32(0))
+                    ForEach(microphones) { mic in Text(verbatim: mic.name + (mic.virtual ? " · 虚拟输入" : "")).tag(mic.id) }
                     if settings.deviceID != 0 && !microphones.contains(where: { $0.id == settings.deviceID }) {
                         Text("设备已断开").tag(settings.deviceID)
                     }
@@ -676,9 +686,23 @@ struct ModelSettingsView: View {
                    SFSpeechRecognizer.authorizationStatus() == .denied {
                     Button("检查麦克风与语音识别权限") { page = .control }
                 }
-                Text("连续对话").font(.headline)
-                Text("选择语音 Agent 后，点一次麦克风开始。停顿时自动发送文字，开口打断上一轮，说「停止」或点麦克风结束。")
-                    .fixedSize(horizontal: false, vertical: true)
+                Text("Agent 语音指令").font(.headline)
+                Picker("接收方式", selection: $settings.inputMode) {
+                    ForEach(VoiceInputMode.allCases, id: \.self) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }.pickerStyle(.segmented).labelsHidden().disabled(settings.draftOnly)
+                Group {
+                    switch settings.inputMode {
+                    case .wake:
+                        Text("连着说「小助手，打开浏览器」或「Hey Sky, open Safari」。每句都要带唤醒词。任何人都能说唤醒词，多人环境建议逐句确认。")
+                    case .review:
+                        Text("每句先留在浮窗，点「确认执行」才发送或打开应用。等待确认时忽略新的指令。")
+                    case .direct:
+                        Text("听写稳定后自动发送。旁人说话或扬声器播放的声音也可能触发操作，建议在安静独处时使用。")
+                    }
+                }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("单独说「停止」或点麦克风可结束。").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text(settings.voiceRoute.map { $0.name + " · " + $0.label } ?? "跟随浮窗中的受支持 Agent")
                     Spacer()
@@ -733,7 +757,8 @@ struct ModelSettingsView: View {
     }
 
     private func checkPermissions() {
-        permissions = Set(SystemPrivacy.allCases.filter { $0.allowed })
+        let current = Set(SystemPrivacy.allCases.filter { $0.allowed })
+        if permissions != current { permissions = current }
     }
 
     private var controlPage: some View {
@@ -801,14 +826,21 @@ struct ModelSettingsView: View {
                                 Text("已允许").font(.callout)
                             }.foregroundStyle(ink.opacity(0.77))
                         } else {
-                            Button("开启") { Task { await permission.request(); checkPermissions() } }
+                            Button("前往设置") { Task { await permission.request(); checkPermissions() } }
                                 .buttonBorderShape(.capsule).controlSize(.regular)
                                 .accessibilityLabel("授权" + permission.title)
                         }
                     }.frame(height: 51)
                 }
             }
-            note("若 macOS 提示重新打开，请重启 OpenSkydive 并重连工具。外部 Agent 共享主屏前会单独确认。", symbol: "shield")
+            if !permissions.isSuperset(of: [.screen, .input]) {
+                note("若系统开关已开，请先重启。仍未生效时，在对应权限中移除旧版同名条目，再用「＋」添加当前应用。", symbol: "info.circle")
+                Button("在访达显示当前应用") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }.buttonStyle(.link).help(Bundle.main.bundlePath)
+            } else {
+                note("当前应用已获电脑操作权限。浮窗的「本次允许」只用于当前 Agent，关麦即撤销。", symbol: "shield")
+            }
         }
     }
 
@@ -941,7 +973,7 @@ struct DesktopPermissionButton: View {
     @State private var missing: SystemPrivacy?
 
     var body: some View {
-        Button(missing.map { "开启" + $0.title } ?? title) {
+        Button(missing.map { "检查" + $0.title } ?? title) {
             guard let needed = SystemPrivacy.missing(forControl: control) else {
                 if missing == nil { action() } else { refresh() }
                 return
@@ -951,7 +983,12 @@ struct DesktopPermissionButton: View {
                 refresh()
             }
         }
-        .onAppear(perform: refresh)
+        .task {
+            while !Task.isCancelled {
+                refresh()
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
+            }
+        }
         .onChange(of: control) { _, _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }

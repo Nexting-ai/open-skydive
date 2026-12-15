@@ -17,12 +17,12 @@ import Foundation
         let source = RealtimeMic()
         var chunks = 0, samples = 0, peak = 0
         var error: String?
-        var vad = VoiceActivity()
+        var vad = VoiceActivity(adaptive: true)
         var levels: [Int] = []
         var onsets = 0
         let start = ContinuousClock.now
         var first: Duration?
-        try await source.start(onPCM: { bytes in
+        try await source.start(echoCancellation: true, onPCM: { bytes in
             if first == nil { first = start.duration(to: .now) }
             chunks += 1
             samples += bytes.count / 2
@@ -41,6 +41,7 @@ import Foundation
             } catch let failure { error = failure.localizedDescription }
         }, onError: { error = $0 })
         try await Task.sleep(for: .seconds(3))
+        print("echo cancellation", source.echoCancellationActive)
         source.stop()
         levels.sort()
         if !levels.isEmpty { print("rms p10/p50/p95/max", [10,50,95,100].map { levels[$0 * (levels.count - 1) / 100] }) }

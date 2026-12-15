@@ -151,9 +151,9 @@ struct MicDevice: Identifiable, Sendable {
         try Task.checkCancellation()
         let available = devices
         let requested = deviceID ?? 0
-        guard let selected = (requested == 0 ? available.first?.id : requested),
+        guard let selected = (requested == 0 ? available.first(where: { !$0.virtual })?.id : requested),
               available.contains(where: { $0.id == selected }) else {
-            throw AssistantError("找不到选定的麦克风，请重新选择。")
+            throw AssistantError(requested == 0 ? "没有可用的物理麦克风。请在语音设置中选择输入设备。" : "找不到选定的麦克风，请重新选择。")
         }
         guard let unit = node.audioUnit else { throw AssistantError("无法打开音频输入单元。") }
         var id = selected
@@ -168,18 +168,72 @@ struct MicDevice: Identifiable, Sendable {
     }
 
     static func usesDevice(_ expected: AudioDeviceID, engine: AVAudioEngine?) -> Bool {
-        guard let engine, engine.isRunning, let unit = engine.inputNode.audioUnit else { return false }
+        guard let engine, engine.isRunning else { return false }
+        return matchesDevice(expected, node: engine.inputNode)
+    }
+
+    private static func matchesDevice(_ expected: AudioDeviceID, node: AVAudioInputNode) -> Bool {
+        guard let unit = node.audioUnit else { return false }
         var device: AudioDeviceID = 0
         var size: UInt32 = 4
+        // With VoiceProcessingIO bus 0 is the speaker. The mic is bus 1.
+        let bus: UInt32 = node.isVoiceProcessingEnabled ? 1 : 0
         return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global,
-                                    0, &device, &size) == noErr && device == expected
+                                    bus, &device, &size) == noErr && device == expected
     }
+
+    // Voice processing can rebuild both I/O units and silently change the
+    // microphone. Keep the already-bound engine as a fallback. Never change
+    // the system device or accept a different input to get echo cancellation.
+    static func inputEngine(_ deviceID: AudioDeviceID?, echoCancellation: Bool) async throws -> (AVAudioEngine, AudioDeviceID) {
+        let plain = AVAudioEngine()
+        let selected = try await bind(deviceID, to: plain.inputNode)
+        guard echoCancellation, devices.contains(where: { $0.id == selected && !$0.virtual }) else {
+            return (plain, selected)
+        }
+        let processed = AVAudioEngine()
+        let node = processed.inputNode
+        do {
+            try node.setVoiceProcessingEnabled(true)
+        } catch {
+            return (plain, selected)
+        }
+        try Task.checkCancellation()
+        guard node.isVoiceProcessingEnabled, let unit = node.audioUnit else { return (plain, selected) }
+        if !matchesDevice(selected, node: node) {
+            var input = selected
+            guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
+                                       kAudioUnitScope_Global, 1, &input, 4) == noErr else { return (plain, selected) }
+            try await Task.sleep(for: .milliseconds(100))
+            guard matchesDevice(selected, node: node) else { return (plain, selected) }
+        }
+        node.isVoiceProcessingAGCEnabled = false
+        node.voiceProcessingOtherAudioDuckingConfiguration =
+            .init(enableAdvancedDucking: false, duckingLevel: .min)
+        return (processed, selected)
+    }
+
+    static func captureFormat(_ node: AVAudioInputNode) throws -> AVAudioFormat {
+        let format = node.outputFormat(forBus: 0)
+        guard format.isStandard, format.channelCount > 0, format.sampleRate > 0 else {
+            throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
+        }
+        if !node.isVoiceProcessingEnabled { return format }
+        // Ask the voice processor for one processed uplink, never mix an
+        // aggregate device's additional channels into recognition.
+        guard let mono = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) else {
+            throw AssistantError("无法设置单声道语音输入。")
+        }
+        return mono
+    }
+
+    var echoCancellationActive: Bool { engine?.inputNode.isVoiceProcessingEnabled == true }
 
     private var engine: AVAudioEngine?
     private var configurationObserver: NSObjectProtocol?
     private var generation = UUID()
 
-    func start(deviceID: AudioDeviceID? = nil, onPCM: @escaping @MainActor (Data) -> Void,
+    func start(deviceID: AudioDeviceID? = nil, echoCancellation: Bool = false, onPCM: @escaping @MainActor (Data) -> Void,
                onError: @escaping @MainActor (String) -> Void) async throws {
         stop()
         try Task.checkCancellation()
@@ -192,14 +246,10 @@ struct MicDevice: Identifiable, Sendable {
         guard generation == id else { throw CancellationError() }
         let permissionHelp = "请在「系统设置 → 隐私与安全性 → 麦克风」允许 OpenSkydive。"
         guard granted else { throw AssistantError(permissionHelp) }
-        let engine = AVAudioEngine()
+        let (engine, selected) = try await Self.inputEngine(deviceID, echoCancellation: echoCancellation)
         let node = engine.inputNode
-        let selected = try await Self.bind(deviceID, to: node)
         guard generation == id else { throw CancellationError() }
-        let format = node.outputFormat(forBus: 0)
-        guard format.isStandard, format.channelCount > 0, format.sampleRate > 0 else {
-            throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
-        }
+        let format = try Self.captureFormat(node)
         let fail: @MainActor (String) -> Void = { [weak self] reason in
             guard let self, self.generation == id else { return }
             self.stop()

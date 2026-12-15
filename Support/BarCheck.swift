@@ -79,7 +79,18 @@ import SwiftUI
             launches += 1
             return "Browser"
         }
-        talk.stable("打开浏览器")
+        precondition(bar.settings.inputMode == .wake)
+        talk.stageReview("打开浏览器")
+        let discarded = talk.review!.id
+        talk.stageReview("旁人的声音")
+        precondition(talk.review?.text == "打开浏览器" && launches == 0 && talk.submitted == 0)
+        talk.resolveReview(discarded, send: false)
+        talk.stageReview("打开浏览器")
+        let confirmed = talk.review!.id
+        talk.resolveReview(discarded, send: true)
+        precondition(talk.review?.id == confirmed && launches == 0)
+        talk.resolveReview(confirmed, send: true)
+        talk.resolveReview(confirmed, send: true)
         try await Task.sleep(for: .milliseconds(60))
         precondition(talk.submitted == 0 && launches == 1 && talk.answer == "已打开 Browser")
         talk.change("帮我点一下")
@@ -96,9 +107,10 @@ import SwiftUI
         try await Task.sleep(for:.milliseconds(200))
         let replacement = try read()
         precondition(replacement.contains("改成红色") && talk.submitted == 2)
+        talk.stageReview("不应跨会话发送")
         directory.sync([])
         talk.checkConnection()
-        precondition(!talk.active)
+        precondition(!talk.active && talk.review == nil)
         try await Task.sleep(for:.milliseconds(200))
         let stopped = try read()
         precondition(stopped.contains("stop"))

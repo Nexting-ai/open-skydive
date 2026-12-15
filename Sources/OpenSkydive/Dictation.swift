@@ -31,6 +31,7 @@ private final class AudioSink: @unchecked Sendable {
     var text = ""
     var language = ""
     private(set) var level: Double = 0
+    private(set) var echoCancellation = false
     @ObservationIgnored private var draftText: (@MainActor (String) -> Void)?
     var deviceID: UInt32 = 0 {
         didSet {
@@ -72,6 +73,7 @@ private final class AudioSink: @unchecked Sendable {
         turns = nil
         draftText = nil
         level = 0
+        echoCancellation = false
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
         engine = nil
@@ -107,7 +109,8 @@ private final class AudioSink: @unchecked Sendable {
         begin()
     }
 
-    func startContinuous(language: String,
+    func startContinuous(language: String, mode: VoiceInputMode = .direct,
+                         onReview: @escaping @MainActor (String) -> Void = { _ in },
                          onSpeechBegan: @escaping @MainActor () -> Void = {},
                          onChange: @escaping @MainActor (String) -> Void,
                          onStable: @escaping @MainActor (String) -> Void,
@@ -133,13 +136,14 @@ private final class AudioSink: @unchecked Sendable {
                         guard let self, self.generation == id else { return }
                         self.failed(message)
                     }
-                    let turns = ContinuousTurns(delay: .seconds(2), onChange: onChange, onStable: onStable, onStop: stopped)
+                    let turns = ContinuousTurns(delay: .seconds(2), mode: mode, requireFinal: mode != .direct,
+                                                onReview: onReview, onChange: onChange, onStable: onStable, onStop: stopped)
                     continuous = turns
-                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: onSpeechBegan, failed: fail)
+                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: { if mode == .direct { onSpeechBegan() } }, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
                     closeStream = { mic.stop(); stream.cancel() }
-                    try await mic.start(deviceID: deviceID, onPCM: { [weak self] pcm in
+                    try await mic.start(deviceID: deviceID, echoCancellation: true, onPCM: { [weak self] pcm in
                         guard let self, self.generation == id else { return }
                         let peak = pcm.withUnsafeBytes { bytes in
                             bytes.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
@@ -149,6 +153,7 @@ private final class AudioSink: @unchecked Sendable {
                         catch { fail(error.localizedDescription) }
                     }, onError: fail)
                     guard generation == id else { return }
+                    echoCancellation = mic.echoCancellationActive
                     hint = "正在本机听写，说「停止」可结束。"
                 } catch {
                     if generation == id { failed(error.localizedDescription) }
@@ -157,7 +162,7 @@ private final class AudioSink: @unchecked Sendable {
             }
             #endif
             guard generation == id else { return }
-            continuous = ContinuousTurns(onChange: onChange, onStable: onStable, onStop: stopped)
+            continuous = ContinuousTurns(mode: mode, onReview: onReview, onChange: onChange, onStable: onStable, onStop: stopped)
             busy = false
             begin()
         }
@@ -203,14 +208,10 @@ private final class AudioSink: @unchecked Sendable {
                 guard granted else {
                     throw AssistantError("请在「系统设置 → 隐私与安全性 → 麦克风」允许 OpenSkydive。")
                 }
-                let engine = AVAudioEngine()
+                let (engine, selected) = try await RealtimeMic.inputEngine(requested, echoCancellation: continuous != nil)
                 let node = engine.inputNode
-                let selected = try await RealtimeMic.bind(requested, to: node)
                 guard generation == id else { return }
-                let format = node.outputFormat(forBus: 0)
-                guard format.isStandard, format.sampleRate > 0, format.channelCount > 0 else {
-                    throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
-                }
+                let format = try RealtimeMic.captureFormat(node)
                 self.recognizer = recognizer
                 self.engine = engine
                 let sink = AudioSink()
@@ -235,6 +236,7 @@ private final class AudioSink: @unchecked Sendable {
                 guard RealtimeMic.usesDevice(selected, engine: engine) else {
                     throw AssistantError("未能启动选定的麦克风。")
                 }
+                echoCancellation = node.isVoiceProcessingEnabled
                 hint = continuous == nil && turns == nil ? "正在本机听写，结束后可编辑文字。" : "正在本机听写，说「停止」可结束。"
             } catch {
                 guard generation == id else { return }
@@ -301,7 +303,10 @@ private final class AudioSink: @unchecked Sendable {
     private let converter: AVAudioConverter
     private let stream = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingOldest(128))
     private var reading: Task<Void, Error>?
-    private var activity = VoiceActivity()
+    // The higher interruption threshold must not split soft syllables off
+    // a sentence. Keep endpoint detection independent from barge-in.
+    private var interruption = VoiceActivity(adaptive: true)
+    private var endpoint = VoiceActivity()
     private var samplesSeen: Int64 = 0
     private let onSpeechBegan: @MainActor () -> Void
     private let failed: @MainActor (String) -> Void
@@ -360,11 +365,11 @@ private final class AudioSink: @unchecked Sendable {
         pcm.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: Int(frames) * 2))
         try convert(audio)
         samplesSeen += Int64(frames)
-        for event in try activity.push(pcm) {
-            switch event {
-            case .began:
-                onSpeechBegan()
-            case .ended:
+        for event in try interruption.push(pcm) {
+            if case .began = event { onSpeechBegan() }
+        }
+        for event in try endpoint.push(pcm) {
+            if case .ended = event {
                 // Volatile Speech results can arrive in batches a second apart.
                 // Finalize at a measured pause, allowing 40 ms converter latency.
                 let boundary = CMTime(value: samplesSeen - 960, timescale: 24_000)
@@ -429,7 +434,8 @@ private final class AudioSink: @unchecked Sendable {
 extension Dictation {
     /// Replay clips through a single recognizer at microphone speed. No microphone,
     /// system input or desktop permissions are involved.
-    static func replay(files: [AVAudioFile], language: String,
+    static func replay(files: [AVAudioFile], language: String, mode: VoiceInputMode = .direct,
+                       onReview: @escaping @MainActor (String) -> Void = { _ in },
                        advance: @escaping @MainActor (Int) throws -> Bool,
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
                        onChange: @escaping @MainActor (String) -> Void,
@@ -439,9 +445,10 @@ extension Dictation {
             throw AssistantError("没有已安装的听写语言。")
         }
         var stopped = false
-        let turns = ContinuousTurns(delay: .seconds(2), onChange: onChange, onStable: onStable) { stopped = true; onStop() }
+        let turns = ContinuousTurns(delay: .seconds(2), mode: mode, requireFinal: mode != .direct,
+                                    onReview: onReview, onChange: onChange, onStable: onStable) { stopped = true; onStop() }
         var problem: String?
-        let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: onSpeechBegan) { problem = $0 }
+        let stream = try await LocalTranscriber(locale: locale, turns: turns, onSpeechBegan: { if mode == .direct { onSpeechBegan() } }) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }
         var filter = MicrophoneFilter()
         var next = ContinuousClock.now

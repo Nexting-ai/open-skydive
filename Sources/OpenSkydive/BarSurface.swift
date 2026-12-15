@@ -23,7 +23,8 @@ import SwiftUI
         talk.connect(route, directory: settings.directory)
         guard talk.active else { return }
         session.voice.deviceID = settings.deviceID
-        session.voice.startContinuous(language: settings.language,
+        session.voice.startContinuous(language: settings.language, mode: settings.inputMode,
+            onReview: { [weak self] in self?.talk.stageReview($0) },
             onSpeechBegan: { [weak self] in self?.talk.speechBegan() },
             onChange: { [weak self] in self?.talk.change($0) },
             onStable: { [weak self] in self?.talk.stable($0) },
@@ -316,7 +317,7 @@ struct BarSurface: View {
     private var extra: CGFloat {
         if bar.talk.active {
             let base: CGFloat = bar.talk.answer.isEmpty ? 102 : 174
-            return base + (bar.talk.managed ? 66 : 0) + (bar.talk.desktopMessage.isEmpty ? 0 : 50)
+            return base + (bar.talk.review == nil ? 0 : 116) + (bar.talk.managed ? 66 : 0) + (bar.talk.desktopMessage.isEmpty ? 0 : 50)
         }
         if bar.drafting { return 214 }
         if bar.asking { return bar.preview ? (bar.pendingMic ? 414 : 356) : 240 }
@@ -335,10 +336,24 @@ struct BarSurface: View {
                             Text(route.name).fontWeight(.semibold)
                             Text(route.label).foregroundStyle(.secondary)
                             Spacer()
-                            Text("说「停止」结束").font(.caption).foregroundStyle(.secondary)
+                            Text(session.voice.echoCancellation ? "已开启回声消除" : "建议使用耳机")
+                                .font(.caption).foregroundStyle(.secondary)
                         }.lineLimit(1)
                         Text(verbatim: bar.talk.heard.isEmpty ? (session.voice.hint.isEmpty ? "正在准备麦克风…" : session.voice.hint) : bar.talk.heard)
                             .font(.system(size: 15, weight: .medium)).lineLimit(2)
+                        if let review = bar.talk.review {
+                            Divider()
+                            ScrollView {
+                                Text(verbatim: review.text).frame(maxWidth: .infinity, alignment: .leading)
+                            }.frame(height: 54)
+                            HStack {
+                                Text("待确认 · 后续语音忽略").font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("丢弃") { bar.talk.resolveReview(review.id, send: false) }
+                                Button("确认执行") { bar.talk.resolveReview(review.id, send: true) }
+                                    .buttonStyle(.borderedProminent)
+                            }
+                        }
                         if !bar.talk.answer.isEmpty {
                             Divider()
                             ScrollView {

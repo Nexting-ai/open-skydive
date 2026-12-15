@@ -123,6 +123,29 @@ extension InstalledAgent {
     private(set) var owner = UUID()
     private(set) var status = ""
     private(set) var heard = ""
+    struct Review: Identifiable {
+        let id = UUID()
+        let text: String
+    }
+    private(set) var review: Review?
+
+    // Freeze the exact words until a click. Neither new speech nor a stale
+    // button from a previous turn may substitute a different instruction.
+    func stageReview(_ phrase: String) {
+        guard active, review == nil else { return }
+        guard VoiceReceiver.valid(phrase) else { status = "未发送，请分成短句"; return }
+        review = Review(text: phrase)
+    }
+
+    func resolveReview(_ id: UUID, send: Bool) {
+        guard active, let pending = review, pending.id == id else { return }
+        review = nil
+        guard send else { return }
+        checkConnection()
+        guard active else { return }
+        change(pending.text)
+        stable(pending.text)
+    }
     private(set) var desktopAllowed = false
     private(set) var desktopMessage = ""
     private(set) var desktopPending = false
@@ -539,6 +562,7 @@ extension InstalledAgent {
     }
 
     func stop() {
+        review = nil
         permitTask?.cancel()
         localTask?.cancel()
         desktopAllowed = false

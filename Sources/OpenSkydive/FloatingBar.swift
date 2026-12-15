@@ -143,7 +143,7 @@ struct FloatingBar: View {
                         AgentMark(name: route.name, size: 28)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(bar.talk.desktopPending ? (bar.talk.desktopAllowed ? "正在连接桌面" : "等待你的授权") : bar.talk.desktopSharing ? "正在操作" : bar.talk.status).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                            Text(bar.talk.desktopSharing ? "主屏共享中  ·  可随时停止" : "本机听写  ·  说话可打断").font(.caption).foregroundStyle(secondaryInk)
+                            Text(bar.talk.desktopSharing ? "主屏共享中  ·  可随时停止" : options.inputMode.prompt).font(.caption).foregroundStyle(secondaryInk)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     } else { agentControl }
                 } else {
@@ -301,7 +301,7 @@ struct FloatingBar: View {
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
         }.help(bar.talk.active ? "结束持续对话" : expanded ? "语音输入" :
-            options.draftOnly ? "本机听写草稿" : "连续语音 · 将本机听写文字发送给所选 Agent，使用其额度")
+            options.draftOnly ? "本机听写草稿" : options.inputMode.prompt + " · 将文字交给所选 Agent，使用其额度")
             .accessibilityLabel(listening ? "关闭麦克风" : "麦克风")
     }
 }
