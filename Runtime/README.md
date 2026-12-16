@@ -8,6 +8,8 @@ Copy `embedded.ts` and the [MIT license](../LICENSE) into your TypeScript projec
 node --test --experimental-strip-types Runtime/embedded.test.ts
 ```
 
+For repeated, explicit checkbox commands in one view, the optional [checkbox strategy](checkbox-strategy.md) lets the model name safe peers in advance. Each change still needs its own final command and a verified result.
+
 ## Event flow
 
 The following adapter sketch uses your existing `agent` and `device` objects. Create one turn on speech onset. Give typed instructions their own turn. Preserve the latest revision counter across pause and resume. Drop late events at the boundary, including a delayed onset with an old revision.
