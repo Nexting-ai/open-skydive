@@ -218,6 +218,7 @@ struct LiveFrame: Codable {
     var verifiedState: Bool? = nil
     var supportsJobs: Bool? = nil
     var observedBefore: [Bool]? = nil
+    var restoredPhrase: String? = nil
     var noLocalMatch: Bool? = nil
     // Receipt for the private voice endpoint, never part of a model prompt.
     var strategyEndpoint: VoiceStrategy.Endpoint? = nil
@@ -242,15 +243,33 @@ struct LiveRequest: Codable {
     var workScope: UUID? = nil
     var indexOnly: Bool? = nil
     var preparedID: String? = nil
+    // Only the authenticated host can prepare. No text, image or input
+    // permission is conveyed by the optional first envelope.
+    var prime: UUID? = nil
+    var correction: String? = nil
+    var priorWork: UUID? = nil
+    var unsentPrior: String? = nil
+
+    var isPreparation: Bool {
+        prime != nil && scope != nil && !updates && phrase == nil && workScope == nil &&
+        indexOnly == nil && preparedID == nil && correction == nil && priorWork == nil && unsentPrior == nil
+    }
+
+    func follows(_ first: LiveRequest) -> Bool {
+        first.isPreparation && prime == nil && workScope != nil &&
+        owner == first.owner && connection == first.connection && ticket == first.ticket &&
+        pid == first.pid && scope == first.scope
+    }
 
     func matchesDesktop(ticket: VoiceTicket, owner: UUID, connection: UUID, revision: UUID) -> Bool {
         self.ticket == ticket.id && self.owner == owner && self.connection == connection &&
-            scope == revision && pid > 1 && !updates && phrase == nil && indexOnly == nil && preparedID == nil
+            scope == revision && pid > 1 && !updates && phrase == nil && indexOnly == nil && preparedID == nil &&
+            prime == nil && correction == nil && priorWork == nil && unsentPrior == nil
     }
 }
 
-/// Preconnect only. No request bytes, transcript, window data or authority
-/// cross the socket until a final instruction passes the ordinary checks.
+/// Ordinary partials can only preconnect. An already authorized strategy
+/// may separately prime a local read-only frame on a short speech pause.
 @MainActor final class PreparedVoiceLink {
     private var prepared: (link: LiveChannel, peer: AgentPeer, app: pid_t, until: ContinuousClock.Instant)?
     private var expiry: Task<Void, Never>?
@@ -268,6 +287,22 @@ struct LiveRequest: Codable {
         prepared = (link, peer, app, now + .milliseconds(650))
         expiry = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            self?.discard()
+        }
+    }
+
+    func prime(peer: AgentPeer, app: pid_t, scope: UUID, revision: UUID) {
+        prepare(peer: peer, app: app)
+        guard let candidate = prepared, let token = peer.liveTicket,
+              let owner = peer.voiceOwner, let connection = peer.connectionID else { return }
+        if candidate.link.priming != nil { return }
+        let header = LiveRequest(ticket: token.id, owner: owner, connection: connection,
+                                 pid: app, updates: false, scope: scope, prime: revision)
+        candidate.link.prime(header)
+        prepared?.until = min(candidate.until, .now + .milliseconds(190))
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(190)) } catch { return }
             self?.discard()
         }
     }
@@ -300,9 +335,24 @@ struct LiveRequest: Codable {
     private let readiness = LiveReadiness()
     private var descriptor: Int32
     fileprivate init(_ fd: Int32) { descriptor = fd }
+    fileprivate var priming: Task<Void, Error>?
+
+    fileprivate func prime(_ header: LiveRequest) {
+        priming = Task { [weak self] in
+            guard let self, header.isPreparation else { throw CancellationError() }
+            try await write(header)
+        }
+    }
+
+    func submit(_ request: LiveRequest) async throws {
+        try await priming?.value
+        try Task.checkCancellation()
+        try await write(request)
+    }
 
     func close() {
         guard descriptor >= 0 else { return }
+        priming?.cancel()
         readiness.cancel()
         // Deliver EOF immediately even if Dispatch is still releasing a duplicate.
         shutdown(descriptor, SHUT_RDWR)

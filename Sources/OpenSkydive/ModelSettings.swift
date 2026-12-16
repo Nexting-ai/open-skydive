@@ -742,6 +742,9 @@ struct ModelSettingsView: View {
                 }
                 Toggle(L("Quick actions for Codex and Claude Code (experimental)"), isOn: $settings.quickTurns)
                 note(L("After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy."), symbol: "bolt")
+                if settings.quickTurns {
+                    note(L("With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input."), symbol: "display")
+                }
                 note(L("Uses the selected agent’s quota. Nearby voices may also be heard."), symbol: "info.circle")
             }
         case .transcription:

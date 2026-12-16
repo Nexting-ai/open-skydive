@@ -70,10 +70,10 @@ import SwiftUI
         launchConfirmed = true
     }
 
-    func preview() {
+    func preview(prepared: VoiceDisplayPreparation? = nil) {
         guard localLaunch == nil, !task.isEmpty, !session.loop.active, !approved else { return }
         let live = control && wantsControl
-        session.start(planner: nil, live: live, voiceApproval: false, automatic: live, agent: true, scope: InputScope(click: click, type: type))
+        session.start(planner: nil, live: live, voiceApproval: false, automatic: live, agent: true, scope: InputScope(click: click, type: type), prepared: prepared)
         guard session.loop.active else { problem = session.loop.message; return }
         access = AgentAccess(loop: session.loop, scope: session.scope)
     }

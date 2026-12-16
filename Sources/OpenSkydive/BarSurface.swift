@@ -94,6 +94,10 @@ import SwiftUI
                 guard let self, self.talk.owner == owner else { return }
                 self.talk.brakeFastCommand(original)
             },
+            onPrepareFrame: { [weak self] in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.prepareVoiceFrame()
+            },
             onMedia: { [weak self] in self?.talk.microphone($0, owner: owner) },
             onStarted: { [weak self] in
                 guard let self, self.talk.owner == owner else { return }

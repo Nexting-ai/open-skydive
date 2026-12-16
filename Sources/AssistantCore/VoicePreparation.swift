@@ -78,7 +78,8 @@ public struct VoicePreparation: Sendable {
         return access
     }
 
-    public struct Receipt {
+    public struct Receipt: Sendable {
+        public let verifiedIDs: [String]
         public let state: Bool
         public let before: [Bool]
     }
@@ -90,10 +91,10 @@ public struct VoicePreparation: Sendable {
                                validate: @escaping @MainActor () throws -> Void) async throws -> Receipt? {
         try Task.checkCancellation()
         guard let policy = try bindings.resolve(phrase, items: rows) else { return nil }
-        let expected: Int, state: Bool
+        let selected: [String], state: Bool
         switch policy {
-        case .setChecked(let ids, let desired): expected = ids.count; state = desired
-        case .selectOption: expected = 1; state = true
+        case .setChecked(let ids, let desired): selected = ids; state = desired
+        case .selectOption(let id): selected = [id]; state = true
         default: throw CancellationError()
         }
         try validate()
@@ -103,7 +104,57 @@ public struct VoicePreparation: Sendable {
                                      validate: validate, checkedInputs: { before = $0 })
         try Task.checkCancellation()
         try validate()
-        guard before.count == expected else { throw CancellationError() }
-        return Receipt(state: state, before: before)
+        guard before.count == selected.count else { throw CancellationError() }
+        return Receipt(verifiedIDs: selected, state: state, before: before)
+    }
+}
+
+/// One local, read-only acquisition. The owner must still authenticate a
+/// final request and check the target. No grant or action lives here.
+@MainActor public final class VoiceFramePreparation<Value> {
+    public static var lifetime: Duration { .milliseconds(240) }
+    private var job: Task<Void, Never>?
+    private var expiry: Task<Void, Never>?
+    private var value: Result<Value, Error>?
+    private var taken = false
+    private var cancelled = false
+    private let release: @MainActor (Value) -> Void
+    private let deadline: ContinuousClock.Instant
+
+    public init(load: @escaping @MainActor () async throws -> Value,
+                release: @escaping @MainActor (Value) -> Void) {
+        self.release = release
+        deadline = .now + Self.lifetime
+        job = Task { [weak self] in
+            do {
+                try Task.checkCancellation()
+                let result = try await load()
+                guard let self, !self.cancelled, !Task.isCancelled else { release(result); return }
+                self.value = .success(result)
+            } catch { self?.value = .failure(error) }
+        }
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: Self.lifetime) } catch { return }
+            self?.discard()
+        }
+    }
+
+    public func take(now: ContinuousClock.Instant = .now) async throws -> Value {
+        guard !taken, !cancelled else { throw CancellationError() }
+        guard now < deadline, !Task.isCancelled else { discard(); throw CancellationError() }
+        taken = true
+        expiry?.cancel()
+        await job?.value
+        guard !cancelled, !Task.isCancelled, let result = value else { discard(); throw CancellationError() }
+        value = nil
+        return try result.get()
+    }
+
+    public func discard() {
+        cancelled = true
+        expiry?.cancel()
+        job?.cancel()
+        if case .success(let unused) = value { release(unused) }
+        value = nil
     }
 }

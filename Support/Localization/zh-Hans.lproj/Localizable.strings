@@ -530,3 +530,4 @@
 "Quick actions for Codex and Claude Code (experimental)" = "Codex 和 Claude Code 快速操作（实验）";
 "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "重新连接后，看屏指令可能立即发送主屏画面、可见控件名称和状态。一次请求最多执行五次点击。减少推理可能降低准确率。";
 "Input sent. Result not verified." = "已发送输入，结果尚未核实。";
+"With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "策略生效后，语音停顿时会在本机提前取画面。听写定稿后才能操作。";

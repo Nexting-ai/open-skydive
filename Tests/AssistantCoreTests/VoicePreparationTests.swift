@@ -109,3 +109,47 @@ import Testing
         #expect(!access.authorized)
     }
 }
+
+@MainActor struct VoiceFramePreparationTests {
+    @Test func frameCanOnlyBeAdoptedOnce() async throws {
+        var released: [Int] = []
+        let prime = VoiceFramePreparation(load: { 7 }, release: { released.append($0) })
+        let first = try await prime.take()
+        #expect(first == 7)
+        do { _ = try await prime.take(); Issue.record("frame reused") } catch is CancellationError {}
+        prime.discard()
+        #expect(released.isEmpty)
+    }
+
+    @Test func staleAndRevokedAcquisitionsAreNeverAdopted() async throws {
+        var released: [Int] = []
+        var loaded = false
+        let prime = VoiceFramePreparation(load: { loaded = true; return 9 },
+                                          release: { released.append($0) })
+        while !loaded { await Task.yield() }
+        do {
+            _ = try await prime.take(now: .now + .milliseconds(241))
+            Issue.record("stale frame adopted")
+        } catch is CancellationError {}
+        prime.discard()
+        #expect(released == [9])
+        let unused = VoiceFramePreparation(load: { 10 }, release: { released.append($0) })
+        unused.discard()
+        do { _ = try await unused.take(); Issue.record("revoked frame adopted") } catch is CancellationError {}
+    }
+
+    @Test func interruptedAcquisitionReleasesLateResource() async throws {
+        var started = false
+        var released = false
+        var resume: CheckedContinuation<Int, Never>?
+        let prime = VoiceFramePreparation(load: {
+            await withCheckedContinuation { resume = $0; started = true }
+        }, release: { _ in released = true })
+        while !started { await Task.yield() }
+        prime.discard()
+        resume?.resume(returning: 10)
+        for _ in 0..<100 where !released { await Task.yield() }
+        #expect(released)
+        do { _ = try await prime.take(); Issue.record("late frame adopted") } catch is CancellationError {}
+    }
+}

@@ -530,3 +530,4 @@
 "Quick actions for Codex and Claude Code (experimental)" = "Ações rápidas para Codex e Claude Code (experimental)";
 "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "Após reconectar, pedidos visuais podem compartilhar imediatamente a tela principal e os nomes e estados dos controles visíveis. Até cinco cliques por solicitação. Menos raciocínio pode reduzir a precisão.";
 "Input sent. Result not verified." = "Entrada enviada. Resultado não verificado.";
+"With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "Com uma estratégia verificada, uma pausa pode iniciar a captura de tela local. Só um comando final permite executar a ação.";

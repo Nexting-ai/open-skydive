@@ -140,6 +140,7 @@ private final class AudioSink: @unchecked Sendable {
                          fastEnabled: @escaping @MainActor () -> Bool = { true },
                          fastCommand: (@MainActor (String) -> Bool)? = nil,
                          onFastBrake: @escaping @MainActor (String) -> Void = { _ in },
+                         onPrepareFrame: @escaping @MainActor () -> Void = {},
                          onMedia: (@MainActor (Data) -> Void)? = nil,
                          onStarted: @escaping @MainActor () -> Void = {},
                          onSpeechDenied: @escaping @MainActor () -> Void = {},
@@ -176,7 +177,7 @@ private final class AudioSink: @unchecked Sendable {
                     continuous = turns
                     let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips,
                                                            fastEnabled: fastEnabled, fastCommand: fastCommand,
-                                                           onFastBrake: onFastBrake, failed: fail)
+                                                           onFastBrake: onFastBrake, onPrepareFrame: onPrepareFrame, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
                     closeStream = { mic.stop(); stream.cancel() }
@@ -398,6 +399,8 @@ private final class AudioSink: @unchecked Sendable {
     private let turns: ContinuousTurns
     private var shortPause: Int?
     private let onFastBrake: @MainActor (String) -> Void
+    private let onPrepareFrame: @MainActor () -> Void
+    private var preparingPause: Int?
     private var brake = VoiceActivity.CommandBrake()
     private var held: (text: String, range: CMTimeRange, awaitingQuiet: Bool)?
 
@@ -411,6 +414,7 @@ private final class AudioSink: @unchecked Sendable {
     init(locale: Locale, turns: ContinuousTurns, onActivity: @escaping @MainActor () -> Void, clips: SpeechClips? = nil,
          fastEnabled: @escaping @MainActor () -> Bool, fastCommand: (@MainActor (String) -> Bool)?,
          onFastBrake: @escaping @MainActor (String) -> Void,
+         onPrepareFrame: @escaping @MainActor () -> Void,
          failed: @escaping @MainActor (String) -> Void) async throws {
         let module = SpeechTranscriber(locale: locale, preset: .timeIndexedProgressiveTranscription)
         guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -420,6 +424,7 @@ private final class AudioSink: @unchecked Sendable {
             throw AssistantError("无法转换本机听写音频。")
         }
         self.onFastBrake = onFastBrake
+        self.onPrepareFrame = onPrepareFrame
         self.fastEnabled = fastEnabled
         self.fastCommand = fastCommand
         self.turns = turns
@@ -538,6 +543,11 @@ private final class AudioSink: @unchecked Sendable {
         try convert(audio)
         samplesSeen += Int64(frames)
         let normalPause = try endpoint.endsWithPause(pcm)
+        if let pause = endpoint.preparationPause, pause != preparingPause, shortPause == nil,
+           fastCommand != nil, !turns.hasPendingPrefix, fastEnabled() {
+            preparingPause = pause
+            onPrepareFrame()
+        }
         if let shortPause, let command = brake.update(endpoint, pause: shortPause, ended: normalPause) {
             onFastBrake(command)
         }
@@ -630,6 +640,7 @@ extension Dictation {
                        fastEnabled: @escaping @MainActor () -> Bool = { true },
                        fastCommand: (@MainActor (String) -> Bool)? = nil,
                        onFastBrake: @escaping @MainActor (String) -> Void = { _ in },
+                         onPrepareFrame: @escaping @MainActor () -> Void = {},
                        advance: @escaping @MainActor (Int) throws -> Bool,
                        onActivity: @escaping @MainActor () -> Void = {},
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
@@ -645,7 +656,7 @@ extension Dictation {
         var problem: String?
         let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips,
                                                  fastEnabled: fastEnabled, fastCommand: fastCommand,
-                                                 onFastBrake: onFastBrake) { problem = $0 }
+                                                 onFastBrake: onFastBrake, onPrepareFrame: onPrepareFrame) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }
         var filter = MicrophoneFilter()
         var next = ContinuousClock.now

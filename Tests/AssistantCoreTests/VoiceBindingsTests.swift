@@ -324,3 +324,159 @@ private func box(_ id: String, _ label: String, x: CGFloat = 64, checked: Bool? 
     #expect(access.bindings(id: shot.id, strategy: plan) == nil)
     #expect(window.hits.isEmpty)
 }
+
+@MainActor struct VoiceCorrectionTests {
+    private func bindings(_ window: VoiceWindow, canUncheck: Bool = true,
+                          now: ContinuousClock.Instant = .now) throws -> VoiceBindings {
+        let ids = ["daily", "weekly"]
+        return try #require(VoiceBindings(strategy: VoiceStrategy(check: ids, uncheck: canUncheck ? ids : []),
+                                          items: window.items, now: now))
+    }
+
+    @Test func explicitCorrectionInheritsExactlyOneRecentVerb() throws {
+        let start = ContinuousClock.now
+        let window = VoiceWindow()
+        let plan = try bindings(window, now: start)
+        let endpoint = try #require(plan.endpoint)
+        let prior = try #require(VoiceCorrection(previous: "请帮我勾选日报。", now: start))
+        for text in ["不对，改成周报", "改成周报。", "不对。 改为周报！", " 换成 周报 ", "改成勾选周报"] {
+            #expect(prior.replacement(text, endpoint: endpoint, now: start) == "勾选周报")
+        }
+        for text in ["周报", "不对", "改成", "改成日报", "改成周", "不要改成周报", "改成周报吗？", "改成周报再发送",
+                     "改成周报还是日报", "周报，改成日报", "改成周报和日报", "改成取消勾选周报", "改成周报\n"] {
+            #expect(prior.replacement(text, endpoint: endpoint, now: start) == nil)
+        }
+        for previous in ["日报", "勾选日报、周报", "勾选日报，不对，改成周报", "勾选日报吗？", "不要勾选日报"] {
+            #expect(VoiceCorrection(previous: previous) == nil)
+        }
+        #expect(prior.replacement("改成周报", endpoint: endpoint, now: start - .seconds(1)) == nil)
+        #expect(prior.replacement("改成周报", endpoint: endpoint, now: start + VoiceCorrection.lifetime) == nil)
+        let negative = try #require(VoiceCorrection(previous: "取消勾选日报"))
+        #expect(negative.replacement("改成周报", endpoint: endpoint) == "取消勾选周报")
+        #expect(negative.replacement("改成勾选周报", endpoint: endpoint) == nil)
+        let checkOnly = try #require(try bindings(window, canUncheck: false).endpoint)
+        #expect(negative.replacement("改成周报", endpoint: checkOnly) == nil)
+    }
+
+    @Test func cancelledNeedsCleanStateAndTwoUniqueLiveNames() async throws {
+        let window = VoiceWindow()
+        let plan = try bindings(window, canUncheck: false)
+        let prior = try #require(VoiceCorrection(previous: "勾选日报"))
+        let changed = [box("daily", "日报", checked: true), window.items[1]]
+        for items in [changed, [window.items[0]], window.items + [box("new", "周报归档")],
+                      [window.items[0], box("new", "周报")], window.items + [box("new", "日报")]] {
+            #expect(throws: (any Error).self) {
+                try prior.resolve("改成周报", effect: .cancelled, bindings: plan, items: items)
+            }
+        }
+        #expect(throws: CancellationError.self) {
+            try prior.resolve("改成周报", effect: .uncertain, bindings: plan, items: window.items)
+        }
+        let stale = try bindings(window, now: .now - VoiceBindings.lifetime)
+        #expect(throws: CancellationError.self) {
+            try prior.resolve("改成周报", effect: .cancelled, bindings: stale, items: window.items)
+        }
+        let (loop, access) = try window.start()
+        defer { loop.stop() }
+        let correction = try await VoiceDesktopTurn.performCorrection("改成周报", previous: prior,
+            effect: .cancelled, bindings: plan, access: access, source: window,
+            rows: { window.items }, validate: { try plan.validate($0, items: window.items) })
+        #expect(correction.plan.restore == nil)
+        #expect(correction.receipt.verifiedIDs == ["weekly"])
+        #expect(window.hits == ["weekly"])
+    }
+
+    @Test func restoreOnlyOurVerifiedChangeAndReacquireTheMovedTarget() async throws {
+        for existing in [true, false] {
+            let window = VoiceWindow()
+            window.items[0] = box("daily", "日报", checked: existing)
+            let plan = try bindings(window, canUncheck: !existing)
+            let prior = try #require(VoiceCorrection(previous: "勾选日报"))
+            let (initialLoop, initialAccess) = try window.start()
+            let receipt = try #require(try await VoiceDesktopTurn.perform(prior.previous, bindings: plan,
+                rows: window.items, access: initialAccess, source: window, validate: {}))
+            initialLoop.stop()
+            // The second utterance must acquire its own desktop grant.
+            let (loop, access) = try window.start()
+            defer { loop.stop() }
+            let result = try await VoiceDesktopTurn.performCorrection("不对，改成周报", previous: prior,
+                effect: .verified(receipt), bindings: plan, access: access, source: window, rows: {
+                    if window.hits.count == 2 { window.items[1] = box("weekly", "周报", x: 120) }
+                    return window.items
+                }, validate: { try plan.validate($0, items: window.items) })
+            #expect(result.restored?.verifiedIDs == (existing ? nil : ["daily"]))
+            #expect(result.plan.restore == (existing ? nil : "取消勾选日报"))
+            #expect(result.receipt.verifiedIDs == ["weekly"])
+            #expect(window.hits == (existing ? ["weekly"] : ["daily", "daily", "weekly"]))
+            #expect(window.items.map(\.checked) == [existing, true])
+        }
+    }
+
+    @Test func inverseNeedsExplicitPermissionAndMatchingEvidenceBeforeAnyInput() async throws {
+        let window = VoiceWindow()
+        let plan = try bindings(window)
+        let (loop, access) = try window.start()
+        defer { loop.stop() }
+        let prior = try #require(VoiceCorrection(previous: "勾选日报"))
+        let receipt = try #require(try await VoiceDesktopTurn.perform(prior.previous, bindings: plan,
+            rows: window.items, access: access, source: window, validate: {}))
+        let restricted = try bindings(window, canUncheck: false)
+        #expect(throws: CancellationError.self) {
+            try prior.resolve("改成周报", effect: .verified(receipt), bindings: restricted, items: window.items)
+        }
+        let other = try #require(VoiceCorrection(previous: "勾选周报"))
+        let both = [window.items[0], box("weekly", "周报", checked: true)]
+        #expect(throws: CancellationError.self) {
+            try other.resolve("改成日报", effect: .verified(receipt), bindings: plan, items: both)
+        }
+        window.items[0] = box("daily", "日报", checked: false)
+        #expect(throws: CancellationError.self) {
+            try prior.resolve("改成周报", effect: .verified(receipt), bindings: plan, items: window.items)
+        }
+        #expect(window.hits == ["daily"])
+    }
+
+    @Test func peerChangingWhileDeviceWaitsStopsBothActions() async throws {
+        let window = VoiceWindow()
+        let plan = try bindings(window)
+        let prior = try #require(VoiceCorrection(previous: "勾选日报"))
+        let (initialLoop, initialAccess) = try window.start()
+        let receipt = try #require(try await VoiceDesktopTurn.perform(prior.previous, bindings: plan,
+            rows: window.items, access: initialAccess, source: window, validate: {}))
+        initialLoop.stop()
+        let (loop, access) = try window.start()
+        defer { loop.stop() }
+        window.switchBeforeClick = true
+        await #expect(throws: (any Error).self) {
+            try await VoiceDesktopTurn.performCorrection("改成周报", previous: prior,
+                effect: .verified(receipt), bindings: plan, access: access, source: window, rows: { window.items }) {
+                    // Simulate an independent change to the replacement at dispatch.
+                    // The old target itself still passes every normal check.
+                    if !window.focused { window.items[1] = box("weekly", "周报", x: 192, checked: true) }
+                    try plan.validate($0, items: window.items)
+                }
+        }
+        #expect(window.items.map(\.checked) == [true, true])
+        #expect(window.hits == ["daily"])
+    }
+
+    @Test func newInterruptionDuringRestorationCannotSendTheReplacement() async throws {
+        let window = VoiceWindow()
+        let plan = try bindings(window)
+        let prior = try #require(VoiceCorrection(previous: "勾选日报"))
+        let (initialLoop, initialAccess) = try window.start()
+        let receipt = try #require(try await VoiceDesktopTurn.perform(prior.previous, bindings: plan,
+            rows: window.items, access: initialAccess, source: window, validate: {}))
+        initialLoop.stop()
+        let (loop, access) = try window.start()
+        defer { loop.stop() }
+        await #expect(throws: (any Error).self) {
+            try await VoiceDesktopTurn.performCorrection("改成周报", previous: prior,
+                effect: .verified(receipt), bindings: plan, access: access, source: window, rows: { window.items }) {
+                    try plan.validate($0, items: window.items)
+                    guard window.hits.count < 2 else { throw CancellationError() }
+                }
+        }
+        #expect(window.hits == ["daily", "daily"])
+    }
+}

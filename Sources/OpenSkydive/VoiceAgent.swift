@@ -214,7 +214,7 @@ extension InstalledAgent {
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var outbound: Task<Void, Never>?
     @ObservationIgnored private var next: String? {
-        didSet { nextClip = nil; nextCanBind = false; nextIsFinal = false; holdNext = false }
+        didSet { nextRevision = nil; nextClip = nil; nextCanBind = false; nextIsFinal = false; holdNext = false }
     }
     @ObservationIgnored private var queueExpiry: Task<Void, Never>?
     @ObservationIgnored private var holdNext = false {
@@ -233,6 +233,7 @@ extension InstalledAgent {
         }
     }
     @ObservationIgnored private var preparingSpeech: String?
+    @ObservationIgnored private var correctingSpeech: String?
     @ObservationIgnored private var nextClip: Data?
     @ObservationIgnored private var nextCanBind = false
     private(set) var sentClip = false
@@ -254,14 +255,38 @@ extension InstalledAgent {
         return app.processIdentifier == plan.pid && app.isActive && !app.isTerminated && !app.isHidden
     }
 
+    private struct Revision {
+        let raw: String
+        let previous: VoiceCorrection
+        let work: UUID?
+    }
+    @ObservationIgnored private var previousCommand: (original: VoiceCorrection, work: UUID?)?
+    @ObservationIgnored private var nextRevision: Revision?
+
     func fastCommand(_ text: String) -> Bool {
-        fastEnabled && fastPlan?.endpoint.matches(text) == true
+        guard fastEnabled, let endpoint = fastPlan?.endpoint else { return false }
+        return endpoint.matches(text) ||
+            previousCommand?.original.replacement(text, endpoint: endpoint) != nil
+    }
+
+    func prepareVoiceFrame() {
+        guard fastEnabled, let plan = fastPlan, let app = speechTarget,
+              let peer = directory?.peers.first(where: { $0.voiceOwner == owner }),
+              let prior = grantedPeer, prior.pid == peer.pid, prior.connectionID == peer.connectionID,
+              prior.client == peer.client, !peer.identity.requiresRenewal(from: prior.identity),
+              let process, process.isRunning,
+              VoiceProcess.ancestor(of: peer.pid, matching: { $0 == process.processIdentifier }) != nil,
+              CGPreflightScreenCaptureAccess(), AXIsProcessTrusted() else { return }
+        preparedLink.prime(peer: peer, app: app.processIdentifier, scope: bindingScope, revision: plan.revision)
     }
 
     @ObservationIgnored private var preparationExpiry: Task<Void, Never>?
     @ObservationIgnored private var bindingScope = UUID() {
         didSet {
             preparationExpiry?.cancel()
+            preparedLink.discard()
+            previousCommand = nil
+            if nextRevision != nil { next = nil }
             fastPlan = nil
             preparation = nil
         }
@@ -619,11 +644,27 @@ extension InstalledAgent {
     // command. Do not bind a new target, submit text or trigger voice input.
     func brakeFastCommand(_ transcript: String) {
         let original = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard active, quickTurns, desktopAllowed, fastPlan?.endpoint.matches(original) == true else { return }
-        if !inFlight, nextIsFinal, next == original { next = nil; return }
-        guard inFlight, preparingFrame, preparingSpeech == original else { return }
+        guard active, quickTurns, desktopAllowed, let plan = fastPlan else { return }
+        if !inFlight, nextIsFinal, next == original || nextRevision?.raw == original { next = nil; return }
+        guard inFlight, preparingFrame else { return }
+        if correctingSpeech == original {
+            cancelCurrent()
+            history.uncertain()
+            answer = L("Interrupted. Some input may have been sent.")
+            return
+        }
+        guard preparingSpeech == original, plan.endpoint.matches(original) else { return }
         let transmitted = liveLink != nil
-        cancelCurrent()
+        // EOF is the synchronous input brake. Only this exact, local
+        // command may preserve its context for one authenticated correction.
+        if previousCommand?.original.previous == original {
+            endFrames()
+            inFlight = false
+            watchdog?.cancel()
+            directory?.awaitingDesktop = false
+            resetSpeech()
+            status = L("Listening")
+        } else { cancelCurrent() }
         if transmitted {
             history.uncertain()
             answer = L("Interrupted. Some input may have been sent.")
@@ -687,7 +728,7 @@ extension InstalledAgent {
         if desktopAllowed, quickTurns, !inFlight, !revoking {
             preparation?.update(text)
         } else { preparation?.brake() }
-        if (intent == .visual || intent == .indexedOnly) && SessionAction(text) == nil {
+        if (intent == .visual || intent == .indexedOnly || fastCommand(text)) && SessionAction(text) == nil {
             warmDiscovery()
             prepareLink()
         } else { cancelDiscovery() }
@@ -733,8 +774,23 @@ extension InstalledAgent {
 
     func stable(_ text: String) { stable(text, clip: nil) }
 
-    func stable(_ text: String, clip: Data?, final: Bool = false, newerActivity detected: Bool = false) {
+    func stable(_ raw: String, clip: Data?, final: Bool = false, newerActivity detected: Bool = false) {
         guard active else { return }
+        if nextRevision != nil { next = nil }
+        let prior = previousCommand
+        previousCommand = nil
+        var text = raw
+        var revision: Revision?
+        if final, fastEnabled, let endpoint = fastPlan?.endpoint, VoiceReceiver.valid(raw) {
+            if !detected, let prior, let replacement = prior.original.replacement(raw, endpoint: endpoint) {
+                text = replacement
+                revision = Revision(raw: raw, previous: prior.original, work: prior.work)
+            } else if endpoint.matches(raw), let context = VoiceCorrection(previous: raw) {
+                previousCommand = (context, nil)
+                // Superseded finals may only supply context, never a command.
+                if detected { return }
+            }
+        }
         defer { speechTarget = nil }
         let canBind = selectedSession != nil && Self.canIndex(text, final: final)
         if !canBind { bindingScope = UUID() }
@@ -804,6 +860,7 @@ extension InstalledAgent {
         // mic still owns focus, bind only that launch to our own process.
         launchFocus = desktopAllowed && route?.usesMicAccess == true ? NSWorkspace.shared.frontmostApplication : nil
         next = text
+        nextRevision = revision
         nextIsFinal = continuous
         holdNext = newerActivity
         nextCanBind = canBind && !newerActivity
@@ -1001,7 +1058,7 @@ extension InstalledAgent {
 
     private func drain() {
         guard ready, !inFlight, !revoking, !holdNext, let next else { return }
-        let clip = nextClip, canBind = nextCanBind, continuous = nextIsFinal
+        let clip = nextClip, canBind = nextCanBind, continuous = nextIsFinal, revision = nextRevision
         self.next = nil
         if queuedLocal {
             queuedLocal = false
@@ -1026,7 +1083,18 @@ extension InstalledAgent {
         let intent = VoiceIntent(next.split(separator: "\n").last.map(String.init) ?? next)
         permitsDesktopTool = intent.allowsDesktopTool
         let supported = quickTurns && (codex?.acceptsScreen == true || claude != nil)
-        if supported, let virtualFrame, !desktopAllowed {
+        if let revision {
+            // Never send an expanded, locally inferred command to a model.
+            guard supported, desktopAllowed, canBind, revision.previous.isCurrent(),
+                  let target, target.isActive, let directory else {
+                cancelCurrent()
+                answer = L("Display or target app changed. Stopped.")
+                return
+            }
+            preparingSpeech = next
+            prepareFrame(next, phrase: next, clip: nil, target: target, directory: directory,
+                         indexOnly: false, revision: revision)
+        } else if supported, let virtualFrame, !desktopAllowed {
             do { sendTurn(next, clip: clip, frame: try virtualFrame(), prepare: canBind) }
             catch { fail("Virtual screen failed.") }
         } else if supported, desktopAllowed, let target, target.isActive,
@@ -1093,11 +1161,13 @@ extension InstalledAgent {
         frameTask?.cancel()
         frameTask = nil
         preparingSpeech = nil
+        correctingSpeech = nil
         preparingFrame = false
     }
 
-    private func prepareFrame(_ text: String, phrase: String?, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory, indexOnly: Bool) {
+    private func prepareFrame(_ text: String, phrase: String?, clip: Data?, target app: NSRunningApplication, directory: AgentDirectory, indexOnly: Bool, revision: Revision? = nil) {
         let generation = owner
+        correctingSpeech = revision?.raw
         preparingFrame = true
         frameTask = Task { [weak self] in
             guard let self else { return }
@@ -1118,6 +1188,11 @@ extension InstalledAgent {
             guard peers.count == 1, let peer = peers.first, let token = peer.liveTicket, !peer.busy,
                   let id = peer.connectionID, let process, process.isRunning,
                   VoiceProcess.ancestor(of: peer.pid, matching: { $0 == process.processIdentifier }) != nil else {
+                if revision != nil {
+                    cancelCurrent()
+                    answer = L("Display or target app changed. Stopped.")
+                    return
+                }
                 preparingFrame = false
                 bindingScope = UUID()
                 sendTurn(text, clip: clip, frame: nil)
@@ -1139,10 +1214,14 @@ extension InstalledAgent {
                 workScope = work
                 let scope = self.bindingScope
                 let hint = phrase.flatMap { self.preparation?.take($0) }
-                try await link.write(LiveRequest(ticket: token.id, owner: generation, connection: id,
+                if let prior = previousCommand, prior.original.previous == phrase {
+                    previousCommand = (prior.original, work)
+                }
+                try await link.submit(LiveRequest(ticket: token.id, owner: generation, connection: id,
                                                  pid: app.processIdentifier, updates: updates,
                                                  scope: follow ? scope : nil, phrase: phrase, workScope: work, indexOnly: indexOnly,
-                                                 preparedID: hint))
+                                                 preparedID: hint, correction: revision?.raw, priorWork: revision?.work,
+                                                 unsentPrior: revision?.work == nil ? revision?.previous.previous : nil))
                 let frame = try await link.read(LiveFrame.self, timeout: .seconds(6))
                 guard current(), self.bindingScope == scope else { throw CancellationError() }
                 if indexOnly, frame.noLocalMatch == true, frame.jpeg.isEmpty, frame.controls.isEmpty,
@@ -1157,8 +1236,15 @@ extension InstalledAgent {
                     guard let phrase, frame.jpeg.isEmpty, frame.controls.isEmpty else { throw CancellationError() }
                     // No new model turn. Never resend a local input on a lost acknowledgement.
                     guard let before = frame.observedBefore else { throw CancellationError() }
+                    if let restored = frame.restoredPhrase {
+                        guard let revision,
+                              let old = VoiceBindings.spokenTargets(revision.previous.previous, checked: checked),
+                              old == VoiceBindings.spokenTargets(restored, checked: !checked), old.count == 1
+                        else { throw CancellationError() }
+                        try self.history.record(phrase: restored, before: [checked], checked: !checked)
+                    }
                     try self.history.record(phrase: phrase, before: before, checked: checked)
-                    self.answer = "✓ " + phrase
+                    self.answer = "✓ " + (frame.restoredPhrase.map { $0 + "，" } ?? "") + phrase
                     self.status = L("Listening")
                     self.watchdog?.cancel()
                     self.directory?.awaitingDesktop = false
@@ -1168,7 +1254,7 @@ extension InstalledAgent {
                     self.revokeOwned()
                     return
                 }
-                guard !indexOnly, !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
+                guard revision == nil, !indexOnly, !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
                 preparingFrame = false
                 desktopSharing = true
                 preparationExpiry?.cancel()
@@ -1201,6 +1287,10 @@ extension InstalledAgent {
             } catch {
                 guard !Task.isCancelled, self.owner == generation else { return }
                 self.cancelCurrent()
+                if revision != nil {
+                    self.history.uncertain()
+                    self.answer = L("Interrupted. Some input may have been sent.")
+                }
                 self.desktopMessage = L("Display or target app changed. Stopped.")
             }
         }

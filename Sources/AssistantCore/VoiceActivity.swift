@@ -50,8 +50,12 @@ public struct VoiceActivity: Sendable {
     /// Ask for recognition after 40 ms of quiet, without authorizing any
     /// command. The changing sample offset invalidates the request as soon
     /// as sound resumes, even before a new attack can emit .began.
-    public var recognitionPause: Int? {
-        guard !adaptive, quiet >= 2, let latestOnset else { return nil }
+    public var recognitionPause: Int? { quiet >= 2 ? preparationPause : nil }
+
+    /// A single quiet frame can start read-only preparation. Never release
+    /// text, commit an action or shorten the three-frame command gate here.
+    public var preparationPause: Int? {
+        guard !adaptive, quiet >= 1, let latestOnset else { return nil }
         let offset = processed - quiet * Self.samples
         return offset - Int((latestOnset * 24_000).rounded()) >= 9_600 ? offset : nil
     }

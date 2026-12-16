@@ -530,3 +530,4 @@
 "Quick actions for Codex and Claude Code (experimental)" = "Codex 및 Claude Code 빠른 작업(실험적)";
 "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "다시 연결하면 화면 조작 요청 시 주 화면과 보이는 컨트롤의 이름 및 상태가 바로 공유될 수 있습니다. 요청당 최대 5회 클릭합니다. 추론을 줄이면 정확도가 떨어질 수 있습니다.";
 "Input sent. Result not verified." = "입력을 보냈습니다. 결과는 확인되지 않았습니다.";
+"With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "검증된 전략이 있으면 말하는 도중 잠시 멈출 때 기기에서 화면을 미리 캡처할 수 있습니다. 명령이 확정된 후에만 조작합니다.";

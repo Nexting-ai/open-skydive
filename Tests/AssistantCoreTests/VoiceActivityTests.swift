@@ -257,3 +257,21 @@ struct VoiceActivityTests {
         #expect(first + second == input)
     }
 }
+
+extension VoiceActivityTests {
+    @Test func onlyPreparationStartsAtFirstQuietFrame() throws {
+        var detector = VoiceActivity()
+        _ = try detector.push(tone(21) + silence(1))
+        let pause = try #require(detector.preparationPause)
+        #expect(detector.recognitionPause == nil && detector.commandPause == nil)
+        _ = try detector.push(silence(1))
+        #expect(detector.recognitionPause == pause && detector.commandPause == nil)
+        _ = try detector.push(silence(1))
+        #expect(detector.commandPause == pause)
+        _ = try detector.push(tone(1))
+        #expect(detector.preparationPause == nil && detector.commandPause == nil)
+        detector.reset()
+        _ = try detector.push(tone(18) + silence(3))
+        #expect(detector.preparationPause == nil)
+    }
+}

@@ -6,6 +6,7 @@ import ScreenCaptureKit
     weak var panel: NSPanel?
     var scope = InputScope()
     var takeover: (() -> Void)?
+    var willIssue: (() -> Void)?
     private let eventTag = Int64.random(in: 1...Int64.max)
     private var lastApp: NSRunningApplication?
     private var capturedApp: NSRunningApplication?
@@ -159,6 +160,7 @@ import ScreenCaptureKit
             up.flags = []
             // A down/up pair must remain indivisible, including on cancellation.
             try verify()
+            willIssue?()
             down.post(tap: .cghidEventTap)
             up.post(tap: .cghidEventTap)
         case .type(let text):

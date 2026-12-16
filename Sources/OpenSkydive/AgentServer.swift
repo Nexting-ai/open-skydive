@@ -51,6 +51,13 @@ import AssistantCore
         let ids: Set<String>
     }
     private var followUps: FollowUps?
+    private struct PreviousInput {
+        let revision: UUID
+        let work: UUID
+        let command: VoiceCorrection
+        var effect: VoiceCorrection.Effect
+    }
+    private var previousInput: PreviousInput?
     private var bindingExpiry: Task<Void, Never>?
     private var turnScope: UUID?
     private var resolvingSpeech = false
@@ -556,14 +563,15 @@ import AssistantCore
     }
 
     private func openDesktop(target: pid_t, host: pid_t, request: UUID,
-                             prepare: (() throws -> Void)? = nil) async throws -> AgentAccess {
+                             prepare: (() throws -> Void)? = nil,
+                             display: VoiceDisplayPreparation? = nil) async throws -> AgentAccess {
         guard controller.desktop.bindLiveTarget()?.pid == target else {
             throw AssistantError("目标应用已变化，未共享屏幕。")
         }
         // Retain a non-key panel for the existing input focus checks.
         show(visible: false)
         controller.control = controller.wantsControl
-        controller.preview()
+        controller.preview(prepared: display)
         let access = try await VoiceDesktopTurn.open(loop: controller.session.loop, target: target, validate: {
             guard controller.requestID == request, controller.session.loop.active,
                   controller.desktop.targetAvailable(), VoiceProcess.host() == host else {
@@ -822,7 +830,41 @@ extension AgentServer {
                           active == nil, !jobs.busy, channel == nil, controller.task.isEmpty, request.pid > 1,
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == request.pid,
                           CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), link.open else { continue }
-                    try await liveTurn(link, request: request, host: host)
+                    var display: VoiceDisplayPreparation?
+                    defer { display?.capture.discard() }
+                    var final = request
+                    if let revision = request.prime {
+                        guard request.isPreparation, let plan = followUps, plan.revision == revision,
+                              plan.scope == request.scope, plan.bindings.endpoint != nil,
+                              plan.elements.matches(pid: request.pid, window: try focusedWindow(request.pid))
+                        else { continue }
+                        display = VoiceDisplayPreparation()
+                        // No window enumeration, grant, image export, or action
+                        // from the header. Unmatched speech simply closes it.
+                        guard let next = try? await link.read(LiveRequest.self, timeout: .milliseconds(240)),
+                              next.follows(request), next.ticket == liveTicket?.id,
+                              next.connection == controller.connectionID, VoiceProcess.host() == host,
+                              active == nil, !jobs.busy, channel == nil, controller.task.isEmpty,
+                              followUps?.revision == revision, link.held,
+                              CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(),
+                              NSWorkspace.shared.frontmostApplication?.processIdentifier == request.pid,
+                              plan.elements.matches(pid: request.pid, window: try focusedWindow(request.pid))
+                        else { continue }
+                        final = next
+                        if next.phrase.map({ plan.bindings.fastCommand($0) }) != true {
+                            display?.capture.discard()
+                            display = nil
+                        }
+                    }
+                    do {
+                        try await liveTurn(link, request: final, host: host, display: display)
+                    } catch {
+                        // A closed socket is the local brake. Keep only a
+                        // known, pre-dispatch cancellation or verified receipt.
+                        guard !link.open, let prior = previousInput, prior.work == final.workScope,
+                              prior.revision == followUps?.revision else { throw error }
+                        if case .uncertain = prior.effect { throw error }
+                    }
                 } catch { clearFollowUps(); lastTool = "已停止" }
             }
         }
@@ -854,6 +896,7 @@ extension AgentServer {
         bindingExpiry?.cancel()
         bindingExpiry = nil
         followUps = nil
+        previousInput = nil
     }
 
     private func remember(_ plan: FollowUps) {
@@ -865,7 +908,28 @@ extension AgentServer {
         }
     }
 
-    private func liveTurn(_ link: LiveChannel, request: LiveRequest, host: pid_t) async throws {
+    private func liveTurn(_ link: LiveChannel, request: LiveRequest, host: pid_t,
+                          display: VoiceDisplayPreparation?) async throws {
+        let previous = previousInput
+        previousInput = nil
+        guard request.prime == nil, request.correction != nil ||
+                (request.priorWork == nil && request.unsentPrior == nil) else { throw CancellationError() }
+        var correction: (text: String, command: VoiceCorrection, effect: VoiceCorrection.Effect)?
+        if let raw = request.correction {
+            guard let plan = followUps, plan.scope == request.scope, let endpoint = plan.bindings.endpoint,
+                  let phrase = request.phrase, let work = request.workScope, request.indexOnly != true,
+                  plan.bindings.fastCommand(phrase), VoiceReceiver.valid(raw) else { throw CancellationError() }
+            if let prior = request.priorWork {
+                guard prior != work, request.unsentPrior == nil, let previous,
+                      previous.revision == plan.revision, previous.work == prior,
+                      previous.command.replacement(raw, endpoint: endpoint) == phrase else { throw CancellationError() }
+                correction = (raw, previous.command, previous.effect)
+            } else {
+                guard let prior = request.unsentPrior, let command = VoiceCorrection(previous: prior),
+                      command.replacement(raw, endpoint: endpoint) == phrase else { throw CancellationError() }
+                correction = (raw, command, .cancelled)
+            }
+        }
         // An ambiguous "check ..." is allowed to consult an existing index.
         // On a miss never open the desktop, capture a frame or offer input.
         if request.indexOnly == true {
@@ -934,13 +998,45 @@ extension AgentServer {
                 prepared = (bounds, items)
             }
         }
-        let access = try await openDesktop(target: request.pid, host: host, request: grant, prepare: scan)
+        if correction == nil, let plan = followUps, let phrase = request.phrase,
+           let work = request.workScope, plan.bindings.fastCommand(phrase),
+           let command = VoiceCorrection(previous: phrase) {
+            previousInput = PreviousInput(revision: plan.revision, work: work,
+                                          command: command, effect: .cancelled)
+        }
+        let access = try await openDesktop(target: request.pid, host: host, request: grant,
+                                           prepare: scan, display: display)
         try checkLiveTurn()
         guard let initial = controller.session.loop.latest else { throw CancellationError() }
+        if let (raw, prior, effect) = correction {
+            guard let plan = followUps, plan.scope == request.scope else { throw CancellationError() }
+            let result = try await VoiceDesktopTurn.performCorrection(raw, previous: prior, effect: effect,
+                bindings: plan.bindings, access: access, source: plan.elements, rows: { [weak self] in
+                    guard let self else { throw CancellationError() }
+                    let rows = try self.currentControls()
+                    guard plan.elements.complete else { throw CancellationError() }
+                    return rows
+                }, validate: { [weak self] action in
+                    guard let self, self.channel === link, self.followUps?.revision == plan.revision
+                    else { throw CancellationError() }
+                    try self.checkLiveTurn()
+                    try plan.elements.validate(plan.bindings, phrase: action)
+                })
+            try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false,
+                                          verifiedState: result.receipt.state, observedBefore: result.receipt.before,
+                                          restoredPhrase: result.plan.restore))
+            let limit = ContinuousClock.now + .seconds(2)
+            while link.open && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            return
+        }
         if let plan = followUps, let phrase = request.phrase {
             let rows: [WindowItem]
             if let prepared, prepared.bounds == initial.frame.bounds { rows = prepared.items }
             else { rows = try currentControls() }
+            // Waiting for a frame or focus does not prove that any input
+            // left the process. Only an actual mouse down makes it uncertain.
+            controller.desktop.willIssue = { [weak self] in self?.previousInput?.effect = .uncertain }
+            defer { controller.desktop.willIssue = nil }
             if let receipt = try await VoiceDesktopTurn.perform(phrase, bindings: plan.bindings, rows: rows,
                                                                access: access, source: plan.elements, validate: { [weak self] in
                 guard let self, self.channel === link, self.followUps?.scope == plan.scope else {
@@ -949,6 +1045,7 @@ extension AgentServer {
                 try self.checkLiveTurn()
                 try plan.elements.validate(plan.bindings, phrase: phrase)
             }) {
+                previousInput?.effect = .verified(receipt)
                 try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: receipt.state,
                                                observedBefore: receipt.before))
                 // Keep the socket open until the authenticated host consumes the receipt.

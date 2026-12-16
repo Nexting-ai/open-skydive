@@ -418,6 +418,30 @@ import SwiftUI
             precondition(!socket.held)
             idle.voiceOwner = owner
         }
+        do {
+            let scope = UUID(), strategy = UUID()
+            prepared.prime(peer: idle, app: getpid(), scope: scope, revision: strategy)
+            let bridge = try await receiver.acceptLive(from: getpid(), timeout: .seconds(1))
+            defer { bridge.close() }
+            let first = try await bridge.read(LiveRequest.self)
+            precondition(first.isPreparation && first.prime == strategy && first.phrase == nil)
+            precondition(!first.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: scope))
+            guard let host = prepared.take(peer: idle, app: getpid()) else { preconditionFailure("Lost acquisition") }
+            defer { host.close() }
+            let final = LiveRequest(ticket: ticket.id, owner: owner, connection: connection, pid: getpid(),
+                                    updates: false, scope: scope, phrase: "勾选月报", workScope: UUID())
+            try await host.submit(final)
+            let received = try await bridge.read(LiveRequest.self)
+            precondition(!received.isPreparation && received.follows(first) && bridge.held)
+            var stale = first
+            stale.scope = UUID()
+            precondition(!received.follows(stale))
+            stale = first
+            stale.correction = "改成月报"
+            precondition(!stale.isPreparation && !received.follows(stale))
+            host.close()
+            precondition(!bridge.held)
+        }
         var actions = DesktopActionReceipt()
         let background = actions.begin()
         actions.finish(background, state: .idle)
