@@ -247,10 +247,22 @@ extension InstalledAgent {
     @ObservationIgnored private let preparedLink = PreparedVoiceLink()
     @ObservationIgnored private var liveLink: LiveChannel?
     @ObservationIgnored private var preparation: VoicePreparation?
+    @ObservationIgnored private var fastPlan: (revision: UUID, endpoint: VoiceStrategy.Endpoint, pid: pid_t, expiry: ContinuousClock.Instant)?
+    var fastEnabled: Bool {
+        guard let plan = fastPlan, ContinuousClock.now < plan.expiry, active, ready, quickTurns, desktopAllowed,
+              !inFlight, !interrupting, !revoking, let app = speechTarget else { return false }
+        return app.processIdentifier == plan.pid && app.isActive && !app.isTerminated && !app.isHidden
+    }
+
+    func fastCommand(_ text: String) -> Bool {
+        fastEnabled && fastPlan?.endpoint.matches(text) == true
+    }
+
     @ObservationIgnored private var preparationExpiry: Task<Void, Never>?
     @ObservationIgnored private var bindingScope = UUID() {
         didSet {
             preparationExpiry?.cancel()
+            fastPlan = nil
             preparation = nil
         }
     }
@@ -448,6 +460,10 @@ extension InstalledAgent {
                 guard let self, !Task.isCancelled, self.owner == generation, self.workScope == scope,
                       self.inFlight, !self.interrupting else { return }
                 let state = latest?.outcome(for: scope, owner: generation, from: peer)
+                if state != .pending, state != nil,
+                   state != .verified || latest?.desktopOutcome?.strategyID != self.fastPlan?.revision {
+                    self.fastPlan = nil
+                }
                 switch state {
                 case .issued:
                     self.finishTurn(L("Input sent. Result not verified."))
@@ -460,6 +476,7 @@ extension InstalledAgent {
                     return
                 case .pending, nil:
                     guard ContinuousClock.now < deadline else {
+                        self.fastPlan = nil
                         self.finishTurn("未能核验最终状态。请检查实际结果，未自动重试。")
                         return
                     }
@@ -595,6 +612,21 @@ extension InstalledAgent {
             speechUpdates += 1
             status = L("Waiting for %@", route?.name ?? "Agent")
             write(message)
+        }
+    }
+
+    // First sound after a short endpoint. Only stop the matching pending
+    // command. Do not bind a new target, submit text or trigger voice input.
+    func brakeFastCommand(_ transcript: String) {
+        let original = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard active, quickTurns, desktopAllowed, fastPlan?.endpoint.matches(original) == true else { return }
+        if !inFlight, nextIsFinal, next == original { next = nil; return }
+        guard inFlight, preparingFrame, preparingSpeech == original else { return }
+        let transmitted = liveLink != nil
+        cancelCurrent()
+        if transmitted {
+            history.uncertain()
+            answer = L("Interrupted. Some input may have been sent.")
         }
     }
 
@@ -1027,9 +1059,9 @@ extension InstalledAgent {
             let hint = prepare && !frame.controls.isEmpty ? (VoiceBindings.acceptsOption(text) ? """
             \nFor a named radio or tab with option_group, call select_option with just its ID in ids. In continue_ids include every ID in that option_group only if all are ordinary, enabled and uniquely named. Never bind sensitive or destructive controls. The index cannot act by itself.
             """ : """
-            \nContinuous voice mode: perform the requested change AND prepare an index of this group in one set_checked call.
-            Put exactly the requested targets in ids, up to five with the same desired state. In continue_ids list all ordinary, enabled, uniquely named checkboxes in its group (up to 16). Include other eligible siblings only in continue_ids. This list only indexes controls. Each later action needs its own explicit user instruction and access check.
-            Example: for three safe view filters A, B, C when asked to check B, use ids:["B"],checked:true,continue_ids:["A","B","C"]. Use actual frame IDs. Exclude sensitive, destructive and uncertain controls.
+            \nContinuous voice mode: perform the requested change and prepare a voice_strategy in ONE set_checked call.
+            Put only the requested targets in ids, up to five with the same desired state. In voice_strategy, choose separately which ordinary uniquely named enabled checkboxes in this group may be checked or unchecked later under the current task's constraints. Include safe siblings. At most 16 distinct IDs total. Use an empty array to forbid a direction. Exclude sensitive, destructive or uncertain controls. Omit the strategy when unsafe. Never mix it with continue_ids.
+            Example for reversible display filters A, B, C where C must remain enabled if checked: ids:["B"],checked:true,voice_strategy:{"check":["A","B","C"],"uncheck":["A","B"]}. Use actual IDs. Every later action requires a new explicit instruction and live checks.
             """) : ""
             return frame.context + hint + "\n" + prompt
         } ?? prompt
@@ -1140,6 +1172,7 @@ extension InstalledAgent {
                 preparingFrame = false
                 desktopSharing = true
                 preparationExpiry?.cancel()
+                fastPlan = nil
                 preparation = nil
                 if follow, let hints = frame.preparationHints, !hints.isEmpty {
                     preparation = VoicePreparation(hints)
@@ -1152,9 +1185,19 @@ extension InstalledAgent {
                 sendTurn(text, clip: clip, frame: frame, prepare: follow)
                 // Claude gets fresh images as tool results. Do not enqueue a
                 // second uncorrelated Claude user turn while an action runs.
-                guard updates, let newer = try? await link.read(LiveFrame.self, timeout: .seconds(28)),
-                      current(), link.open, newer.id != frame.id else { return }
-                _ = updateFrame(newer)
+                let expires = ContinuousClock.now + VoiceBindings.lifetime
+                while updates || follow {
+                    guard let newer = try? await link.read(LiveFrame.self, timeout: .seconds(28)),
+                          current(), link.open, newer.id != frame.id, self.bindingScope == scope,
+                          self.workScope == work else { return }
+                    if let endpoint = newer.strategyEndpoint {
+                        guard follow, newer.jpeg.isEmpty, newer.controls.isEmpty, ContinuousClock.now < expires else { return }
+                        self.fastPlan = (newer.id, endpoint, app.processIdentifier, expires)
+                        continue
+                    }
+                    guard updates, !newer.jpeg.isEmpty else { return }
+                    _ = updateFrame(newer)
+                }
             } catch {
                 guard !Task.isCancelled, self.owner == generation else { return }
                 self.cancelCurrent()

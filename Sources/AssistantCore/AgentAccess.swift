@@ -67,6 +67,11 @@ import os
         return VoiceBindings(ids: ids, items: ticket.items)
     }
 
+    public func bindings(id: String, strategy: VoiceStrategy) -> VoiceBindings? {
+        guard authorized, available, let ticket, ticket.id == id else { return nil }
+        return VoiceBindings(strategy: strategy, items: ticket.items)
+    }
+
     /// All coordinates must already be visible on one observation. No typing,
     /// navigation-dependent plans, automatic retries or new action budget.
     public func perform(id: String, action: Action, following: [Position] = [],

@@ -219,6 +219,8 @@ struct LiveFrame: Codable {
     var supportsJobs: Bool? = nil
     var observedBefore: [Bool]? = nil
     var noLocalMatch: Bool? = nil
+    // Receipt for the private voice endpoint, never part of a model prompt.
+    var strategyEndpoint: VoiceStrategy.Endpoint? = nil
     var preparationHints: [VoicePreparation.Hint]? = nil
 
     var context: String {

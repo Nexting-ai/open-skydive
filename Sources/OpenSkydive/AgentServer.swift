@@ -36,12 +36,15 @@ import AssistantCore
         let job = submission.map { entry in
             jobs.receipt(entry.job).flatMap { DesktopOutcome.State(rawValue: $0.state.rawValue) } ?? .failed
         }
-        return DesktopOutcome(scope: jobScope, state: actionReceipt.state(job: job))
+        let state = actionReceipt.state(job: job)
+        let token = state == .verified && followUps?.bindings.endpoint != nil ? followUps?.revision : nil
+        return DesktopOutcome(scope: jobScope, state: state, strategyID: token)
     }
 
     private var boundWindow: AXUIElement?
     private var windowElements: WindowElements?
     private struct FollowUps {
+        let revision = UUID()
         let scope: UUID
         let bindings: VoiceBindings
         let elements: WindowElements
@@ -317,6 +320,8 @@ import AssistantCore
             return
         }
         let action = name == "opensky_act" && jobScope != nil && channel != nil ? actionReceipt.begin() : nil
+        // Only the latest verified action may propose local follow-ups.
+        if action != nil { clearFollowUps() }
         let previousJob = submission?.job
         let task = Task { @MainActor in
             defer { active = nil }
@@ -328,6 +333,19 @@ import AssistantCore
                     // For a new background submission the job is authoritative.
                     let verified = DesktopPolicy.verifiesState(args["action"] as? String)
                     actionReceipt.finish(action, state: submission?.job != previousJob ? .idle : (verified ? .verified : .issued))
+                }
+                if action != nil || name == "opensky_status" {
+                    // Send before the client can finish and close the socket.
+                    // A lost hint must not turn a completed input into a retry.
+                    if let link = channel, let plan = followUps, plan.scope == turnScope,
+                       let endpoint = plan.bindings.endpoint, desktopOutcome?.strategyID == plan.revision {
+                        do {
+                            try await link.write(LiveFrame(id: plan.revision, jpeg: Data(), rulers: false,
+                                                          strategyEndpoint: endpoint))
+                        } catch {
+                            if followUps?.revision == plan.revision { clearFollowUps() }
+                        }
+                    }
                 }
                 send(id, result)
             } catch {
@@ -427,9 +445,18 @@ import AssistantCore
                 guard let link = channel else { throw AssistantError("Requires the current live desktop grant.") }
                 let background = try Self.takeBackground(&action)
                 let extra = action.removeValue(forKey: "continue_ids")
+                let strategy = try action.removeValue(forKey: "voice_strategy").map(VoiceStrategy.parse)
                 let policy = try DesktopPolicy.parse(action)
                 var proposed: FollowUps?
-                if let extra {
+                if let strategy {
+                    guard extra == nil, case .setChecked = policy else {
+                        throw AssistantError("Use voice_strategy only with set_checked and without continue_ids.")
+                    }
+                    if let scope = turnScope, let elements = windowElements, elements.complete,
+                       let bindings = access.bindings(id: ticket, strategy: strategy) {
+                        proposed = FollowUps(scope: scope, bindings: bindings, elements: elements, ids: strategy.ids)
+                    }
+                } else if let extra {
                     switch policy {
                     case .setChecked, .selectOption: break
                     default: throw AssistantError("This action cannot nominate follow-up controls.")
@@ -727,6 +754,11 @@ import AssistantCore
             props["ids"] = ["type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
                             "items":["type":"string","maxLength":64] as Object,
                             "description":"press: one visible control ID. select_option: one radio or tab ID with option_group. set_checked: only the requested checkbox IDs from this frame."] as Object
+            let directions: Object = ["type":"array", "maxItems":VoiceBindings.limit, "uniqueItems":true,
+                                       "items":["type":"string","minLength":1,"maxLength":64] as Object]
+            props["voice_strategy"] = ["type":"object", "additionalProperties":false,
+                "properties":["check":directions, "uncheck":directions], "required":["check","uncheck"],
+                "description":"With set_checked only, instead of continue_ids. Plan safe follow-up check and uncheck actions separately by current control ID. Empty list forbids that direction. No future action without explicit speech."] as Object
             props["continue_ids"] = ["type":"array","minItems":0,"maxItems":VoiceBindings.limit,"uniqueItems":true,
                 "items":["type":"string","maxLength":64] as Object,
                 "description":"For set_checked, nominate unique enabled checkboxes in one group. For select_option include the complete option_group only when every member is safe. Only ids acts now."] as Object
@@ -737,7 +769,7 @@ import AssistantCore
                                "description":"follow: normalized [left,top,width,height] around one distinctive icon, including its edges."] as Object
             props["count"] = ["type":"integer","minimum":1,"maximum":5,
                               "description":"follow: explicit number of clicks. Only follow a moving icon if asked."] as Object
-            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked,continue_ids), select_option(ids,continue_ids) and follow(region,count). Never mix actions. Check returned state."
+            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked,voice_strategy), select_option(ids,continue_ids) and follow(region,count). Never mix actions. Check returned state."
             schema["properties"] = props
             tools[index]["inputSchema"] = schema
         }

@@ -5,6 +5,8 @@ import Foundation
 public struct VoiceBindings: Sendable {
     public static let lifetime: Duration = .seconds(45)
     public static let limit = 16
+    private let strategy: VoiceStrategy?
+    public let endpoint: VoiceStrategy.Endpoint?
     private let names: [String: String]
     /// Read-only hints for prelocating controls. Never a selection or authorization.
     public var nominated: [String: String] { names }
@@ -14,11 +16,21 @@ public struct VoiceBindings: Sendable {
 
 
     public init?(ids: [String], items: [WindowItem], now: ContinuousClock.Instant = .now) {
+        self.init(ids: ids, strategy: nil, items: items, now: now)
+    }
+
+    public init?(strategy: VoiceStrategy, items: [WindowItem], now: ContinuousClock.Instant = .now) {
+        guard strategy.valid else { return nil }
+        self.init(ids: strategy.ids.sorted(), strategy: strategy, items: items, now: now)
+    }
+
+    private init?(ids: [String], strategy: VoiceStrategy?, items: [WindowItem], now: ContinuousClock.Instant) {
+        self.strategy = strategy
         guard (1...Self.limit).contains(ids.count), Set(ids).count == ids.count, items.count <= 48 else { return nil }
         if let first = ids.first, let peers = try? WindowItem.options(containing: first, in: items),
            let group = peers.first?.optionGroup {
             // A missing, disabled or deliberately omitted sibling must never be skipped.
-            guard Set(peers.map(\.id)) == Set(ids) else { return nil }
+            guard strategy == nil, Set(peers.map(\.id)) == Set(ids) else { return nil }
             choice = (group, peers[0].role)
         } else {
             choice = nil
@@ -34,8 +46,27 @@ public struct VoiceBindings: Sendable {
             selected[key] = id
         }
         names = selected
+        if let strategy {
+            // A short endpoint must not truncate a longer label, even one the
+            // agent did not nominate or one on a disabled control.
+            func safe(_ ids: [String]) -> Set<String> {
+                Set(selected.compactMap { name, id in
+                    guard ids.contains(id), !Self.isClause(name), !Self.isModifier(name),
+                          !Self.hasLongerLabel(name, in: items) else { return nil }
+                    return name
+                })
+            }
+            endpoint = VoiceStrategy.Endpoint(check: safe(strategy.check), uncheck: safe(strategy.uncheck))
+        } else { endpoint = nil }
         compoundLabels = Self.compounds(in: items).filter { parts in parts.allSatisfy { selected[$0] != nil } }
         expiry = now + Self.lifetime
+    }
+
+    private static func hasLongerLabel(_ name: String, in items: [WindowItem]) -> Bool {
+        items.contains { item in
+            let label = key(item.label) ?? item.label.lowercased().trimmingCharacters(in: .whitespaces)
+            return label != name && label.hasPrefix(name)
+        }
     }
 
     private static func eligible(_ item: WindowItem) -> Bool {
@@ -218,6 +249,16 @@ public struct VoiceBindings: Sendable {
         return request.targets
     }
 
+    static func singleCommand(_ text: String, checked: Bool) -> String? {
+        guard let request = parse(text), request.checked == checked, request.replaced == nil,
+              request.targets.count == 1 else { return nil }
+        return request.targets.first
+    }
+
+    public func fastCommand(_ text: String, now: ContinuousClock.Instant = .now) -> Bool {
+        now < expiry && endpoint?.matches(text) == true && recognizes(text, now: now)
+    }
+
     /// Syntax only. A group still needs a complete match in the current window.
     public static func acceptsGroup(_ text: String) -> Bool {
         guard let request = parse(text) else { return false }
@@ -229,6 +270,10 @@ public struct VoiceBindings: Sendable {
               request.targets.allSatisfy({ names[$0] != nil }),
               !Self.ambiguous(request.targets, among: compoundLabels) else { return nil }
         if let old = request.replaced, names[old] == nil { return nil }
+        if let strategy {
+            let allowed = request.checked ? strategy.check : strategy.uncheck
+            guard request.targets.allSatisfy({ name in names[name].map(allowed.contains) == true }) else { return nil }
+        }
         return request
     }
 
@@ -255,6 +300,10 @@ public struct VoiceBindings: Sendable {
         guard items.count <= 48, keys.count == 1 || !Self.ambiguous(keys, among: Self.compounds(in: items)) else {
             throw changed
         }
+        // A matching prefix can appear after planning. Never act on the
+        // earlier endpoint if the current screen could complete the name.
+        if endpoint?.matches(text) == true, let name = keys.first,
+           Self.hasLongerLabel(name, in: items) { throw changed }
         let byLabel = Dictionary(grouping: items) { Self.key($0.label) }
         func verifiedID(_ key: String) throws -> String {
             guard let id = names[key], let matches = byLabel[key], matches.count == 1, let row = matches.first, row.id == id,

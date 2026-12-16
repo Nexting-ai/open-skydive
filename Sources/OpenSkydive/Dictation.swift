@@ -137,6 +137,9 @@ private final class AudioSink: @unchecked Sendable {
 
     func startContinuous(language: String,
                          clips: SpeechClips? = nil,
+                         fastEnabled: @escaping @MainActor () -> Bool = { true },
+                         fastCommand: (@MainActor (String) -> Bool)? = nil,
+                         onFastBrake: @escaping @MainActor (String) -> Void = { _ in },
                          onMedia: (@MainActor (Data) -> Void)? = nil,
                          onStarted: @escaping @MainActor () -> Void = {},
                          onSpeechDenied: @escaping @MainActor () -> Void = {},
@@ -171,7 +174,9 @@ private final class AudioSink: @unchecked Sendable {
                     }
                     let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onEarlierFinal: onEarlierFinal, onStable: onStable, onStop: stopped)
                     continuous = turns
-                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips, failed: fail)
+                    let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips,
+                                                           fastEnabled: fastEnabled, fastCommand: fastCommand,
+                                                           onFastBrake: onFastBrake, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
                     closeStream = { mic.stop(); stream.cancel() }
@@ -388,6 +393,13 @@ private final class AudioSink: @unchecked Sendable {
     private var samplesSeen: Int64 = 0
     private let failed: @MainActor (String) -> Void
     private var finalizing: Task<Void, Never>?
+    private let fastEnabled: @MainActor () -> Bool
+    private let fastCommand: (@MainActor (String) -> Bool)?
+    private let turns: ContinuousTurns
+    private var shortPause: Int?
+    private let onFastBrake: @MainActor (String) -> Void
+    private var brake = VoiceActivity.CommandBrake()
+    private var held: (text: String, range: CMTimeRange, awaitingQuiet: Bool)?
 
     static func installed(_ language: String) async -> Locale? {
         let requested = language.isEmpty ? Locale.current : Locale(identifier: language)
@@ -397,6 +409,8 @@ private final class AudioSink: @unchecked Sendable {
     }
 
     init(locale: Locale, turns: ContinuousTurns, onActivity: @escaping @MainActor () -> Void, clips: SpeechClips? = nil,
+         fastEnabled: @escaping @MainActor () -> Bool, fastCommand: (@MainActor (String) -> Bool)?,
+         onFastBrake: @escaping @MainActor (String) -> Void,
          failed: @escaping @MainActor (String) -> Void) async throws {
         let module = SpeechTranscriber(locale: locale, preset: .timeIndexedProgressiveTranscription)
         guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -405,6 +419,10 @@ private final class AudioSink: @unchecked Sendable {
               let converter = AVAudioConverter(from: source, to: target) else {
             throw AssistantError("无法转换本机听写音频。")
         }
+        self.onFastBrake = onFastBrake
+        self.fastEnabled = fastEnabled
+        self.fastCommand = fastCommand
+        self.turns = turns
         self.clips = clips
         self.converter = converter
         self.onActivity = {
@@ -428,22 +446,54 @@ private final class AudioSink: @unchecked Sendable {
                     let newer = result.isFinal && activity.supersedes(
                         start: result.range.start.seconds, end: result.range.end.seconds,
                         lastWordEnd: Self.lastWordEnd(result.text))
-                    // A joined negative command has no single exact clip.
-                    // Never attach "check" audio to an "uncheck" transcript.
-                    if result.isFinal, let clips, !turns.hasPendingPrefix {
-                        clips.withFinal(start: result.range.start.seconds, duration: result.range.duration.seconds) {
-                            turns.receive(phrase, final: true, newerActivity: newer)
-                        }
+                    if result.isFinal {
+                        accept(phrase, range: result.range, newer: newer)
                     } else {
-                        turns.receive(phrase, final: result.isFinal, newerActivity: newer)
+                        turns.receive(phrase)
                     }
-                    if result.isFinal { turns.beginRecognition() }
                 }
             } catch {
                 if !Task.isCancelled { failed("本机听写中断。请检查听写语言后重试。") }
                 throw error
             }
         }
+    }
+
+    private func accept(_ text: String, range: CMTimeRange, newer: Bool) {
+        // A partial never reaches this method. A speculative final may be
+        // used early only for an exact match in the still-live policy.
+        flushHeld(newer: true)
+        if let shortPause {
+            if newer || endpoint.recognitionPause != shortPause {
+                commit(text, range: range, newer: true)
+                return
+            }
+            let awaitingQuiet = endpoint.commandPause == nil
+            if awaitingQuiet || !fastEnabled() || fastCommand?(text) != true {
+                held = (text, range, awaitingQuiet)
+                return
+            }
+            brake.arm(text)
+        }
+        commit(text, range: range, newer: newer)
+    }
+
+    private func flushHeld(newer: Bool) {
+        guard let pending = held else { return }
+        held = nil
+        commit(pending.text, range: pending.range, newer: newer)
+    }
+
+    private func commit(_ text: String, range: CMTimeRange, newer: Bool) {
+        // A joined negative command has no single exact clip.
+        if let clips, !turns.hasPendingPrefix {
+            clips.withFinal(start: range.start.seconds, duration: range.duration.seconds) {
+                turns.receive(text, final: true, newerActivity: newer)
+            }
+        } else {
+            turns.receive(text, final: true, newerActivity: newer)
+        }
+        turns.beginRecognition()
     }
 
     private static func lastWordEnd(_ text: AttributedString) -> Double? {
@@ -464,7 +514,14 @@ private final class AudioSink: @unchecked Sendable {
 
     func feed(_ pcm: Data, onMedia: (@MainActor (Data) -> Void)? = nil) throws {
         let filtered = try foreground.process(pcm)
-        for case .began in try activity.push(filtered) { onActivity() }
+        for case .began in try activity.push(filtered) {
+            // Consecutive commands need independent pauses even if the
+            // ordinary 340 ms speech detector has not released yet.
+            if let command = brake.take() { onFastBrake(command) }
+            shortPause = nil
+            flushHeld(newer: true)
+            onActivity()
+        }
         try deliver(filtered)
         onMedia?(filtered)
     }
@@ -480,7 +537,30 @@ private final class AudioSink: @unchecked Sendable {
         clips?.append(pcm)
         try convert(audio)
         samplesSeen += Int64(frames)
-        guard try endpoint.endsWithPause(pcm) else { return }
+        let normalPause = try endpoint.endsWithPause(pcm)
+        if let shortPause, let command = brake.update(endpoint, pause: shortPause, ended: normalPause) {
+            onFastBrake(command)
+        }
+        if normalPause {
+            shortPause = nil
+            flushHeld(newer: false)
+        } else if let shortPause {
+            // Even a single non-quiet frame invalidates the earlier command.
+            if endpoint.recognitionPause != shortPause {
+                flushHeld(newer: true)
+            } else if let held, held.awaitingQuiet, endpoint.commandPause == shortPause {
+                // Recognition beat the safety window. Check the current
+                // policy once at 60 ms. A rejected final stays on slow path.
+                self.held = nil
+                accept(held.text, range: held.range, newer: false)
+            }
+            return
+        } else {
+            guard fastCommand != nil, let pause = endpoint.recognitionPause,
+                  !turns.hasPendingPrefix, fastEnabled() else { return }
+            shortPause = pause
+            activity.rearmAfterPause(at: pause)
+        }
         // Allow 40 ms converter latency. A queued request is obsolete if
         // speech has resumed while the preceding finalize was still running.
         let boundary = CMTime(value: samplesSeen - 960, timescale: 24_000)
@@ -530,9 +610,11 @@ private final class AudioSink: @unchecked Sendable {
         await finalizing?.value
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         try await reading?.value
+        flushHeld(newer: false)
     }
 
     func cancel() {
+        held = nil
         finalizing?.cancel()
         reading?.cancel()
         stream.continuation.finish()
@@ -545,6 +627,9 @@ extension Dictation {
     /// Replay clips through a single recognizer at microphone speed. No microphone,
     /// system input or desktop permissions are involved.
     static func replay(files: [AVAudioFile], language: String, clips: SpeechClips? = nil,
+                       fastEnabled: @escaping @MainActor () -> Bool = { true },
+                       fastCommand: (@MainActor (String) -> Bool)? = nil,
+                       onFastBrake: @escaping @MainActor (String) -> Void = { _ in },
                        advance: @escaping @MainActor (Int) throws -> Bool,
                        onActivity: @escaping @MainActor () -> Void = {},
                        onSpeechBegan: @escaping @MainActor () -> Void = {},
@@ -558,7 +643,9 @@ extension Dictation {
         var stopped = false
         let turns = ContinuousTurns(requireFinal: true, onSpeechBegan: onSpeechBegan, onChange: onChange, onEarlierFinal: onEarlierFinal, onStable: onStable) { stopped = true; onStop() }
         var problem: String?
-        let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips) { problem = $0 }
+        let stream = try await LocalTranscriber(locale: locale, turns: turns, onActivity: onActivity, clips: clips,
+                                                 fastEnabled: fastEnabled, fastCommand: fastCommand,
+                                                 onFastBrake: onFastBrake) { problem = $0 }
         defer { turns.cancel(); stream.cancel() }
         var filter = MicrophoneFilter()
         var next = ContinuousClock.now
@@ -576,9 +663,11 @@ extension Dictation {
                 guard buffer.frameLength > 0 else { throw AssistantError("语音文件提前结束。") }
                 var pcm = try converter.convert(buffer)
                 filter.process(&pcm)
-                try stream.feed(pcm)
+                // A microphone cannot deliver a packet before its last sample.
+                // Anchor the end marker to delivery, including between clips.
                 next += .seconds(Double(buffer.frameLength) / format.sampleRate)
                 try await Task.sleep(until: next, clock: .continuous)
+                if !stopped { try stream.feed(pcm) }
             }
             if !stopped {
                 var pcm = try converter.finish()
@@ -593,9 +682,9 @@ extension Dictation {
                     if try advance(index) { break }
                     var silence = Data(count: 960)
                     filter.process(&silence)
-                    try stream.feed(silence)
                     next += .milliseconds(20)
                     try await Task.sleep(until: next, clock: .continuous)
+                    if !stopped { try stream.feed(silence) }
                 }
             }
         }

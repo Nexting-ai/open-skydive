@@ -263,3 +263,64 @@ private func box(_ id: String, _ label: String, x: CGFloat = 64, checked: Bool? 
         }
     }
 }
+
+@Test func strategyNeverExpandsVerbOrObservation() throws {
+    let items = [box("d", "日报"), box("w", "周报"), box("x", "其他")]
+    let plan = try VoiceStrategy.parse(["check":["d","w"], "uncheck":["w"]])
+    let start = ContinuousClock.now
+    let active = try #require(VoiceBindings(strategy: plan, items: items, now: start))
+    #expect(active.fastCommand("勾选日报。"))
+    #expect(active.fastCommand("取消勾选周报"))
+    #expect(!active.fastCommand("勾选日报和周报"))
+    #expect(!active.fastCommand("勾选日报，不对，改成周报"))
+    #expect(!active.fastCommand("勾选日报吗？"))
+    #expect(!active.fastCommand("勾选日报", now: start + .seconds(45)))
+    #expect(try active.resolve("取消勾选日报", items: items) == nil)
+    #expect(try active.resolve("取消勾选日报和周报", items: items) == nil)
+    #expect(try active.resolve("勾选其他", items: items) == nil)
+    guard case .setChecked(let ids, true) = try active.resolve("勾选日报，不对，改成周报", items: items) else {
+        Issue.record("Expected corrected strategy target")
+        return
+    }
+    #expect(ids == ["w"])
+    #expect(throws: AssistantError.self) {
+        try active.resolve("勾选日报", items: [box("new", "日报")])
+    }
+    #expect(throws: AssistantError.self) {
+        try active.resolve("勾选日报", items: items + [box("new", "日报归档")])
+    }
+    let ambiguous = try #require(VoiceBindings(strategy: plan, items: items + [box("long", "日报归档", enabled: false)]))
+    #expect(!ambiguous.fastCommand("勾选日报"))
+    #expect(ambiguous.fastCommand("勾选周报"))
+    #expect(VoiceBindings(ids: ["w"], items: items)?.fastCommand("勾选周报") == false)
+}
+
+@Test func rejectsInvalidVoiceStrategies() throws {
+    let invalid: [[String: Any]] = [
+        ["check": ["a"], "uncheck": [], "script": "no"],
+        ["check": ["a"]], ["check": [], "uncheck": []],
+        ["check": ["a","a"], "uncheck": []],
+        ["check": ["a"], "uncheck": [1]], ["check": [""], "uncheck": []],
+        ["check": (1...16).map(String.init), "uncheck": ["17"]]
+    ]
+    for value in invalid {
+        #expect(throws: AssistantError.self) { try VoiceStrategy.parse(value) }
+    }
+    let plan = VoiceStrategy(check: ["a"], uncheck: [])
+    #expect(VoiceBindings(strategy: plan, items: [box("a", "日报", enabled: false)]) == nil)
+    #expect(VoiceBindings(strategy: plan, items: [box("a", "日报"), box("b", "日报")]) == nil)
+    #expect(VoiceBindings(strategy: plan, items: [box("a", "日报", role: "button")]) == nil)
+}
+
+@MainActor @Test func strategyRequiresLiveTicketAndGrant() throws {
+    let window = VoiceWindow()
+    let (loop, access) = try window.start()
+    defer { loop.stop() }
+    let shot = try access.observe(items: window.items)
+    let plan = VoiceStrategy(check: ["daily"], uncheck: [])
+    #expect(access.bindings(id: "old", strategy: plan) == nil)
+    #expect(access.bindings(id: shot.id, strategy: plan)?.fastCommand("勾选日报") == true)
+    _ = try access.observe(items: window.items)
+    #expect(access.bindings(id: shot.id, strategy: plan) == nil)
+    #expect(window.hits.isEmpty)
+}

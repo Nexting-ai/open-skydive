@@ -459,6 +459,20 @@ import SwiftUI
             let received = try await child.read(LiveRequest.self)
             precondition(received.workScope == workScope)
             precondition(received.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: scope))
+            let item = WindowItem(id: "safe", role: "checkbox", label: "日报", checked: false,
+                                  enabled: true, bounds: CGRect(x: 0, y: 0, width: 40, height: 20))
+            let bindings = VoiceBindings(strategy: VoiceStrategy(check: ["safe"], uncheck: []), items: [item])
+            let receiptID = UUID()
+            try await child.write(LiveFrame(id: receiptID, jpeg: Data(), rulers: false, strategyEndpoint: bindings?.endpoint))
+            let hint = try await host.read(LiveFrame.self)
+            precondition(hint.id == receiptID && hint.jpeg.isEmpty && hint.controls.isEmpty)
+            precondition(hint.strategyEndpoint?.matches("勾选日报") == true)
+            precondition(hint.strategyEndpoint?.matches("取消勾选日报") == false)
+            peer.desktopOutcome = DesktopOutcome(scope: workScope, state: .verified, strategyID: receiptID)
+            let published = try JSONEncoder().encode(peer)
+            precondition(!String(decoding: published, as: UTF8.self).contains("日报"))
+            let readback = try JSONDecoder().decode(AgentPeer.self, from: published)
+            precondition(readback.desktopOutcome?.strategyID == hint.id)
             let monitor = Task { try await child.waitForRelease() }
             await Task.yield()
             precondition(child.held)
@@ -586,7 +600,7 @@ import SwiftUI
             let properties = schema["properties"] as! AgentServer.Object
             let action = properties["action"] as! AgentServer.Object
             precondition(action["enum"] as? [String] == ["click","type"] + (live ? DesktopPolicy.names : []))
-            for field in ["ids","checked","count","region","then_clicks","continue_ids","background"] {
+            for field in ["ids","checked","count","region","then_clicks","continue_ids","voice_strategy","background"] {
                 precondition((properties[field] != nil) == live)
             }
         }

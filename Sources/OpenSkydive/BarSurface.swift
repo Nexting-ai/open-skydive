@@ -88,6 +88,12 @@ import SwiftUI
         let owner = talk.owner
         let clips = route.sendClips ? SpeechClips() : nil
         session.voice.startContinuous(language: settings.language, clips: clips,
+            fastEnabled: { [weak self] in self?.talk.owner == owner && self?.talk.fastEnabled == true },
+            fastCommand: { [weak self] in self?.talk.owner == owner && self?.talk.fastCommand($0) == true },
+            onFastBrake: { [weak self] original in
+                guard let self, self.talk.owner == owner else { return }
+                self.talk.brakeFastCommand(original)
+            },
             onMedia: { [weak self] in self?.talk.microphone($0, owner: owner) },
             onStarted: { [weak self] in
                 guard let self, self.talk.owner == owner else { return }

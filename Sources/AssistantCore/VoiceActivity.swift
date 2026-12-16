@@ -47,6 +47,52 @@ public struct VoiceActivity: Sendable {
 
     public mutating func reset() { self = VoiceActivity(adaptive: adaptive) }
 
+    /// Ask for recognition after 40 ms of quiet, without authorizing any
+    /// command. The changing sample offset invalidates the request as soon
+    /// as sound resumes, even before a new attack can emit .began.
+    public var recognitionPause: Int? {
+        guard !adaptive, quiet >= 2, let latestOnset else { return nil }
+        let offset = processed - quiet * Self.samples
+        return offset - Int((latestOnset * 24_000).rounded()) >= 9_600 ? offset : nil
+    }
+
+    /// Require another frame of uninterrupted silence before releasing
+    /// an exact, policy-bound final. Ordinary speech still waits for 340 ms.
+    public var commandPause: Int? { quiet >= 3 ? recognitionPause : nil }
+
+    /// One-shot cancellation for an already released command. A single
+    /// sound may brake it, but can never create a speech onset or a grant.
+    public struct CommandBrake: Sendable {
+        private var text: String?
+        public init() {}
+
+        public mutating func arm(_ final: String) { text = final }
+
+        public mutating func take() -> String? {
+            defer { text = nil }
+            return text
+        }
+
+        /// The full silence window disarms without signalling a correction.
+        public mutating func update(_ endpoint: VoiceActivity, pause: Int, ended: Bool) -> String? {
+            if ended { text = nil }
+            guard endpoint.recognitionPause != pause else { return nil }
+            return take()
+        }
+    }
+
+    /// A companion detector has just asked for early recognition. Rearm
+    /// the brake now, preserving both the speech clock and ambient estimate.
+    /// Waiting for the ordinary release would miss a quick correction.
+    public mutating func rearmAfterPause(at sample: Int) {
+        guard adaptive, sample >= 0, sample <= processed else { return }
+        lastEnd = Double(sample) / 24_000
+        segment = Data()
+        recent.removeAll(keepingCapacity: true)
+        quiet = 0
+        loud = 0
+    }
+
     /// A single foreground buffer can contain a prior pause AND the first
     /// syllable of a correction. Only finalize at its end if speech has
     /// not already resumed, or the recognizer may split that syllable.
