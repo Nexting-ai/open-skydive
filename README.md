@@ -1,20 +1,28 @@
 <h1 align="center"><img src="docs/openskydive.png" width="36" height="36" align="middle" alt=""> OpenSkydive</h1>
 
-<p align="center"><strong>Bring Skydive to Any AI Agent.</strong></p>
+<p align="center"><strong>Add live voice and screen control to your agent.</strong></p>
 
 <p align="center"><sub><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive is an open-source **voice and computer-use harness for the agent you already use**. Our goal is to make controlling a Mac with any agent feel as natural as talking to Skydive. Start a [temporary chat or resume a conversation](docs/session-link.md) in Codex or Claude Code, speak, and change direction while it works. [Connect another agent](docs/agent.md) through MCP or ACP.
+OpenSkydive is an open-source feature you can [embed in your agent](Runtime/README.md). Users stay in their usual chat and can speak up to point out a button, ask for a click or change their minds mid-task. Your agent keeps its model, session and permission checks. No second model is required.
 
-OpenSkydive captures speech, passes it to the selected agent in a format it accepts, and handles screen access and input on the Mac. Your agent keeps its conversation and does the reasoning. No second language model is required.
+The [standalone Mac app](#mac-app) also lets you [start or resume a Codex or Claude Code chat](docs/session-link.md) from a floating bar or [connect another client over MCP or ACP](docs/agent.md).
 
 <p align="center">
   <img src="docs/floating-en.gif?v=voice-control" width="820" alt="Choose the mountains, center the title, and start the slideshow.">
 </p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
+<p align="center"><a href="#bring-your-own-agent">Embed in your agent</a> · <a href="#quick-start">Mac quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
 
-## Quick start
+## Bring your own agent
+
+1. Enable the [experimental TypeScript module](Runtime/README.md) in your existing session. Pass in speech transcripts and authorized screen observations. Use your model to plan while the user speaks. Regular text chat keeps working as before.
+2. If the user says “Scroll down… actually, up,” discard the pending downward scroll. Once the transcript is final, your agent rechecks permissions, focus and the target before acting.
+3. Feed the result and updated view back into the same session. An action already sent may have taken effect. Record late results and verify uncertain outcomes before trying again.
+
+## Mac app
+
+### Quick start
 
 Requires macOS 14+, Swift 6 and the macOS SDK.
 
@@ -29,9 +37,7 @@ Support/build-app && open .build/OpenSkydive.app
 
 With desktop access, the agent and its model can see your entire main display and control the active app. Click [**Revoke**](docs/session-link.md#in-the-floating-bar) to keep talking without desktop control. **Quick actions** starts enabled. Change it under **Voice** before starting the mic. Visual commands can immediately share the screen and visible control labels and states. Reduced reasoning effort may affect accuracy.
 
-## Bring your own agent
-
-**Building your own agent?** [Embed the TypeScript runtime](Runtime/README.md) in its event loop. Keep the existing model and session, prepare the view as speech starts, and cancel stale decisions on interruption. No separate agent client is required.
+### Mac app connections
 
 | Connection | OpenSkydive 0.8.7 |
 | --- | --- |
@@ -63,6 +69,8 @@ With desktop access, the agent and its model can see your entire main display an
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) streams screen video and voice into its model. OpenSkydive adapts to each agent’s input and interruption capabilities. An agent that accepts text turns still needs a speech transcript. Attaching an audio clip does not give it continuous audio inference.
 
 ## Architecture
+
+The standalone Mac app routes voice commands as follows.
 
 ```mermaid
 flowchart LR

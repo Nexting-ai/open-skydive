@@ -1,56 +1,86 @@
-# Embed voice turns in your agent
+# Add voice and screen control to your existing agent
 
-If you own the agent's event loop, use [embedded.ts](embedded.ts) inside it. Your agent keeps its session, model, device permissions and action log. There is no client to launch, account to link, or second model. The host supplies speech events, observations, a read-only planning function, and a guarded executor.
+Turn this feature on for a task. Keep ordinary chat, model selection, memory, device permissions and the executor in your agent. When the task ends, retire its observations and outstanding work. No second agent, model or desktop client is required.
 
-Copy `embedded.ts` and the [MIT license](../LICENSE) into your TypeScript project. This experimental module has no package dependencies. Run the [examples and tests](embedded.test.ts) from the repository root with Node 22.18 or later.
+| Use | Lifetime | Responsibility |
+| --- | --- | --- |
+| [EmbeddedTurn](embedded.ts) | One utterance | Sample during speech, revise a draft and reuse a matching prediction after the final transcript. |
+| [ActionJournal](action-journal.ts) | One authorized task | Keep a posted action and its eventual receipt together across interruptions. Your host stores the facts. |
+| [ObservationQueue](observation-queue.md) | One shared view | Limit read-only predictions during screen changes and retire stale results immediately. |
+| [Checkbox strategy](checkbox-strategy.md) | One verified group | Prepare a bounded set of related controls for later explicit commands. |
+
+Copy the TypeScript files you need and the [MIT license](../LICENSE). They have no package dependencies. To run the [interruption example](action-journal.test.ts) and the rest of the tests locally, use Node 22.18 or later from the repository root.
 
 ```sh
-node --test --experimental-strip-types Runtime/embedded.test.ts
+node --test --experimental-strip-types Runtime/*.test.ts
 ```
 
-For repeated, explicit checkbox commands in one view, the optional [checkbox strategy](checkbox-strategy.md) lets the model name safe peers in advance. Each change still needs its own final command and a verified result.
+## When someone speaks over an action
 
-## Event flow
+Suppose a user says “scroll down” and then “actually, go back up.” If the first action was still a plan, discard it. If the device already received the scroll, the next decision needs to know what happened. Interrupt the old turn immediately, let the new turn accept speech, and take a fresh decision frame after recording the result. Stop on a missing or ambiguous result.
 
-The following adapter sketch uses your existing `agent` and `device` objects. Create one turn on speech onset. Give typed instructions their own turn. Preserve the latest revision counter across pause and resume. Drop late events at the boundary, including a delayed onset with an old revision.
+This adapter sketch uses your existing agent and device. Create a new journal for each grant. A single action number is meaningful only within that grant. The device must enforce a finite receipt deadline, recheck permission, focus, any required confirmation and the target just before dispatch, then consume the action frame once.
 
 ```ts
+import { ActionJournal } from "./action-journal.ts";
 import { EmbeddedTurn } from "./embedded.ts";
 
-function begin(agent, device, grant) {
-  const turn = new EmbeddedTurn({
-    maxAgeMs: 500,
-    maxDrafts: 2,
-    authorized: () => device.stillGranted(grant),
-    observe: signal => device.observe(grant, signal),
-    trace: draft => ({ draft }),
-    decide: ({ text, frame, signal }) =>
-      agent.planOnly({ text, frame, signal, history: agent.recentReceipts() }),
-  });
-  void turn.sample().catch(() => turn.interrupt());
-  return turn;
-}
+function enable(agent, device, grant) {
+  const actions = new ActionJournal();
+  const allowed = () => !actions.blocked && device.stillGranted(grant);
+  let turn;
 
-// In the speech callbacks, close over this particular turn.
-const turn = begin(agent, device, grant);
-turn.draft(1, "scroll down");
-turn.draft(2, "scroll up");
-const ticket = turn.final("scroll up");
-if (ticket) {
-  const plan = await ticket.result;
-  if (plan && turn.current(ticket)) {
-    const receipt = await device.checkAndActOnce(grant, plan, () => turn.current(ticket));
-    agent.record(receipt);
-    if (receipt.verified && plan.observeAgain) {
-      const next = turn.next(ticket);
-      // Await next.result and reapply the same checks with a bounded step budget.
-    }
+  function onset() {
+    turn?.interrupt();
+    turn = new EmbeddedTurn({
+      maxAgeMs: 500,
+      maxDrafts: 2,
+      authorized: allowed,
+      async observe(signal) {
+        if (actions.pending) await actions.pending;
+        if (signal.aborted || !allowed()) throw Error("Observation cancelled");
+        return device.observe(grant, signal);
+      },
+      trace: draft => ({ draft }),
+      decide: ({ text, frame, signal }) =>
+        agent.planOnly({ text, frame, signal, history: agent.recentReceipts(grant) }),
+    });
+    const current = turn;
+    void current.sample().catch(() => current.interrupt());
+    return current;
   }
+
+  async function commit(current, text) {
+    const ticket = current.final(text);
+    if (!ticket) return;
+    const plan = await ticket.result;
+    if (!plan || !current.current(ticket)) return;
+    const valid = () => current.current(ticket) && allowed();
+    const reply = await actions.dispatch(
+      id => device.checkAndActOnce(grant, id, plan, valid),
+      (result, id) => {
+        // Return "applied", "refused" (definitely no input), or "unknown".
+        // Never use the current turn as the destination for a late receipt.
+        agent.record(grant, id, result);
+        return result.status;
+      },
+    );
+    if (actions.blocked) return;
+    if (reply.status === "applied" && valid()) agent.showFeedback(reply);
+  }
+
+  function end() {
+    turn?.interrupt();
+    actions.close();
+    device.release(grant);
+  }
+  return { onset, commit, end };
 }
 ```
 
-- On new speech, a stop, grant loss, manual takeover, or a session change, call `turn.interrupt()` synchronously **before** starting a replacement. An obsolete pending result resolves to `undefined` even if the provider ignores abort. A completed promise can still hold a plan, so always check the ticket again at dispatch. Already sent input cannot be recalled.
-- Drafts must be side-effect free. No tool executions, outgoing messages or writes to conversation history. Identical text reuses work. A correction invalidates it even when the speculation budget is exhausted. Use `draft(sequence, text, false)` for an ineligible partial. A final is single use. Reject a failed or incomplete model response.
-- A warmed frame saves preparation time. Only use it as model input. Serialize device reads, validate the action and focus against fresh evidence, enforce permissions and consume the action frame once. The host supplies these guarantees. Stop on an uncertain receipt. Never replay it.
-- Feedback uses a new observation and your agent's updated history. `next(ticket, freshFrame)` can also accept a frame already captured during validation. It retires the old ticket. Use only after a verified step or a pre-dispatch scene change.
-- The module handles transcript revisions and observations. It does not supply ASR, parse raw audio, install a desktop driver or stream hidden model state. Each distinct prediction can consume model quota. This test suite measures control flow, not end-of-speech latency.
+- Keep callbacks bound to the turn returned by `onset()`. Reject delayed onsets and out-of-order speech at the boundary. Send each revision to `turn.draft(sequence, text)`, then call `commit(turn, finalText)` once. Use `turn.draft(sequence, text, false)` to cancel an ineligible partial. Typed requests can start their own turn.
+- Keep drafts and background reviews read-only. A warm frame can save preparation time. Serialize reads of single-use device handles. Only a fresh, independently verified target can receive input. For a bounded follow-up after verified feedback, use [turn.next](embedded.test.ts) and apply the same checks again.
+- On human takeover, stop, loss of permission or a change of account or device, call `end()` and clear any observation queue. Handle a rejected commit or unknown outcome by ending the task and checking the device state. Never retry automatically. Input already posted cannot be recalled.
+- The host supplies speech recognition and authorized images. The modules coordinate transcript revisions and observations. They cannot give a text-only model native audio input or guarantee a response time. Every model request can consume quota, including a prediction that becomes stale.
+
+For the [standalone Mac app](../README.md#mac-app), see [agent connections and audio options](../docs/live-agent.md).

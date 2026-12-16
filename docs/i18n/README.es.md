@@ -4,19 +4,17 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <strong>Español</strong> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<h2 align="center">Bring Skydive to Any AI Agent.</h2>
-
-<p align="center">Lleva Skydive a cualquier agente de IA.</p>
+<h2 align="center">Control por voz y acceso a la pantalla para tu agente</h2>
 
 OpenSkydive es un proyecto independiente sin afiliación con OpenAI.
 
-OpenSkydive es un módulo de código abierto que permite controlar el Mac por voz con tu agente habitual. Queremos que usar cualquier agente resulte tan natural como usar Skydive. Tu agente conserva la conversación y recibe texto o, si es compatible y lo activas, audio. No necesitas otro modelo de lenguaje.
+Integra el [módulo de TypeScript](../../Runtime/README.md) para que tu agente responda a instrucciones de voz y cambios en la pantalla. Conserva su modelo, su sesión y sus controles de permisos.
 
 <p align="center">
   <img src="../floating-en.gif?v=voice-control" width="820" alt="Elegir las montañas, centrar el título e iniciar la presentación.">
 </p>
 
-OpenSkydive 0.7.4 · Retoma una conversación local de Codex o Claude Code o conecta un cliente por MCP. [Agent / MCP](../../README.md#bring-your-own-agent)
+OpenSkydive (Mac) · Retoma una conversación local de Codex o Claude Code o conecta un cliente por MCP. Por defecto, el agente recibe la transcripción. El audio solo se envía si lo activas y el cliente es compatible. [Agent / MCP](../../README.md#mac-app-connections)
 
 La app admite ocho idiomas, incluido el chino simplificado y tradicional. Elige el idioma en **Ajustes del Sistema → General → Idioma y región → Aplicaciones** y vuelve a abrir OpenSkydive.
 

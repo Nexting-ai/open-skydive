@@ -4,19 +4,17 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<h2 align="center">Bring Skydive to Any AI Agent.</h2>
-
-<p align="center">讓任何 AI Agent 都擁有 Skydive 的能力。</p>
+<h2 align="center">為你的 Agent 加上即時語音、螢幕辨識和電腦操作</h2>
 
 OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
 
-OpenSkydive 是為現有 Agent 加上語音輸入和 Mac 操作能力的開源模組。我們希望你用任何 Agent 都能像使用 Skydive 一樣自然。原本的 Agent 保留對話脈絡，預設收到聽寫文字。支援音訊的 Agent 也能在你啟用後接收錄音或音訊串流，不必另開一個語言模型。
+將 [TypeScript 模組](../../Runtime/README.md) 嵌入自己的 Agent，即可沿用原本的模型、工作階段和權限檢查，根據語音指令和畫面變化規劃操作。
 
 <p align="center">
   <img src="../floating-zh.gif?v=voice-control" width="820" alt="把封面換成雪山，標題置中，然後開始播放。">
 </p>
 
-OpenSkydive 0.7.4 · 可接續本機的 Codex 或 Claude Code 對話，也能透過 MCP 連接其他用戶端。 [Agent / MCP](../../README.md#bring-your-own-agent)
+OpenSkydive (Mac) · 可接續本機的 Codex 或 Claude Code 對話，也能透過 MCP 連接其他用戶端。 預設傳送聽寫文字。只有用戶端支援且你啟用音訊傳送時，才會傳送聲音。 [Agent / MCP](../../README.md#mac-app-connections)
 
 介面支援八種語言，中文可選繁體或簡體。在「系統設定 → 一般 → 語言與地區 → 應用程式」指定語言，然後重新開啟 OpenSkydive。
 

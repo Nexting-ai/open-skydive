@@ -2,7 +2,11 @@
 
 [项目首页](../README.zh-CN.md) · [English](ARCHITECTURE.md) · [使用指南](GUIDE.zh-CN.md)
 
-**实时协作里，谁能让 Mac 真正点下去？** 本机口令和视觉模型都可以提出点击建议。只有 [`LiveLoop`](../Sources/AssistantCore/LiveLoop.swift) 收到你的确认并通过检查后，才会把动作交给 macOS。即使模型还没回复，Mac 也会继续在本机观察屏幕。
+开发者可以把 [TypeScript 模块](../Runtime/README.md) 嵌入已有 Agent。Agent 提供语音转写和画面，用原模型规划，在执行前检查权限和目标，把结果记回原会话。
+
+## Mac 应用的实时协作
+
+本机口令和视觉模型都可以提出点击建议。只有 [`LiveLoop`](../Sources/AssistantCore/LiveLoop.swift) 收到你的确认并通过检查后，才会把动作交给 macOS。即使模型还没回复，Mac 也会继续在本机观察屏幕。
 
 ```mermaid
 flowchart TD
@@ -55,7 +59,7 @@ flowchart TD
 | [Tests/AssistantCoreTests](../Tests/AssistantCoreTests) | 通过模拟设备和延迟回复验证中断、逐步确认和画面过期等情况。 |
 | [Support](../Support) | 构建脚本、[本地回环服务](../Support/check-live)和[一次性测试窗口](../Support/Target.swift)。 |
 
-**给 Agent 开发者** · [ChatPlanner](../Sources/AssistantCore/ChatPlanner.swift) 实现 `StreamingPlanner`，负责请求视觉模型。`MacDesktop` 实现 `LiveDevice`，负责执行输入。两者都是应用内部的 Swift 接口。[外部 Agent 直接调用](../README.zh-CN.md#接入你自己的-agent)仍在计划中。
+**Mac 应用内部接口** · [ChatPlanner](../Sources/AssistantCore/ChatPlanner.swift) 实现 `StreamingPlanner`，负责请求视觉模型。`MacDesktop` 实现 `LiveDevice`，负责执行输入。两者都是应用内部的 Swift 接口。外部客户端可以[通过 Mac 应用接入](../README.zh-CN.md#mac-应用支持的接入方式)。
 
 **改口后，旧回复还会触发打字吗？** 在 [10 次模拟改口实验](https://nexting-ai.github.io/open-skydive/zh/interruption-tests/)中，旧请求每次都返回了有效的打字指令，模拟设备执行旧指令的次数为零。[查看 Swift 测试](https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) · [下载实验记录](https://nexting-ai.github.io/open-skydive/data/results.csv)
 
@@ -70,7 +74,7 @@ Support/check-live
 
 ## 后续方向与贡献
 
-下一个目标是打通外部 Agent 的一次完整调用。Agent 请求预览，等待你的决定，再收到明确的执行结果。它应该能区分已完成、已拒绝和输入中途被打断。即使旧回复迟到，已取消的动作也不能重新开始。
+可以在点击已发出、结果还没返回时改口。检查旧指令是否停止派发后续动作，原会话能否记录已发出动作的结果。结果不明时，先核实再决定是否重试。
 
 测试接入时，请注明客户端版本、连接方式，以及你接管后 Agent 收到了什么结果。也欢迎提交视觉模型兼容性报告和打断后的停止耗时。
 

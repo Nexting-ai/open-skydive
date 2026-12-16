@@ -1,6 +1,8 @@
 # Audio and desktop input for agents
 
-Voice clips and the custom live audio extension are opt-in. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
+**Building this into your own agent?** [Embed the TypeScript module](../Runtime/README.md) to coordinate changing transcripts, screen observations and decisions in your current session. Your agent supplies speech recognition, model access and permission checks for each action.
+
+The rest of this guide covers the standalone Mac app. Voice clips and the custom live audio extension are opt-in. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
 
 [OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as streaming desktop video and audio directly into the model during computer use. An adapter can deliver media in parallel with actions. Only an agent with a suitable inference backend can interpret those streams as they arrive.
 

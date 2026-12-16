@@ -1,20 +1,28 @@
 <h1 align="center"><img src="docs/openskydive.png" width="36" height="36" align="middle" alt=""> OpenSkydive</h1>
 
-<p align="center"><strong>Bring Skydive to Any AI Agent.</strong></p>
+<p align="center"><strong>给你的 Agent 加上实时语音、看屏和电脑操作。</strong></p>
 
 <p align="center"><sub><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive 是给现有 Agent 加上**语音和电脑操作能力的开源模块（Harness）**。我们的目标是让你用任何 Agent 操作 Mac，都能像使用 Skydive 一样自然。在 Codex 或 Claude Code 中[新开临时聊天或接续已有会话](docs/session-link.md#本机接续)，直接说出需求，执行途中也可以改口。[其他 Agent 可以通过 MCP 或 ACP 接入](docs/agent.md)。
+OpenSkydive 是一项可以[嵌入现有 Agent](Runtime/README.md) 的开源功能。用户仍在原来的对话里工作，随时可以开口让 Agent 看屏、点击或打字，也可以中途改口。Agent 沿用原来的模型、会话和权限规则，无需另开一个模型。
 
-OpenSkydive 负责收音、把语音转换成所选 Agent 能接收的格式，并在 Mac 上管理看屏、点击和输入。原来的 Agent 保留对话上下文，继续负责理解和决策。无需再启动一个大模型。
+也可以直接使用[独立 Mac 应用](#mac-应用)。在悬浮条里[新开或接续 Codex、Claude Code 会话](docs/session-link.md#本机接续)，或[通过 MCP 或 ACP 连接其他客户端](docs/agent.md)。
 
 <p align="center">
   <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="把封面换成雪山，标题居中，然后开始放映。">
 </p>
 
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
+<p align="center"><a href="#接入你自己的-agent">内嵌到 Agent</a> · <a href="#快速开始">Mac 快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
 
-## 快速开始
+## 接入你自己的 Agent
+
+1. 在原有会话里启用[实验性 TypeScript 模块](Runtime/README.md)。把语音转写和获准读取的画面交给它，用现有模型预判下一步。普通文字聊天照常使用。
+2. 用户说「往下滚……不对，往上」时，废弃还没发出的旧动作。听写定稿后，由你的 Agent 重新核对权限、焦点和目标，再执行。
+3. 把执行结果和最新画面交回同一会话。已发出的操作可能生效，即使回执晚到也要记录。结果不明时先核实，避免重复操作。
+
+## Mac 应用
+
+### 快速开始
 
 需要 macOS 14+、Swift 6 和 macOS SDK。
 
@@ -29,9 +37,7 @@ Support/build-app && open .build/OpenSkydive.app
 
 有桌面权限时，Agent 及其模型可以看到整个主屏并控制前台应用。点 [**撤销**](docs/session-link.md#本机接续) 可收回控制权，继续聊天。**快速操作** 默认开启，在「语音」中修改后，下次开麦生效。看屏指令可能立即发送主屏画面、可见控件名称和状态。减少推理可能降低准确率。
 
-## 接入你自己的 Agent
-
-**能改 Agent 源码时，优先用[内嵌模块](Runtime/README.md)。** 沿用自己的会话和模型。开口就准备画面，边听边预判，改口立即废弃旧决定。无需再启动或连接另一个 Agent。
+### Mac 应用支持的接入方式
 
 | 接入方式 | OpenSkydive 0.8.7 |
 | --- | --- |
@@ -63,6 +69,8 @@ Support/build-app && open .build/OpenSkydive.app
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 将连续的屏幕视频和语音直接交给模型。OpenSkydive 根据所选 Agent 的接口传递信息。只支持文字的客户端需要先听写，支持录音附件的模型也未必能边听边推理。
 
 ## 架构与源码
+
+下图展示独立 Mac 应用如何处理语音指令。
 
 ```mermaid
 flowchart LR
