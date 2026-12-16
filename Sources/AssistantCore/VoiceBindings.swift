@@ -1,22 +1,35 @@
 import Foundation
 
-/// An agent may nominate visible checkboxes for exact, subsequent utterances.
+/// An agent may nominate visible checkboxes or a complete single-choice group.
 /// These references never contain executable text, input coordinates or an access grant.
 public struct VoiceBindings: Sendable {
     public static let lifetime: Duration = .seconds(45)
     public static let limit = 16
     private let names: [String: String]
+    /// Read-only hints for prelocating controls. Never a selection or authorization.
+    public var nominated: [String: String] { names }
     private let compoundLabels: [[String]]
     private let expiry: ContinuousClock.Instant
+    private let choice: (group: String, role: String)?
+
 
     public init?(ids: [String], items: [WindowItem], now: ContinuousClock.Instant = .now) {
         guard (1...Self.limit).contains(ids.count), Set(ids).count == ids.count, items.count <= 48 else { return nil }
+        if let first = ids.first, let peers = try? WindowItem.options(containing: first, in: items),
+           let group = peers.first?.optionGroup {
+            // A missing, disabled or deliberately omitted sibling must never be skipped.
+            guard Set(peers.map(\.id)) == Set(ids) else { return nil }
+            choice = (group, peers[0].role)
+        } else {
+            choice = nil
+        }
         let byLabel = Dictionary(grouping: items) { Self.key($0.label) }
         var selected = [String: String]()
         for id in ids {
             let rows = items.filter { $0.id == id }
             guard !id.isEmpty, id.utf8.count <= 64, rows.count == 1, let row = rows.first,
-                  Self.eligible(row), let key = Self.key(row.label),
+                  choice != nil || Self.eligible(row), let key = Self.key(row.label),
+                  choice == nil || Self.optionName(key),
                   byLabel[key]?.count == 1 else { return nil }
             selected[key] = id
         }
@@ -84,7 +97,7 @@ public struct VoiceBindings: Sendable {
         var replaced: String?
     }
 
-    private static func parse(_ text: String) -> Request? {
+    private static func normalized(_ text: String) -> String? {
         guard text.utf8.count <= 1024, text.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         var input = text.trimmingCharacters(in: .whitespaces).lowercased()
         if let end = input.last, "。.!！".contains(end) { input.removeLast() }
@@ -92,6 +105,11 @@ public struct VoiceBindings: Sendable {
             input.removeFirst(prefix.count)
             break
         }
+        return input
+    }
+
+    private static func parse(_ text: String) -> Request? {
+        guard let input = normalized(text) else { return nil }
         for (prefix, desired) in [("取消勾选", false), ("勾选", true), ("uncheck ", false), ("check ", true)]
         where input.hasPrefix(prefix) {
             var body = String(input.dropFirst(prefix.count))
@@ -119,7 +137,79 @@ public struct VoiceBindings: Sendable {
         return nil
     }
 
-    public static func accepts(_ text: String) -> Bool { parse(text) != nil }
+    /// Use explicit control nouns even for relative commands. Bare "next" might
+    /// refer to the page, track or sentence, not the previously indexed group.
+    struct Option {
+        let role: String
+        let name: String?
+        let direction: Int
+    }
+
+    private static func optionName(_ name: String) -> Bool {
+        !isModifier(name) && !isClause(name) &&
+        !name.contains(/和|选择|选中|[上下]一|改成|什么意思|\b(?:next|previous|select|instead|also)\b/)
+    }
+
+    static func option(_ text: String) -> Option? {
+        guard let phrase = normalized(text) else { return nil }
+        if let m = phrase.wholeMatch(of: /(?:选择|选中)(上|下)一个(选项|标签页)/) {
+            return Option(role: m.2 == "选项" ? "radio" : "tab", name: nil, direction: m.1 == "下" ? 1 : -1)
+        }
+        if let m = phrase.wholeMatch(of: /select (?:the )?(next|previous) (option|tab)/) {
+            return Option(role: m.2 == "option" ? "radio" : "tab", name: nil, direction: m.1 == "next" ? 1 : -1)
+        }
+        guard let m = phrase.wholeMatch(of: /(?:(?:选择|选中)(选项|标签页)|select (?:the )?(option|tab) )(.+)/),
+              let noun = m.1 ?? m.2, let name = key(String(m.3)), optionName(name) else { return nil }
+        return Option(role: noun == "选项" || noun == "option" ? "radio" : "tab", name: name, direction: 0)
+    }
+
+    public static func accepts(_ text: String) -> Bool { parse(text) != nil || option(text) != nil }
+    public static func acceptsOption(_ text: String) -> Bool { option(text) != nil }
+
+    public func supports(_ policy: DesktopPolicy) -> Bool {
+        switch policy {
+        case .selectOption(let id): return choice != nil && names.values.contains(id)
+        case .setChecked: return choice == nil
+        default: return false
+        }
+    }
+
+    // A native group's order may differ from enumeration order. Only resolve
+    // a single visible row or column with no overlap. Never wrap or skip.
+    private static func adjacent(_ rows: [WindowItem], direction: Int) throws -> String {
+        let invalid = AssistantError("No unambiguous adjacent option.")
+        let horizontal = rows.map { $0.bounds.minY }.max()! < rows.map { $0.bounds.maxY }.min()!
+        let vertical = rows.map { $0.bounds.minX }.max()! < rows.map { $0.bounds.maxX }.min()!
+        guard horizontal != vertical else { throw invalid }
+        let ordered = rows.sorted { horizontal ? $0.bounds.minX < $1.bounds.minX : $0.bounds.minY < $1.bounds.minY }
+        guard zip(ordered, ordered.dropFirst()).allSatisfy({ lhs, rhs in
+            horizontal ? lhs.bounds.maxX <= rhs.bounds.minX : lhs.bounds.maxY <= rhs.bounds.minY
+        }), let index = ordered.firstIndex(where: { $0.checked == true }),
+            ordered.indices.contains(index + direction) else { throw invalid }
+        return ordered[index + direction].id
+    }
+
+    private func peers(_ items: [WindowItem]) throws -> [WindowItem] {
+        let invalid = AssistantError("The selected option group changed.")
+        guard let choice, let first = names.values.first else { throw invalid }
+        let peers = try WindowItem.options(containing: first, in: items)
+        let labels = Dictionary(grouping: items) { Self.key($0.label) }
+        guard peers.count == names.count, peers.allSatisfy({ row in
+            guard row.optionGroup == choice.group, row.role == choice.role,
+                  let key = Self.key(row.label) else { return false }
+            return names[key] == row.id && labels[key]?.count == 1
+        }) else { throw invalid }
+        return peers
+    }
+
+    /// Recheck identity after a click without resolving "next" a second time.
+    /// AgentAccess pins the resolved ID and initial selection through dispatch.
+    public func validate(_ phrase: String, items: [WindowItem], now: ContinuousClock.Instant = .now) throws {
+        if choice != nil {
+            guard recognizes(phrase, now: now) else { throw CancellationError() }
+            _ = try peers(items)
+        } else if try resolve(phrase, items: items, now: now) == nil { throw CancellationError() }
+    }
 
     /// Only names already spoken by the user. The frame and any other
     /// labels in the accessibility index stay on the Mac.
@@ -135,7 +225,7 @@ public struct VoiceBindings: Sendable {
     }
 
     private func selection(_ phrase: String, now: ContinuousClock.Instant) -> Request? {
-        guard now < expiry, let request = Self.parse(phrase),
+        guard choice == nil, now < expiry, let request = Self.parse(phrase),
               request.targets.allSatisfy({ names[$0] != nil }),
               !Self.ambiguous(request.targets, among: compoundLabels) else { return nil }
         if let old = request.replaced, names[old] == nil { return nil }
@@ -143,12 +233,22 @@ public struct VoiceBindings: Sendable {
     }
 
     public func recognizes(_ phrase: String, now: ContinuousClock.Instant = .now) -> Bool {
-        selection(phrase, now: now) != nil
+        if let choice {
+            guard now < expiry, let option = Self.option(phrase), option.role == choice.role else { return false }
+            return option.name.map { names[$0] != nil } ?? true
+        }
+        return selection(phrase, now: now) != nil
     }
 
     /// A different instruction goes back to the agent. A known name that has
     /// disappeared, changed identity or become ambiguous must stop instead.
     public func resolve(_ text: String, items: [WindowItem], now: ContinuousClock.Instant = .now) throws -> DesktopPolicy? {
+        if choice != nil {
+            guard recognizes(text, now: now), let option = Self.option(text) else { return nil }
+            let rows = try peers(items)
+            if let name = option.name, let id = names[name] { return .selectOption(id) }
+            return .selectOption(try Self.adjacent(rows, direction: option.direction))
+        }
         guard let request = selection(text, now: now) else { return nil }
         let keys = request.targets
         let changed = AssistantError("The selected checkbox changed. No input sent.")

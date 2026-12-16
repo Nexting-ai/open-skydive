@@ -233,6 +233,45 @@ extension AgentAccess {
         var confirmed = 0
         do {
             switch policy {
+            case .selectOption(let id):
+                guard let source else { throw AssistantError("Control list unavailable.") }
+                let peers = try WindowItem.options(containing: id, in: observed.items)
+                func readOptions() throws -> [WindowItem] {
+                    let expected = revision
+                    let rows = try source.snapshot(bounds: original.bounds)
+                    guard revision == expected else { throw CancellationError() }
+                    let fresh = try WindowItem.options(containing: id, in: rows)
+                    guard fresh.count == peers.count, zip(fresh, peers).allSatisfy({ now, old in
+                        now.id == old.id && now.optionGroup == old.optionGroup &&
+                        now.label == old.label && now.role == old.role
+                    }) else { throw AssistantError("Choice group changed.") }
+                    return fresh
+                }
+                // A relative target was computed from this exact layout and selection.
+                // Neither the anchor nor another group member may move before dispatch.
+                guard let target = peers.first(where: { $0.id == id }), let before = target.checked,
+                      try readOptions() == peers else { throw AssistantError("Selection changed before input.") }
+                try check()
+                if !before {
+                    guard budget > 1, let sample = loop.latest else { throw AssistantError("Cannot verify this input.") }
+                    let position = try target.position(in: original.bounds)
+                    let point = try position.point(in: original.bounds)
+                    try scope.validate(.click(position))
+                    loop.inputGuard = {
+                        try validate()
+                        try source.verifySelection(peers, clicking: id, at: point, bounds: original.bounds)
+                        try validate()
+                    }
+                    try await issue(.click(position), sample: sample, requireFeedback: true)
+                    confirmed += 1
+                }
+                try check()
+                let after = try readOptions()
+                guard after.contains(where: { $0.id == id && $0.checked == true }),
+                      try readOptions() == after else { throw AssistantError("Option selection not verified.") }
+                try check()
+                checkedInputs?([before])
+                return "Verified single selection. Clicks sent: \(confirmed)."
             case .press, .setChecked:
                 let ids: [String], desired: Bool?
                 switch policy {

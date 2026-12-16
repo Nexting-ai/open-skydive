@@ -50,6 +50,8 @@ Support/build-app && open .build/OpenSkydive.app
 
 **一句话里改口。** 当 Agent 已经标记日报和月报，试试说“勾选日报，不对，改成月报”。如果第一条指令还没提交，听写合并后只会勾选月报。已经发生的点击无法靠喊停撤销。[查看语音回放和听错的样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/voice-revisions)。
 
+**接着切换标签页。** 可以先说“选择标签页文章”，再说“选择下一个标签页”。如果应用能提供完整的原生标签页组，Agent 可以一次标记这组控件。每句执行前都会重新检查窗口、选中状态和组内成员。[支持的指令和限制](docs/live-agent.md#continue-within-a-radio-or-tab-group) · [第 2 至 4 句实测、改口和误听记录](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/voice-p0)
+
 **在同一个窗口接着说。** 开启快速操作后选一个已有的 Codex 或 Claude Code 会话。先说“勾选日报”，完成后再说“勾选周报和月报”。Agent 第一次操作时可以标记同组复选框，标记最多保留 45 秒。后面每句可以点名最多五个选项，统一勾选或取消。只有所有名称都能唯一对应，才会直接在本机执行。每次点击前核对控件身份，点击后检查结果。需要 macOS 26 以上的本机最终听写结果、能提供控件信息的应用，以及本次语音的桌面操作权限。[四句实测与失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results)。
 
 实验功能默认关闭。本次语音已授权桌面访问时，看屏指令可能立即把整个主屏画面、可见控件名称和状态发给所选 Agent。减少推理可能降低准确率。[共享范围和中断机制](docs/live-agent.md#quick-actions) · [后台实测](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies)。

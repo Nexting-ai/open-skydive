@@ -17,6 +17,8 @@ public enum VoiceIntent: Equatable, Sendable {
             self = .textOnly
         } else if phrase.contains(/^(?:点击率|点击量|点击次数|选择题|勾选项的|select\s+(?:\*|count\(|distinct\b|.+\s+from\s+))/) {
             self = .textOnly
+        } else if let option = VoiceBindings.option(phrase), option.name == nil {
+            self = .indexedOnly
         } else if phrase.hasPrefix("check ") {
             // "Check the ..." can be a request to look something up. Without
             // an explicit UI noun, only an existing exact binding may act.
@@ -62,6 +64,13 @@ public struct LocalActionHistory {
 
     public mutating func record(phrase: String, before: [Bool], checked: Bool,
                                 now: ContinuousClock.Instant = .now) throws {
+        if let option = VoiceBindings.option(phrase) {
+            guard before.count == 1, checked else { throw AssistantError("Invalid option receipt.") }
+            let direction = option.direction > 0 ? "next" : "previous"
+            let kind = option.name == nil ? direction + " " + option.role : option.role
+            append(Entry(kind: kind, targets: option.name.map { [$0] }, observedBefore: before, verifiedAfter: true), now: now)
+            return
+        }
         guard let names = VoiceBindings.spokenTargets(phrase, checked: checked), names.count == before.count else {
             throw AssistantError("Invalid checkbox receipt.")
         }

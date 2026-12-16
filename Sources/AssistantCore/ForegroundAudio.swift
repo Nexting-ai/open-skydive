@@ -7,6 +7,7 @@ public struct ForegroundAudio: Sendable {
     private static let silence = Data(count: bytes)
     private var partial = Data()
     private var lead: [Data] = []
+    private var trailingSilence = 0
     private var rising = 0
     private var quiet = 0
     private var open = false
@@ -64,7 +65,12 @@ public struct ForegroundAudio: Sendable {
         }
 
         lead.append(frame)
-        if lead.count > 12 {
+        // Keep a correction window after speech. An entirely quiet lead
+        // needs only 160 ms, but do not drop any possible syllable to get
+        // there. Mixed audio retains the standard 240 ms pre-roll.
+        trailingSilence = rms < 200 ? min(13, trailingSilence + 1) : 0
+        let limit = reference > 0 && trailingSilence >= lead.count ? 8 : 12
+        while lead.count > limit {
             lead.removeFirst()
             output.append(Self.silence)
         }
@@ -84,6 +90,7 @@ public struct ForegroundAudio: Sendable {
         rising = 0
         for chunk in lead { output.append(chunk) }
         lead.removeAll(keepingCapacity: true)
+        trailingSilence = 0
     }
 }
 

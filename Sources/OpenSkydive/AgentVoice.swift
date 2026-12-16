@@ -219,6 +219,7 @@ struct LiveFrame: Codable {
     var supportsJobs: Bool? = nil
     var observedBefore: [Bool]? = nil
     var noLocalMatch: Bool? = nil
+    var preparationHints: [VoicePreparation.Hint]? = nil
 
     var context: String {
         "OpenSkydive live desktop already open. frame_id=" + id.uuidString +
@@ -238,10 +239,11 @@ struct LiveRequest: Codable {
     var phrase: String? = nil
     var workScope: UUID? = nil
     var indexOnly: Bool? = nil
+    var preparedID: String? = nil
 
     func matchesDesktop(ticket: VoiceTicket, owner: UUID, connection: UUID, revision: UUID) -> Bool {
         self.ticket == ticket.id && self.owner == owner && self.connection == connection &&
-            scope == revision && pid > 1 && !updates && phrase == nil && indexOnly == nil
+            scope == revision && pid > 1 && !updates && phrase == nil && indexOnly == nil && preparedID == nil
     }
 }
 

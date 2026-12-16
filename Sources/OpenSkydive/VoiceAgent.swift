@@ -246,7 +246,14 @@ extension InstalledAgent {
     @ObservationIgnored private var discovery: Task<Void, Never>?
     @ObservationIgnored private let preparedLink = PreparedVoiceLink()
     @ObservationIgnored private var liveLink: LiveChannel?
-    @ObservationIgnored private var bindingScope = UUID()
+    @ObservationIgnored private var preparation: VoicePreparation?
+    @ObservationIgnored private var preparationExpiry: Task<Void, Never>?
+    @ObservationIgnored private var bindingScope = UUID() {
+        didSet {
+            preparationExpiry?.cancel()
+            preparation = nil
+        }
+    }
     @ObservationIgnored private var frameTask: Task<Void, Never>?
     @ObservationIgnored private var preparingFrame = false
     @ObservationIgnored private var quickTurns = false
@@ -595,6 +602,7 @@ extension InstalledAgent {
     func voiceActivity() {
         guard active else { return }
         preparedLink.discard()
+        preparation?.brake()
         // Include queued launches and local input, even with screen access off.
         localTask?.cancel()
         localID = UUID()
@@ -644,6 +652,9 @@ extension InstalledAgent {
         if localInput || queuedLocal { stopLocalInput() }
         if hearUpdate() { return }
         let intent = VoiceIntent(text)
+        if desktopAllowed, quickTurns, !inFlight, !revoking {
+            preparation?.update(text)
+        } else { preparation?.brake() }
         if (intent == .visual || intent == .indexedOnly) && SessionAction(text) == nil {
             warmDiscovery()
             prepareLink()
@@ -1013,11 +1024,13 @@ extension InstalledAgent {
         // match, a cancelled preparation or a rejected frame consumes nothing.
         let prompt = history.consume() + (followingSpeech ? SpeechRevisions.prompt(for: text) : text)
         let input = frame.map { frame in
-            let hint = prepare && !frame.controls.isEmpty ? """
+            let hint = prepare && !frame.controls.isEmpty ? (VoiceBindings.acceptsOption(text) ? """
+            \nFor a named radio or tab with option_group, call select_option with just its ID in ids. In continue_ids include every ID in that option_group only if all are ordinary, enabled and uniquely named. Never bind sensitive or destructive controls. The index cannot act by itself.
+            """ : """
             \nContinuous voice mode: perform the requested change AND prepare an index of this group in one set_checked call.
             Put exactly the requested targets in ids, up to five with the same desired state. In continue_ids list all ordinary, enabled, uniquely named checkboxes in its group (up to 16). Include other eligible siblings only in continue_ids. This list only indexes controls. Each later action needs its own explicit user instruction and access check.
             Example: for three safe view filters A, B, C when asked to check B, use ids:["B"],checked:true,continue_ids:["A","B","C"]. Use actual frame IDs. Exclude sensitive, destructive and uncertain controls.
-            """ : ""
+            """) : ""
             return frame.context + hint + "\n" + prompt
         } ?? prompt
         guard let object = codex?.submit(input, pcm: clip, jpeg: frame?.jpeg)
@@ -1093,9 +1106,11 @@ extension InstalledAgent {
                 let work = UUID()
                 workScope = work
                 let scope = self.bindingScope
+                let hint = phrase.flatMap { self.preparation?.take($0) }
                 try await link.write(LiveRequest(ticket: token.id, owner: generation, connection: id,
                                                  pid: app.processIdentifier, updates: updates,
-                                                 scope: follow ? scope : nil, phrase: phrase, workScope: work, indexOnly: indexOnly))
+                                                 scope: follow ? scope : nil, phrase: phrase, workScope: work, indexOnly: indexOnly,
+                                                 preparedID: hint))
                 let frame = try await link.read(LiveFrame.self, timeout: .seconds(6))
                 guard current(), self.bindingScope == scope else { throw CancellationError() }
                 if indexOnly, frame.noLocalMatch == true, frame.jpeg.isEmpty, frame.controls.isEmpty,
@@ -1124,6 +1139,16 @@ extension InstalledAgent {
                 guard !indexOnly, !frame.jpeg.isEmpty, frame.jpeg.count <= 2_097_152 else { throw CancellationError() }
                 preparingFrame = false
                 desktopSharing = true
+                preparationExpiry?.cancel()
+                preparation = nil
+                if follow, let hints = frame.preparationHints, !hints.isEmpty {
+                    preparation = VoicePreparation(hints)
+                    preparationExpiry = Task { [weak self] in
+                        do { try await Task.sleep(for: VoiceBindings.lifetime) } catch { return }
+                        guard self?.bindingScope == scope else { return }
+                        self?.preparation = nil
+                    }
+                }
                 sendTurn(text, clip: clip, frame: frame, prepare: follow)
                 // Claude gets fresh images as tool results. Do not enqueue a
                 // second uncorrelated Claude user turn while an action runs.

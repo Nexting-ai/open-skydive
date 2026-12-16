@@ -326,8 +326,8 @@ import AssistantCore
                 try Task.checkCancellation()
                 if let action {
                     // For a new background submission the job is authoritative.
-                    let checked = args["action"] as? String == "set_checked"
-                    actionReceipt.finish(action, state: submission?.job != previousJob ? .idle : (checked ? .verified : .issued))
+                    let verified = DesktopPolicy.verifiesState(args["action"] as? String)
+                    actionReceipt.finish(action, state: submission?.job != previousJob ? .idle : (verified ? .verified : .issued))
                 }
                 send(id, result)
             } catch {
@@ -430,13 +430,17 @@ import AssistantCore
                 let policy = try DesktopPolicy.parse(action)
                 var proposed: FollowUps?
                 if let extra {
-                    guard case .setChecked = policy, let ids = extra as? [String],
+                    switch policy {
+                    case .setChecked, .selectOption: break
+                    default: throw AssistantError("This action cannot nominate follow-up controls.")
+                    }
+                    guard let ids = extra as? [String],
                           ids.count <= VoiceBindings.limit, Set(ids).count == ids.count else {
                         throw AssistantError("Invalid follow-up controls.")
                     }
                     // Future names are optional hints. They cannot change the action being executed.
                     if let scope = turnScope, let elements = windowElements, elements.complete,
-                       let bindings = access.bindings(id: ticket, ids: ids) {
+                       let bindings = access.bindings(id: ticket, ids: ids), bindings.supports(policy) {
                         proposed = FollowUps(scope: scope, bindings: bindings, elements: elements, ids: Set(ids))
                     }
                 }
@@ -524,7 +528,8 @@ import AssistantCore
         return ["content":content]
     }
 
-    private func openDesktop(target: pid_t, host: pid_t, request: UUID) async throws -> AgentAccess {
+    private func openDesktop(target: pid_t, host: pid_t, request: UUID,
+                             prepare: (() throws -> Void)? = nil) async throws -> AgentAccess {
         guard controller.desktop.bindLiveTarget()?.pid == target else {
             throw AssistantError("目标应用已变化，未共享屏幕。")
         }
@@ -532,21 +537,22 @@ import AssistantCore
         show(visible: false)
         controller.control = controller.wantsControl
         controller.preview()
-        try await controller.session.loop.waitForFirstFrame(timeout: .seconds(5))
-        try Task.checkCancellation()
-        guard controller.requestID == request, controller.session.loop.active, controller.session.loop.latest?.frame.targetPID == target,
-              controller.desktop.targetAvailable(), VoiceProcess.host() == host else {
-            throw AssistantError(controller.problem.isEmpty ? "目标或屏幕不可用，已停止。" : controller.problem)
-        }
-        if let channel {
-            guard let boundWindow, CFEqual(boundWindow, try focusedWindow(target)), channel.held else {
-                throw CancellationError()
+        let access = try await VoiceDesktopTurn.open(loop: controller.session.loop, target: target, validate: {
+            guard controller.requestID == request, controller.session.loop.active,
+                  controller.desktop.targetAvailable(), VoiceProcess.host() == host else {
+                throw AssistantError(controller.problem.isEmpty ? "目标或屏幕不可用，已停止。" : controller.problem)
             }
-        }
-        controller.grant()
-        guard controller.approved else { throw AssistantError(controller.problem) }
+            if let channel {
+                guard let boundWindow, CFEqual(boundWindow, try focusedWindow(target)), channel.held,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == target,
+                      CGPreflightScreenCaptureAccess(), AXIsProcessTrusted() else { throw CancellationError() }
+            }
+        }, prepare: prepare, grant: {
+            controller.grant()
+            guard controller.approved, let access = controller.access else { throw AssistantError(controller.problem) }
+            return access
+        })
         activeHost = host
-        guard let access = controller.access else { throw AssistantError("桌面授权已结束。") }
         return access
     }
 
@@ -720,10 +726,10 @@ import AssistantCore
             props["action"] = ["type":"string","enum":["click","type"] + DesktopPolicy.names] as Object
             props["ids"] = ["type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
                             "items":["type":"string","maxLength":64] as Object,
-                            "description":"press: one visible control ID. set_checked: only the requested checkbox IDs from this frame."] as Object
+                            "description":"press: one visible control ID. select_option: one radio or tab ID with option_group. set_checked: only the requested checkbox IDs from this frame."] as Object
             props["continue_ids"] = ["type":"array","minItems":0,"maxItems":VoiceBindings.limit,"uniqueItems":true,
                 "items":["type":"string","maxLength":64] as Object,
-                "description":"For set_checked, nominate uniquely labelled enabled checkboxes in the same group for later explicit voice commands. No action on these IDs."] as Object
+                "description":"For set_checked, nominate unique enabled checkboxes in one group. For select_option include the complete option_group only when every member is safe. Only ids acts now."] as Object
             props["background"] = ["type":"boolean",
                 "description":"Default false. Only use for one live set_checked plan if independent work can overlap verification. Returns pending, not completion. Wait using opensky_status(job_id) before dependent work, stop or reporting success."]
             props["checked"] = ["type":"boolean","description":"Required desired final state for set_checked."]
@@ -731,7 +737,7 @@ import AssistantCore
                                "description":"follow: normalized [left,top,width,height] around one distinctive icon, including its edges."] as Object
             props["count"] = ["type":"integer","minimum":1,"maximum":5,
                               "description":"follow: explicit number of clicks. Only follow a moving icon if asked."] as Object
-            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked,continue_ids) and follow(region,count). Never mix actions. Check returned state."
+            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked,continue_ids), select_option(ids,continue_ids) and follow(region,count). Never mix actions. Check returned state."
             schema["properties"] = props
             tools[index]["inputSchema"] = schema
         }
@@ -878,27 +884,41 @@ extension AgentServer {
             resolvingSpeech = false
             awaitingFirstAction = false
         }
-        let access = try await openDesktop(target: request.pid, host: host, request: grant)
+        // Only a final, authenticated, fully nominated request can overlap
+        // window discovery with screen capture. A draft never opens a window.
+        var prepared: (bounds: CGRect, items: [WindowItem])?
+        var scan: (() throws -> Void)?
+        if let plan = followUps, let hint = request.preparedID, let phrase = request.phrase,
+           plan.scope == request.scope, plan.bindings.recognizes(phrase),
+           [true, false].contains(where: { state in
+               guard let names = VoiceBindings.spokenTargets(phrase, checked: state), names.count == 1,
+                     let name = names.first else { return false }
+               return plan.bindings.nominated[name] == hint
+           }) {
+            scan = {
+                let bounds = CGDisplayBounds(CGMainDisplayID())
+                let items = try plan.elements.snapshot(bounds: bounds)
+                guard plan.elements.complete else { throw CancellationError() }
+                prepared = (bounds, items)
+            }
+        }
+        let access = try await openDesktop(target: request.pid, host: host, request: grant, prepare: scan)
         try checkLiveTurn()
         guard let initial = controller.session.loop.latest else { throw CancellationError() }
         if let plan = followUps, let phrase = request.phrase {
-            let rows = try currentControls()
-            if let policy = try plan.bindings.resolve(phrase, items: rows),
-               case .setChecked(let ids, let state) = policy {
+            let rows: [WindowItem]
+            if let prepared, prepared.bounds == initial.frame.bounds { rows = prepared.items }
+            else { rows = try currentControls() }
+            if let receipt = try await VoiceDesktopTurn.perform(phrase, bindings: plan.bindings, rows: rows,
+                                                               access: access, source: plan.elements, validate: { [weak self] in
+                guard let self, self.channel === link, self.followUps?.scope == plan.scope else {
+                    throw CancellationError()
+                }
+                try self.checkLiveTurn()
                 try plan.elements.validate(plan.bindings, phrase: phrase)
-                let shot = try access.observe(items: rows)
-                var before: [Bool] = []
-                _ = try await access.perform(id: shot.id, policy: policy, source: plan.elements, validate: { [weak self] in
-                    guard let self, self.channel === link, self.followUps?.scope == plan.scope else {
-                        throw CancellationError()
-                    }
-                    try self.checkLiveTurn()
-                    try plan.elements.validate(plan.bindings, phrase: phrase)
-                }, checkedInputs: { before = $0 })
-                try checkLiveTurn()
-                guard before.count == ids.count else { throw CancellationError() }
-                try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: state,
-                                               observedBefore: before))
+            }) {
+                try await link.write(LiveFrame(id: UUID(), jpeg: Data(), rulers: false, verifiedState: receipt.state,
+                                               observedBefore: receipt.before))
                 // Keep the socket open until the authenticated host consumes the receipt.
                 let limit = ContinuousClock.now + .seconds(2)
                 while link.open && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
@@ -915,7 +935,8 @@ extension AgentServer {
             let guided = CommandLine.arguments.last == "--rulers" ? VisualGuide.render(shot.jpeg) : nil
             guard let id = UUID(uuidString: shot.id) else { throw CancellationError() }
             try await link.write(LiveFrame(id: id, jpeg: guided ?? shot.jpeg, rulers: guided != nil, controls: WindowItem.context(items),
-                                           supportsJobs: jobScope != nil && !items.isEmpty))
+                                           supportsJobs: jobScope != nil && !items.isEmpty,
+                                           preparationHints: request.scope == nil ? nil : items.compactMap(VoicePreparation.Hint.init)))
         }
         awaitingFirstAction = true
         try await sendFrame()

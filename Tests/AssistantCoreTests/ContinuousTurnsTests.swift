@@ -213,6 +213,22 @@ struct ForegroundAudioTests {
         #expect(early.count + voiced.count == background.count + speech.count)
     }
 
+    @Test func preserveCorrectionWindowBeforeReleasingQuietTail() throws {
+        var gate = ForegroundAudio(), endpoint = VoiceActivity()
+        let speech = frames(4200, 12) + frames(300, 1) + frames(30, 16)
+        #expect(try !endpoint.endsWithPause(gate.process(speech)))
+        #expect(try gate.process(frames(30, 8)).isEmpty)
+        let next = try gate.process(frames(30, 1))
+        #expect(next == frames(0, 1))
+        #expect(try endpoint.endsWithPause(next))
+        let syllable = frames(350, 1) + frames(25, 1)
+        #expect(try gate.process(syllable).isEmpty)
+        let strong = frames(3800, 3)
+        let reopened = try gate.process(strong)
+        #expect(reopened.suffix(syllable.count + strong.count) == syllable + strong)
+        #expect(reopened.count == 13 * 960)
+    }
+
     @Test func reopensAcrossBuffersAndResetsOnEnd() throws {
         let close = frames(6200, 20) + frames(0, 30)
         let far = frames(810, 22)

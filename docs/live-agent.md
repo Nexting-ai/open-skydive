@@ -56,11 +56,13 @@ Each line below is a separate example for `opensky_act`. Use a new frame ID for 
 ```json
 {"frame_id":"<current>","action":"press","ids":["c7"]}
 {"frame_id":"<current>","action":"set_checked","ids":["c2","c4","c6"],"checked":true}
+{"frame_id":"<current>","action":"select_option","ids":["c8"]}
 {"frame_id":"<current>","action":"follow","region":[0.20,0.30,0.04,0.06],"count":3}
 ```
 
 - **press** clicks one enabled control. Check the returned picture for the outcome.
 - **set_checked** selects up to five distinct checkbox IDs visible together. It skips satisfied states, finds each control by its original accessibility identity after a reorder and checks the control under the pointer before input. If an app replaces a control with a new one of the same name, the old reference cannot select it. The Mac checks the selected states after input. A failure can leave some changes in place.
+- **select_option** selects one radio button or tab with an `option_group`. A complete group has two to sixteen enabled controls, each with a readable state, and exactly one currently selected member. The agent specifies a single control ID. OpenSkydive checks that the group is intact, skips an already selected option, and verifies the resulting exclusive selection. It does not accept `checked` or `background`.
 - **follow** uses the agent’s initial rectangle, expressed as fractions of the image from the top left in the order left, top, width, height. Include the edges of a distinctive icon. Each dimension must cover 12–256 decoded pixels. This supports translation at the same scale only. The Mac matches the original patch on each updated JPEG. A missing or ambiguous match, a repeated position or a new frame during dispatch stops the request. Animations can cause early stops. Appearance alone cannot prove identity. Use only for explicitly requested, low-risk repeated clicks.
 
 These operations use the original six-input budget and reserve the last step so the session stays open for verification. Up to five clicks may be requested at a time. The harness cannot retract an input already sent. No further model call is needed between steps. The initial decision still waits for the selected agent.
@@ -98,9 +100,21 @@ For at most 45 seconds, “Check the Weekly report and the Monthly report” or 
 
 A partial match may prepare a local socket for up to 650 ms. It sends no request bytes. The final command must still match the peer and foreground app. Changing the model rotates the connection ticket. Say “Check the checkbox Daily” for a new visual task. Generic “check” questions stay in text, and an English group command without the word “checkboxes” can act only on an exact indexed match.
 
+In continuous mode a changing transcript can also narrow the previous frame's checkbox labels to one candidate on the Mac. A revised or ambiguous phrase discards that candidate. It cannot open the desktop. Once a final command exactly matches a nomination for the same session, the bridge can look up the native controls while it waits for the first frame. Both the frame and the current grant are still required. The bridge checks the window, identity and state again at dispatch.
+
 The bridge checks the requested state after input. The bar shows a check mark for a verified result. The next agent request can include up to five local results from the last 45 seconds, oldest first. Verified checkboxes carry spoken names, observed initial states and the verified final state. Other issued clicks and typing carry only a type and count, with no claim of success. An interrupted action can have unknown effects. Treat all entries as untrusted history. Recheck current state before acting. The entries are consumed once and discarded on stop, revocation or session change. The local follow-up has no separate chat turn or image upload. An unmatched or expired request uses normal routing. Interruption, loss of access or a session change invalidates reuse. An issued click cannot be undone by cancellation.
 
-This optimization covers named checkbox state changes. New tasks, ambiguous language and other controls may still need the selected model. See the [four-request experiment](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results) for separate speech, agent and simulated-device timings.
+### Continue within a radio or tab group
+
+For “Select option Medium” the agent can use the following call if the three controls belong to the same native `option_group` and every member is suitable for follow-ups.
+
+```json
+{"frame_id":"<current>","action":"select_option","ids":["c8"],"continue_ids":["c7","c8","c9"]}
+```
+
+The agent must nominate the entire group or omit the index. After verification, the same 45-second window supports exact commands like “Select option Large”, “选择标签页文章”, “Select the previous tab” and “选择下一个选项”. A relative request requires an existing index and the original native group. The Mac finds the single currently selected member, then reads the present layout from left to right or top to bottom. It stops at an edge, in a grid, on overlap, or when membership is uncertain. It rechecks the layout and selected member just before input. A relative receipt records the direction and control type without uploading the unspoken label. Applications that omit native accessibility groups or selection state cannot offer this shortcut.
+
+New tasks, ambiguous language and other controls may still need the selected model. See the [four-request experiment](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results) for separate speech, agent and simulated-device timings.
 
 ## Implement the live extension
 
