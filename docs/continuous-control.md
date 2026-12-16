@@ -43,3 +43,18 @@
 3. 由第二个独立宿主复现后再稳定接口。外部开发者无需复制 Mac 应用源码、读取私人会话或安装另一个模型。
 
 实现入口见 [RealtimeConversation](../Sources/AssistantCore/RealtimeConversation.swift)、[RealtimeSpeech](../Sources/AssistantCore/RealtimeSpeech.swift)、[LiveLoop](../Sources/AssistantCore/LiveLoop.swift) 和 [MacDesktop](../Sources/OpenSkydive/MacDesktop.swift)。
+
+## 浮条如何处理输入和停止
+
+直连模型时，连接可以在两句话之间保持。浮条区分已连接、正在听、等待核对和正在操作。麦克风开着时仍能看到工作状态，停止键在连接空闲时也保留。任务结果要回到实际控件或独立的回答区核对。
+
+- 打字会打断当前操作。连接前提交的指令只保留到下一次编辑。编辑后需重新提交，连接成功不会发送未提交的改动。系统听写的临时字幕和键盘草稿分开，稳定的声音指令仍可直接提交。
+- 在直连输入框里用 ↑ 找回已提交的文字，↓ 回到未发草稿。取回不会发送、重放或打断操作。本地只保留最近 20 条，语音不会写入键盘历史。更换供应方、地址、模型、凭证或收起浮条会清空草稿与历史。输入法选字时保留系统按键。
+- 正在用浮条时，红色停止键停止这次任务。只有外部连接在工作时，可以停下正在显示的连接。没有可单独定位的连接时，按钮标明全停。Esc、菜单栏的“停止全部任务”和关闭浮条仍会全停。
+- 直连关麦保留连接，并按原规则撤销待发的自动操作。Agent 语音会话的桌面授权以开麦为界，点麦克风会结束该会话。两者都不会撤回已经送达的输入。
+
+## 给已有 Agent 接入本机听写
+
+macOS 26 及 Swift 6.2 起可复用 [LocalSpeechStream](../Sources/AssistantCore/LocalSpeechStream.swift)。宿主提供单声道 24 kHz PCM16，先检查所需语言是否已经安装。每个会话建立独立的 ContinuousTurns 和 LocalSpeechStream。按采集顺序调用 feed，建议每包 20 毫秒。使用 onActivity 立即阻止旧动作，onStable 提交最终文字，onStop 结束，切换会话时取消音频流和所有未发出的操作。停止用 cancel，只有想提交最后一段的离线文件才用 finish。识别结果不能替代操作授权。没有可靠的本机策略时关闭 fastEnabled。
+
+[独立宿主源码和逐句记录](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/direct-realtime)展示了同一个收音接口如何分别连接 Claude Code、Codex 和固定口令对照组。[交互验收](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/interaction)检查暂不点击、继续、人工改错和中途停下。浏览器测的是隔离页面的输入结果，浮条和原生桌面仍需分别验证。

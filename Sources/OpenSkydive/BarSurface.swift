@@ -137,16 +137,30 @@ import SwiftUI
                 self.notice = reason
             })
     }
-    var text = ""
+    private(set) var commands = CommandDraft()
+    private(set) var transcript = ""
+    func forgetCommands() {
+        commands = CommandDraft()
+        transcript = ""
+    }
+
+    func recall(older: Bool) -> Bool {
+        guard showsContext else { return false }
+        return commands.recall(older: older)
+    }
     var usage: Int?
     var notice = ""
     var pendingMic = false
-    private var pendingTask: String?
     private var waitingForEnd = false
     private var approved = false
 
     init(desktop: MacDesktop) {
         session = LiveSession(desktop: desktop)
+        settings.onDestinationChange = { [weak self] in
+            guard let self else { return }
+            if self.loop.active { self.stop() }
+            self.forgetCommands()
+        }
         talk.control = SessionControl(desktop: desktop)
         talk.targetProvider = { [weak desktop, weak micAccess] in
             guard let pid = desktop?.bindLiveTarget()?.pid, let app = NSRunningApplication(processIdentifier: pid) else { return nil }
@@ -277,31 +291,34 @@ import SwiftUI
         waitingForEnd = false
         if loop.active { settings.live = false; loop.stop() }
         session.voice.stop()
-        pendingTask = nil
+        commands.cancel()
+        transcript = ""
         pendingMic = false
         approved = false
         notice = ""
     }
 
     func submit() {
-        let task = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !task.isEmpty else { return }
-        if ["停止", "stop"].contains(task.lowercased()) { stop(); text = ""; return }
-        guard settings.brain != .agent else { return }
-        if let link = session.conversation, link.state == .connected {
-            link.submit(task)
-        } else {
-            pendingTask = task
-            if !loop.active { begin(mic: false) }
+        let task = commands.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.isEmpty, showsContext else { return }
+        if ["停止", "stop"].contains(task.lowercased()) {
+            stop()
+            commands.edit("")
             return
         }
-        text = ""
+        commands.queue()
+        if let link = session.conversation, link.state == .connected {
+            if let task = commands.take() { link.submit(task) }
+        } else if !loop.active {
+            begin(mic: false)
+        }
     }
 
     func microphone() {
         if talk.active { stop(); return }
         if listening {
             session.voice.stop()
+            transcript = ""
             session.stopMic()
         } else if settings.brain == .agent {
             if drafting || (settings.voiceRoute == nil && settings.directory.focus?.voiceTicket != nil) { agentMic() }
@@ -352,16 +369,15 @@ import SwiftUI
         } catch {
             notice = error.localizedDescription
             pendingMic = false
-            pendingTask = nil
+            commands.cancel()
         }
     }
 
     func edit(_ value: String) {
-        guard value != text else { return }
-        if preview || session.conversation?.state == .connecting {
-            if pendingTask != nil { pendingTask = value }
-        } else { session.conversation?.interrupt() }
-        text = value
+        guard value != commands.text else { return }
+        commands.edit(value)
+        // Typing is a takeover. Only an explicit submission can start a new turn.
+        session.conversation?.interrupt()
     }
 
     func authorize() {
@@ -376,11 +392,7 @@ import SwiftUI
         guard approved, let link = session.conversation, link.state == .connected else { return }
         if pendingMic { startVoice() }
         pendingMic = false
-        if let task = pendingTask {
-            text = ""
-            pendingTask = nil
-            link.submit(task)
-        }
+        if let task = commands.take() { link.submit(task) }
     }
 
     private func startVoice() {
@@ -391,15 +403,19 @@ import SwiftUI
         }
         session.voice.language = settings.language
         session.voice.deviceID = settings.deviceID
-        session.voice.startContinuous(language: settings.language, onSpeechBegan: { [weak self] in
+        // The streaming recognizer reports an onset before the first word.
+        // The transcript callback also covers the legacy recognizer.
+        let brake: @MainActor () -> Void = { [weak self] in
             self?.session.conversation?.interrupt()
-        }, onChange: { [weak self] phrase in
+        }
+        session.voice.startContinuous(language: settings.language, onActivity: brake, onSpeechBegan: brake, onChange: { [weak self] phrase in
             guard let self else { return }
             self.session.conversation?.interrupt()
-            self.text = phrase
+            self.transcript = phrase
         }, onStable: { [weak self] phrase in
-            self?.text = phrase
-            self?.submit()
+            guard let self, self.showsContext, self.session.voice.busy else { return }
+            self.transcript = ""
+            self.session.conversation?.submit(phrase)
         }, onStop: { [weak self] in self?.stop() }, onFailure: { [weak self] reason in
             self?.stop()
             self?.notice = reason
@@ -412,7 +428,8 @@ import SwiftUI
         settings.live = false
         pendingMic = false
         approved = false
-        pendingTask = nil
+        commands.cancel()
+        transcript = ""
         notice = loop.message
     }
 }
@@ -494,7 +511,7 @@ struct BarSurface: View {
                 .shadow(color: .black.opacity(0.10), radius: 6, y: 3)
                 .frame(height: extra, alignment: .bottom)
             }
-            FloatingBar(bar: bar, text: Binding(get: { bar.text }, set: bar.edit), listening: bar.listening, working: loop.active, level: session.voice.busy ? session.voice.level : session.micLevel,
+            FloatingBar(bar: bar, text: Binding(get: { bar.commands.text }, set: bar.edit), listening: bar.listening, level: session.voice.busy ? session.voice.level : session.micLevel,
                         hint: L("%@ · Model settings ⌘,", options.provider), submit: bar.submit, mic: bar.microphone,
                         settings: configure, stop: bar.stop, close: dismiss)
         }
@@ -661,7 +678,8 @@ struct BarSurface: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: !info.isEmpty ? info : (link?.status ?? L("Connecting…")))
+                        if !bar.transcript.isEmpty { Text(verbatim: bar.transcript) }
+                        else { Text(verbatim: !info.isEmpty ? info : (link?.status ?? L("Connecting…"))) }
                         Text(verbatim: loop.message).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }

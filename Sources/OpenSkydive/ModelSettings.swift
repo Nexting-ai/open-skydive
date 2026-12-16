@@ -8,6 +8,7 @@ import SwiftUI
 /// credential and any previously selected permission to issue real input.
 @MainActor @Observable final class ModelSettings {
     let directory = AgentDirectory()
+    @ObservationIgnored var onDestinationChange: (() -> Void)?
     var showSpeech: UUID?
     var voiceRoute: VoiceRoute?
     var handoff: NextingSelection?
@@ -62,6 +63,7 @@ import SwiftUI
     var brain: Brain = .agent {
         didSet {
             guard oldValue != brain else { return }
+            onDestinationChange?()
             apply(presets.first)
             if brain == .agent || (voice == .native && !supportsNative) {
                 voice = .system
@@ -82,14 +84,14 @@ import SwiftUI
     }
     var endpoint = "" {
         didSet {
-            if oldValue != endpoint { token = ""; live = false }
+            if oldValue != endpoint { onDestinationChange?(); token = ""; live = false }
         }
     }
     var model = "" {
-        didSet { if oldValue != model { live = false } }
+        didSet { if oldValue != model { onDestinationChange?(); live = false } }
     }
     var token = "" {
-        didSet { if oldValue != token { live = false } }
+        didSet { if oldValue != token { onDestinationChange?(); live = false } }
     }
     var speechEndpoint = "https://api.openai.com/v1/audio/transcriptions" {
         didSet {

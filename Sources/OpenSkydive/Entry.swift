@@ -155,6 +155,7 @@ private final class PillPanel: NSPanel {
 
     @objc private func hideBar() {
         stopAll()
+        bar.forgetCommands()
         bar.settings.live = false
         dockIcon.animate(pill, opening: false)
         pill.orderOut(nil)

@@ -42,6 +42,8 @@ Support/build-app && open .build/OpenSkydive.app
 
 **Agent 能听到什么？** 默认在本机听写，发送文字。Claude Code 目前接收文字和工具返回的图片。开启实验选项后，支持音频的 Codex 模型可以收到当句录音。实现实时扩展的自定义 ACP Agent 可以持续接收音频，另行授权后还可接收屏幕预览。[音频接入协议与隐私说明](docs/live-agent.md)。
 
+**它能先不点、接着做、改对再停下吗？** [交互测试](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/interaction)直接检查网页上的字段、点击次数和停止后的迟到动作。直连模型时，可用 ↑ 找回上一条文字指令，↓ 恢复草稿，按提交才会发送。[同一会话连续说四句](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/direct-realtime)分开计时本机听写、Agent 决策和虚拟输入。
+
 **操作有多快？** 在[真实会话后台测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results)中，支持的简单口令由本机执行，说完到点中虚拟目标约 620 毫秒。让模型看图决定点击位置需要数秒。[查看 170 毫秒目标、抢点反例和视觉反应测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency)。
 
 **试试连续操作。** 在浏览器里打开 2048，把焦点放在棋盘上，说「玩一下这个游戏，连续走六步，尽量合并数字」。想自己决定走法，可以说「按方向键左、下、右」，本机按顺序执行。Agent 最多可以一次规划六个方向键，Mac 每步检查目标并获取新画面。第一次决策仍需等待模型。再次开口、手动接管或切换焦点，都可能让剩下的按键停下来。[按键和限制](docs/session-link.md#浏览器操作) · [2048 后台评测](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/browser-2048)

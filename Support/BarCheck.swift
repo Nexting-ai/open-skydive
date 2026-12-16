@@ -693,7 +693,7 @@ import SwiftUI
         print("Picker passed: missing destination, dismiss, select, switch and reset without mic or desktop.")
         bar.edit("输入 Sky42")
         bar.submit()
-        precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")
+        precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.commands.text == "输入 Sky42")
         try await checkManagedLaunch()
         try await checkLaunchAccess()
         try await checkAgentVoice(bar)
@@ -723,6 +723,14 @@ import SwiftUI
         settings.chooseVoice(.managed(first))
         settings.brain = .codex
         precondition(settings.voiceRoute == .managed(first) && !settings.live)
+        precondition(bar.commands.text.isEmpty)
+        bar.edit("private draft")
+        settings.model = "test-model"
+        precondition(bar.commands.text.isEmpty && !bar.recall(older: true))
+        bar.edit("different draft")
+        settings.token = "test-token"
+        precondition(bar.commands.text.isEmpty)
+        settings.token = ""
         let direct = NSHostingView(rootView: ModelSettingsView(settings: settings, done: {}, workbench: {}))
         direct.layoutSubtreeIfNeeded()
         settings.brain = .agent

@@ -91,7 +91,6 @@ struct FloatingBar: View {
     let bar: BarController
     @Binding var text: String
     let listening: Bool
-    let working: Bool
     let level: Double
     let hint: String
     let submit: () -> Void
@@ -104,8 +103,13 @@ struct FloatingBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var options: ModelSettings { bar.settings }
     private var directory: AgentDirectory { options.directory }
-    private var peer: AgentPeer? { (working || listening) && expanded ? nil : directory.focus }
-    private var active: Bool { bar.talk.active || listening || working || !directory.busy.isEmpty }
+    private var peer: AgentPeer? { expanded ? nil : directory.focus }
+    private var active: Bool { bar.busy || !directory.busy.isEmpty }
+    private var stopLabel: String {
+        if bar.busy { return bar.talk.active ? L("End conversation") : L("Stop") }
+        if let peer, peer.busy { return L("Stop") + " · " + peer.name }
+        return L("Stop all tasks")
+    }
     @Environment(\.colorScheme) private var scheme
     private var expanded: Bool { bar.showsContext }
     private var secondaryInk: Color { scheme == .dark ? .white.opacity(0.79) : .black.opacity(0.66) }
@@ -136,9 +140,16 @@ struct FloatingBar: View {
             let count = directory.peers.count
             return (peer.shared ? L("Sharing") : L("Connected")) + (count > 1 ? " +\(count - 1)" : "")
         }
+        if bar.preview { return L("Ready to share") }
+        if bar.session.conversation?.state == .connecting { return L("Connecting…") }
+        let phase = bar.loop.phase
+        if phase.working {
+            let activity = phase == .executing ? L("Acting") : L("Working")
+            return listening ? L("Listening") + " · " + activity : activity
+        }
+        if phase == .proposed { return L("Review") }
         if listening { return L("Listening") }
-        if working { return bar.preview ? L("Ready to share") : L("Working") }
-        return L("Selected")
+        return bar.loop.active ? L("Connected") : L("Selected")
     }
 
     var body: some View {
@@ -162,6 +173,12 @@ struct FloatingBar: View {
                     TextField(L("Enter command"), text: $text, prompt: Text(prompt).foregroundColor(secondaryInk))
                         .font(.system(size: 16, weight: .medium)).textFieldStyle(.plain)
                         .onSubmit { if !text.isEmpty { submit() } }.help(hint)
+                        .onKeyPress(keys: [.upArrow, .downArrow], phases: .down) { key in
+                            guard key.modifiers.intersection([.control, .command, .shift, .option]).isEmpty,
+                                  let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
+                                  !editor.hasMarkedText(), editor.selectedRange().length == 0 else { return .ignored }
+                            return bar.recall(older: key.key == .upArrow) ? .handled : .ignored
+                        }
                 }
                 if !active || (peer != nil && !bar.drafting && !bar.talk.active) {
                     Button(action: settings) {
@@ -178,15 +195,15 @@ struct FloatingBar: View {
                 }
                 if active {
                     Button {
-                        let scoped = bar.talk.active
-                        stop()
-                        if !scoped { for agent in directory.busy { directory.revoke(agent) } }
+                        if bar.busy { stop() }
+                        else if let peer, peer.busy { directory.revoke(peer) }
+                        else { for agent in directory.busy { directory.revoke(agent) } }
                     } label: {
                         ZStack {
                             Circle().fill(Color(nsColor: .systemRed))
                             RoundedRectangle(cornerRadius: 2.5).fill(.white).frame(width: 13, height: 13)
                         }.frame(width: 37, height: 37)
-                    }.help(L("Stop local and agent sessions")).accessibilityLabel(L("Stop"))
+                    }.help(stopLabel).accessibilityLabel(stopLabel)
                 }
             }.padding(.horizontal, 12).frame(height: 64)
         }
@@ -203,7 +220,7 @@ struct FloatingBar: View {
                             .frame(width: 20, height: 20).barSurface(Circle())
                     }
                 }.frame(width: 20, height: 20)
-            }.buttonStyle(.plain).accessibilityLabel(L("Minimize to menu bar"))
+            }.buttonStyle(.plain).accessibilityLabel(L("Stop and hide bar"))
                 .help(L("Stop and minimize. Click the paper plane to reopen."))
                 .allowsHitTesting(hovering)
         }
@@ -217,7 +234,7 @@ struct FloatingBar: View {
     private var prompt: String {
         if listening { return L("Listening…") }
         if peer != nil { return L("Message %@", options.provider) }
-        return working ? L("New command…") : L("Control your Mac…")
+        return bar.loop.active ? L("New command…") : L("Control your Mac…")
     }
 
     private var agentControl: some View {
@@ -330,7 +347,7 @@ struct FloatingBar: View {
                 }
             }.frame(width: 38, height: 38).contentShape(Circle())
         }.help(microphoneHelp)
-            .accessibilityLabel(listening ? L("Turn off mic") : L("Microphone"))
+            .accessibilityLabel(bar.talk.active ? L("End conversation") : listening ? L("Turn off mic") : L("Microphone"))
     }
 
     private var microphoneHelp: String {
