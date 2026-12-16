@@ -38,6 +38,8 @@ Support/build-app && open .build/OpenSkydive.app
 | Codex、Claude Code | [新建或接续会话](docs/session-link.md#本机接续)，用语音[点击或输入](docs/session-link.md#本机快操作)。 |
 | 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
 
+**直连 Realtime 实验。** 选一个模型，持续向它发送语音和变化的画面。共享预览中的「仅连续点击」可在同一应用内超过六步，最长 120 秒或 480 次，禁止打字。直连使用独立上下文。这个分支还提供 SwiftPM 库 `AssistantCore`。[设计决定与接入顺序](docs/continuous-control.md) · [独立宿主与后台评测](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/direct-realtime)
+
 **Agent 能听到什么？** 默认在本机听写，发送文字。Claude Code 目前接收文字和工具返回的图片。开启实验选项后，支持音频的 Codex 模型可以收到当句录音。实现实时扩展的自定义 ACP Agent 可以持续接收音频，另行授权后还可接收屏幕预览。[音频接入协议与隐私说明](docs/live-agent.md)。
 
 **操作有多快？** 在[真实会话后台测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results)中，支持的简单口令由本机执行，说完到点中虚拟目标约 620 毫秒。让模型看图决定点击位置需要数秒。[查看 170 毫秒目标、抢点反例和视觉反应测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency)。

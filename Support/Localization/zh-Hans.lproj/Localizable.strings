@@ -535,3 +535,8 @@
 "Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "下次开麦时对临时聊天和已有会话生效。看屏指令可能立即共享主屏画面、控件名称和状态。减少推理可能降低准确率。";
 "A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "一次请求最多可点击五次或按六次方向键。浏览器还支持聚焦地址栏、查找、回车和翻页。";
 "Screen, clicks, typing and navigation keys until mic is off" = "允许看屏、点击、输入和导航按键，关麦即撤销";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "连续点击已结束。此模式仅允许点击，最长 120 秒。";
+"Continuous clicks require a bound app and automatic Realtime control." = "请先绑定应用并开启 Realtime 自动控制，才能连续点击。";
+"Continuous clicks only · 120 s or %@ clicks" = "仅连续点击 · 最多 120 秒或 %@ 次";
+"Allow returning to changed targets. No typing. Stop with Esc." = "允许再次点击已变化的目标。禁止打字。按 Esc 停止。";
+"Clicks only · %@ left" = "仅点击 · 剩余 %@ 次";

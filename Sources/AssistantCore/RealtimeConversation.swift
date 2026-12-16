@@ -46,10 +46,12 @@ extension SpeechEndpoint: SpeechTranscribing {}
     @ObservationIgnored private var memory = [String]()
     @ObservationIgnored private var active: Turn?
     @ObservationIgnored private var pending: String?
+    @ObservationIgnored private var refreshedDecision = false
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var timeout: Task<Void, Never>?
-    @ObservationIgnored private var seen = Set<String>()
-    @ObservationIgnored private var expectingAudio = false
+    @ObservationIgnored private var socketSpeech = RealtimeSpeech()
+    @ObservationIgnored private var clearTimeout: Task<Void, Never>?
+    private var expectingAudio: Bool { socketSpeech.expecting }
     @ObservationIgnored private var ongoing: (pcm: Data?, text: String?)?
     private var service: String {
         if case .local(let model) = backend, model is CodexPlanner { return "Codex" }
@@ -68,17 +70,25 @@ extension SpeechEndpoint: SpeechTranscribing {}
         self.backend = backend
         self.transcriber = transcriber
         loop.useContinuousModel()
-        loop.onDisconnect = { [weak self] in self?.close() }
+        loop.onDisconnect = { [weak self] in self?.disconnect() }
         loop.onInvalidate = { [weak self] in self?.retire() }
         loop.onFeedback = { [weak self] action in self?.feedback(action) }
+        loop.onStaleDecision = { [weak self] in self?.refreshDecision() }
     }
 
     public func calibrateMicrophone() {
         speech = VoiceActivity(adaptive: true)
+        socketSpeech.adaptive = true
     }
 
-    public func consent(audio: Bool) {
+    public func consent(audio: Bool, continuousClicks: Bool = false) {
         guard state == .preview, loop.active, loop.latest != nil else { return }
+        if continuousClicks {
+            guard case .socket = backend, loop.allowContinuousClicks() else {
+                fail(L("Continuous clicks require a bound app and automatic Realtime control."))
+                return
+            }
+        }
         audioEnabled = audio
         state = .connecting
         status = "连接中…"
@@ -87,7 +97,7 @@ extension SpeechEndpoint: SpeechTranscribing {}
             case .socket(let link):
                 try link.open(onEvent: { [weak self] event in self?.receive(event) },
                               onFailure: { [weak self] message in self?.fail(message) })
-                try link.send(RealtimeWire.configure())
+                try link.send(RealtimeWire.configure(clicksOnly: continuousClicks))
                 armTimeout(12, "会话配置超时，已停止共享。")
             case .local:
                 connected()
@@ -117,6 +127,14 @@ extension SpeechEndpoint: SpeechTranscribing {}
 
     public func close() {
         guard state != .closed else { return }
+        // A click may still be waiting for the dispatch window. Revoke its
+        // generation even when the embedding host closes the session first.
+        if loop.active { loop.stop() }
+        disconnect()
+    }
+
+    private func disconnect() {
+        guard state != .closed else { return }
         state = .closed
         flush?.cancel()
         flush = nil
@@ -127,7 +145,10 @@ extension SpeechEndpoint: SpeechTranscribing {}
         active = nil
         pending = nil
         speech.reset()
+        clearTimeout?.cancel()
+        socketSpeech = RealtimeSpeech()
         lastImage = nil
+        lastPush = nil
         memory = []
         ongoing = nil
         audioEnabled = false
@@ -137,7 +158,7 @@ extension SpeechEndpoint: SpeechTranscribing {}
 
     private func fail(_ reason: String) {
         guard state != .closed else { return }
-        close()
+        disconnect()
         loop.stop(reason)
     }
 
@@ -147,28 +168,52 @@ extension SpeechEndpoint: SpeechTranscribing {}
         guard state == .connected, loop.active, case .socket(let link) = backend,
               let sample = loop.latest else { return }
         if let lastImage, let lastPush {
-            guard sample.scene.differs(from: lastImage.scene) else { return }
-            let next = lastPush + .milliseconds(850)
-            if ContinuousClock.now < next {
-                // A static desktop may never deliver another frame after a change.
-                if flush == nil {
-                    flush = Task { [weak self] in
-                        do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
-                        self?.flush = nil
-                        self?.observe()
-                    }
-                }
+            // A live microphone alone doesn't mean the user is speaking. Small
+            // changes (e.g. one changed label) matter while working on a task.
+            let busy = speaking || transcription != nil || pending != nil
+                || active?.retired == false || loop.phase == .executing || loop.phase == .observing
+            guard sample.frame.jpeg != lastImage.frame.jpeg,
+                  busy || sample.scene.differs(from: lastImage.scene) else {
+                flush?.cancel()
+                flush = nil
+                return
+            }
+            let now = ContinuousClock.now
+            let next = lastPush + .milliseconds(busy ? 125 : 850)
+            if now < next {
+                schedulePreview(at: min(next, now + .milliseconds(125)))
+                return
+            }
+            if let flow = link as? any RealtimeFrameTransport, !flow.canQueuePreview {
+                schedulePreview(at: now + .milliseconds(125))
                 return
             }
         }
         do { try sendImage(sample, to: link) } catch { fail(error.localizedDescription) }
     }
 
+    // A static desktop may never deliver another frame. Keep a single wakeup,
+    // not a sample: recheck activity, transport and the newest frame on wake.
+    private func schedulePreview(at deadline: ContinuousClock.Instant) {
+        guard flush == nil else { return }
+        flush = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.flush = nil
+            self?.observe()
+        }
+    }
+
     private func sendImage(_ sample: LiveSample, to link: any RealtimeTransport) throws {
-        guard lastImage?.frame.jpeg != sample.frame.jpeg else { return }
-        try link.send(RealtimeWire.image(sample.frame.jpeg))
         flush?.cancel()
         flush = nil
+        guard lastImage?.frame.jpeg != sample.frame.jpeg else { return }
+        let message = try RealtimeWire.image(sample.frame.jpeg)
+        if let flow = link as? any RealtimeFrameTransport {
+            try flow.sendFrame(message)
+        } else {
+            try link.send(message)
+        }
         lastImage = sample
         lastPush = .now
         imageCount += 1
@@ -177,6 +222,27 @@ extension SpeechEndpoint: SpeechTranscribing {}
     public func audio(_ bytes: Data) {
         guard state == .connected, loop.active, audioEnabled else { return }
         do {
+            if transcriber == nil, case .socket(let link) = backend {
+                let activity = try socketSpeech.accept(bytes)
+                if activity.began {
+                    interruptTurn()
+                    guard state == .connected, loop.active else { return }
+                    status = "正在听 · 已中断旧指令"
+                }
+                if activity.began || activity.ended {
+                    speaking = socketSpeech.speaking
+                    if !speaking { status = expectingAudio ? "等待语音提交" : "已连接，等候指令" }
+                }
+                if let offset = activity.clearBefore {
+                    if offset > 0 { try link.send(RealtimeWire.audio(bytes.prefix(offset))) }
+                    try clearSocketAudio(link)
+                    try link.send(RealtimeWire.audio(bytes.dropFirst(offset)))
+                } else {
+                    try link.send(RealtimeWire.audio(bytes))
+                }
+                audioBytes += bytes.count
+                return
+            }
             let events = try speech.push(bytes)
             for event in events {
                 guard state == .connected, loop.active else { return }
@@ -195,7 +261,6 @@ extension SpeechEndpoint: SpeechTranscribing {}
                 }
             }
             guard state == .connected else { return }
-            if transcriber == nil, case .socket(let link) = backend { try link.send(RealtimeWire.audio(bytes)) }
             audioBytes += bytes.count
         } catch { fail(error.localizedDescription) }
     }
@@ -244,13 +309,10 @@ extension SpeechEndpoint: SpeechTranscribing {}
         }
         audioEnabled = false
         ongoing = nil
-        if loop.automatic { interruptTurn() }
+        if loop.automatic || directAudio { interruptTurn() }
         speech.reset()
-        expectingAudio = false
         speaking = false
-        if transcriber == nil, case .socket(let link) = backend {
-            do { try link.send(RealtimeWire.clearAudio()) } catch { fail(error.localizedDescription) }
-        }
+        discardSocketAudio()
     }
 
     public func enableAudio() {
@@ -258,9 +320,41 @@ extension SpeechEndpoint: SpeechTranscribing {}
     }
 
     private func interruptTurn() {
+        refreshedDecision = false
         pending = nil
         ongoing = nil
         loop.interrupt()
+    }
+
+    private var directAudio: Bool {
+        if case .socket = backend { return transcriber == nil }
+        return false
+    }
+
+    private func clearSocketAudio(_ link: any RealtimeTransport) throws {
+        try link.send(RealtimeWire.clearAudio())
+        // Earlier VAD events can still be in flight on this connection.
+        // A missing clear receipt must not leave a silently blocked microphone.
+        guard socketSpeech.clearing, clearTimeout == nil else { return }
+        clearTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard let self, self.socketSpeech.clearing else { return }
+            self.fail("未确认旧语音已清除，已停止共享。")
+        }
+    }
+
+    private func discardSocketAudio() {
+        guard state == .connected, transcriber == nil, case .socket(let link) = backend else { return }
+        speaking = false
+        guard socketSpeech.discard() else { return }
+        do { try clearSocketAudio(link) } catch { fail(error.localizedDescription) }
+    }
+
+    private func serverStarted(_ id: String?) {
+        guard directAudio, state == .connected, audioEnabled, socketSpeech.start(id) else { return }
+        speaking = socketSpeech.speaking
+        interruptTurn()
+        if state == .connected { status = "正在听 · 旧操作已中止" }
     }
 
     public func userTookOver() {
@@ -268,21 +362,21 @@ extension SpeechEndpoint: SpeechTranscribing {}
         pending = nil
         ongoing = nil
         loop.userTookOver()
-        // Local voice activity and server VAD can already be processing a correction.
-        // Do not reset either buffer or drop the user's current utterance.
+        // Keep a correction already in progress for on-device transcription.
+        // Remote VAD has unacknowledged items that could resume old input.
+        discardSocketAudio()
+        guard state == .connected else { return }
         status = speaking ? "你已接管，正在听新指令" : audioEnabled ? "你已接管，麦克风仍开启" : "你已接管，连接保持中"
     }
 
     public func interrupt() {
         guard state == .connected else { return }
         interruptTurn()
-        expectingAudio = false
+        guard state == .connected else { return }
         speaking = false
         speech.reset()
         status = "已中断，可继续说或输入"
-        if transcriber == nil, case .socket(let link) = backend {
-            do { try link.send(RealtimeWire.clearAudio()) } catch { fail(error.localizedDescription) }
-        }
+        discardSocketAudio()
     }
 
     public func submit(_ text: String) {
@@ -346,8 +440,19 @@ extension SpeechEndpoint: SpeechTranscribing {}
         loop.modelDelta(text, start: start, token: token)
     }
 
+    // A new frame can invalidate an in-flight prediction. Replace it at
+    // most once per instruction or confirmed input. Never retry a dispatch.
+    private func refreshDecision() {
+        guard state == .connected, loop.continuousClicks, !refreshedDecision,
+              active?.retired == true, pending == nil, !speaking, !expectingAudio,
+              loop.targetAvailable?() != false else { return }
+        refreshedDecision = true
+        pending = "The screen changed during prediction. No action was issued. Reassess the unfinished request using the latest image."
+    }
+
     private func feedback(_ action: Action) {
         guard state == .connected else { return }
+        refreshedDecision = false
         let report = "Host issued " + action.description + ". Check the new image before suggesting another step."
         remember(report)
         if case .socket = backend {
@@ -412,14 +517,17 @@ extension SpeechEndpoint: SpeechTranscribing {}
             case .ready:
                 if state == .connecting { connected() }
             case .speechStarted:
-                guard transcriber == nil, state == .connected, audioEnabled else { return }
-                expectingAudio = true
-                speaking = true
-                interruptTurn()
-                status = "正在听 · 旧操作已中止"
+                serverStarted(nil)
+            case .speechStartedItem(let item):
+                serverStarted(item)
+            case .audioCleared:
+                socketSpeech.cleared()
+                if !socketSpeech.clearing {
+                    clearTimeout?.cancel()
+                    clearTimeout = nil
+                }
             case .speechCommitted(let item):
-                guard transcriber == nil, audioEnabled, expectingAudio, seen.insert(item).inserted else { return }
-                expectingAudio = false
+                guard directAudio, state == .connected, audioEnabled, socketSpeech.commit(item) else { return }
                 speaking = false
                 request("")
             case .created(let response, let turn):

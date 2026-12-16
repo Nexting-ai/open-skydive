@@ -3,8 +3,15 @@ import Foundation
 import Observation
 
 @MainActor public protocol LiveDevice: AnyObject {
+    /// Minimum time always spent preparing a click before the final validate().
+    /// A device that may dispatch immediately must use the default zero.
+    var clickPreparationTime: Duration { get }
     func performLive(_ action: Action, on frame: Frame,
                      validate: @escaping @MainActor () throws -> Void) async throws
+}
+
+public extension LiveDevice {
+    var clickPreparationTime: Duration { .zero }
 }
 
 /// Low-resolution luminance samples in Quartz (top-left) order. Only used locally.
@@ -16,6 +23,25 @@ public struct Scene: Sendable {
     public init(_ pixels: [UInt8]) throws {
         guard pixels.count == Self.width * Self.height else { throw AssistantError(L("Incomplete screen validation data.")) }
         self.pixels = pixels
+    }
+
+    // A change elsewhere (e.g. an animated sidebar) cannot authorize a
+    // return to a previously used click target.
+    func targetChanged(from old: Scene, at position: Position) -> Bool {
+        let x = Int(position.x * Double(Self.width))
+        let y = Int(position.y * Double(Self.height))
+        var changed = 0
+        var centerChanged = false
+        for row in max(0, y - 2)...min(Self.height - 1, y + 2) {
+            for column in max(0, x - 2)...min(Self.width - 1, x + 2) {
+                let i = row * Self.width + column
+                guard abs(Int(pixels[i]) - Int(old.pixels[i])) > 18 else { continue }
+                if abs(row - y) <= 1 && abs(column - x) <= 1 { centerChanged = true }
+                changed += 1
+                if changed >= 5 && centerChanged { return true }
+            }
+        }
+        return false
     }
 
     public func differs(from old: Scene, near position: Position? = nil) -> Bool {
@@ -74,6 +100,7 @@ public enum LivePhase: Equatable, Sendable {
     @ObservationIgnored var inputGuard: (@MainActor () throws -> Void)?
     @ObservationIgnored var onInvalidate: (() -> Void)?
     @ObservationIgnored var onFeedback: ((Action) -> Void)?
+    @ObservationIgnored var onStaleDecision: (() -> Void)?
     @ObservationIgnored var onSample: ((Frame) -> Void)?
     @ObservationIgnored var onDisconnect: (() -> Void)?
     @ObservationIgnored public var targetAvailable: (() -> Bool)?
@@ -90,7 +117,41 @@ public enum LivePhase: Equatable, Sendable {
     @ObservationIgnored private var pendingConfirmation = false
     @ObservationIgnored private var feedbackBaseline: (at: ContinuousClock.Instant, jpeg: Data)?
     @ObservationIgnored private var feedbackObserved = false
-    @ObservationIgnored private var emitted = 0
+    private var emitted = 0
+    public static let continuousClickLimit = 480
+    private var clickDeadline: ContinuousClock.Instant?
+    @ObservationIgnored private var clickExpiry: Task<Void, Never>?
+    @ObservationIgnored private var beforeLastClick: Scene?
+    public var continuousClicks: Bool { clickDeadline != nil }
+
+    // Only RealtimeConversation can select this option at initial consent.
+    // Starting another turn never resets the budget or renews its deadline.
+    func allowContinuousClicks() -> Bool {
+        guard active, automatic, remote, !connected, emitted == 0, !continuousClicks,
+              let pid = latest?.frame.targetPID, pid > 0 else { return false }
+        let deadline = ContinuousClock.now + .seconds(120)
+        clickDeadline = deadline
+        clickExpiry = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard let self, self.clickDeadline == deadline else { return }
+            self.stop(L("Session ended after two minutes."))
+        }
+        return true
+    }
+
+    // Start the desktop's mandatory focus settling inside the inter-click
+    // window. No device may skip or cache the final verification.
+    private var nextClickPreparation: ContinuousClock.Instant? {
+        guard continuousClicks, let repeatAfter else { return nil }
+        return repeatAfter - min(.milliseconds(30), max(.zero, device.clickPreparationTime))
+    }
+
+    private func checkClickGrant(_ action: Action) throws {
+        guard let clickDeadline else { return }
+        guard case .click = action, ContinuousClock.now < clickDeadline, connected, automatic else {
+            throw AssistantError(L("Continuous clicks ended. Only clicks are allowed for up to 120 s."))
+        }
+    }
     // Local moving-target commands already check that the next location
     // changed. Probe sooner, retaining the normal timeout for static screens.
     @ObservationIgnored var followsMovingTarget = false
@@ -143,6 +204,10 @@ public enum LivePhase: Equatable, Sendable {
     func modelResult(_ action: Action, start: ContinuousClock.Instant, token: UUID, checkbox: Checkbox?) throws {
         guard generation == token && phase == .streaming else { return }
         try action.validate()
+        if continuousClicks, case .type = action {
+            stop(L("Continuous clicks ended. Only clicks are allowed for up to 120 s."))
+            return
+        }
         completionMS = Self.elapsed(since: start)
         draft = ""
         propose(action)
@@ -160,7 +225,14 @@ public enum LivePhase: Equatable, Sendable {
                 // hit-tests the exact control immediately before each input.
                 if let old = prior.checkbox, let checkbox, inputGuard != nil,
                    old.plan == checkbox.plan, old.control != checkbox.control { return false }
-                return hypot((a.x - b.x) * frame.bounds.width, (a.y - b.y) * frame.bounds.height) < 10
+                guard hypot((a.x - b.x) * frame.bounds.width, (a.y - b.y) * frame.bounds.height) < 10 else {
+                    return false
+                }
+                if continuousClicks, let beforeLastClick, let frozen,
+                   case .click(let last) = history.last,
+                   hypot((last.x - b.x) * frame.bounds.width, (last.y - b.y) * frame.bounds.height) >= 10,
+                   frozen.scene.targetChanged(from: beforeLastClick, at: b) { return false }
+                return true
             }
             return prior.action == action
         }) else {
@@ -169,7 +241,8 @@ public enum LivePhase: Equatable, Sendable {
         }
         currentActions.append((action, checkbox))
         let samePlan = checkbox != nil && checkbox?.plan == checkboxRepeat?.plan
-        let nextRepeat = followsMovingTarget ? repeatAfter : (samePlan ? checkboxRepeat?.after : nil)
+        let nextRepeat = continuousClicks ? nextClickPreparation :
+            (followsMovingTarget ? repeatAfter : (samePlan ? checkboxRepeat?.after : nil))
         if let until = [handsBusyUntil, nextRepeat].compactMap({ $0 }).max(), until > .now {
             message = until == handsBusyUntil ? "你正在操作，等键鼠空闲。" : L("Running. Stop or revise anytime.")
             worker = Task { [weak self] in
@@ -261,6 +334,10 @@ public enum LivePhase: Equatable, Sendable {
         live = false
         automatic = false
         connected = false
+        clickExpiry?.cancel()
+        clickExpiry = nil
+        clickDeadline = nil
+        beforeLastClick = nil
         currentActions = []
         voiceApproval = false
         planner = nil
@@ -269,6 +346,7 @@ public enum LivePhase: Equatable, Sendable {
         message = reason
         onInvalidate = nil
         onFeedback = nil
+        onStaleDecision = nil
         refreshAfterInput = nil
         targetAvailable = nil
         handsBusyUntil = nil
@@ -303,7 +381,11 @@ public enum LivePhase: Equatable, Sendable {
         if phase == .observing {
             checkFeedback()
         } else if phase == .proposed || phase == .streaming || (phase == .ready && proposal != nil) {
-            if changed(near: proposal) { resetTurn(L("Screen changed. Suggestion expired. Submit again.")) }
+            if changed(near: proposal) {
+                let wasDeciding = phase == .streaming && continuousClicks
+                resetTurn(L("Screen changed. Suggestion expired. Submit again."))
+                if wasDeciding && active { onStaleDecision?() }
+            }
         }
     }
 
@@ -484,7 +566,9 @@ public enum LivePhase: Equatable, Sendable {
         message = L("Model still generating. Cannot act yet.")
     }
 
-    public var remainingInputs: Int { max(0, TaskLoop.maxActions - emitted) }
+    public var remainingInputs: Int {
+        max(0, (continuousClicks ? Self.continuousClickLimit : TaskLoop.maxActions) - emitted)
+    }
 
     /// Keep a single bounded plan in flight. Each step consumes one of the
     /// same six inputs as a click. No retry after takeover or ambiguous I/O.
@@ -493,7 +577,7 @@ public enum LivePhase: Equatable, Sendable {
                   send: @escaping AgentAccess.KeySender) async throws -> Int {
         try Task.checkCancellation()
         try validate()
-        guard active, connected, automatic, phase == .ready,
+        guard active, connected, automatic, !continuousClicks, phase == .ready,
               let pid = sample.frame.targetPID, pid > 0,
               emitted + plan.keys.count <= TaskLoop.maxActions,
               handsBusyUntil.map({ $0 <= .now }) ?? true,
@@ -567,7 +651,11 @@ public enum LivePhase: Equatable, Sendable {
             resetTurn("目标应用已切到后台。回到目标后再说新指令，会话保持连接。")
             return
         }
-        guard emitted < TaskLoop.maxActions else { stop(L("Action limit reached.")); return }
+        if continuousClicks, [handsBusyUntil, nextClickPreparation].compactMap({ $0 }).contains(where: { $0 > .now }) {
+            return
+        }
+        guard remainingInputs > 0 else { stop(L("Action limit reached.")); return }
+        do { try checkClickGrant(proposal) } catch { stop(error.localizedDescription); return }
         do { try frozen.frame.requireFresh() } catch { resetTurn(error.localizedDescription); return }
         guard !changed(near: proposal) else { resetTurn(L("Screen changed. Locate again.")); return }
         let token = generation
@@ -584,6 +672,7 @@ public enum LivePhase: Equatable, Sendable {
                     guard self.generation == token, self.phase == .executing, let latest = self.latest else {
                         throw CancellationError()
                     }
+                    try self.checkClickGrant(proposal)
                     if case .click = proposal, self.changed(near: proposal) {
                         throw AssistantError(L("Click target changed. Canceled."))
                     }
@@ -600,7 +689,11 @@ public enum LivePhase: Equatable, Sendable {
                 // 20 ms attack frames and one block of scheduling slack.
                 // Only repeats wait. Interrupts still invalidate the pending
                 // proposal, and approve() rechecks focus and the click target.
-                if self.followsMovingTarget, case .click = proposal {
+                if self.continuousClicks {
+                    self.beforeLastClick = frozen.scene
+                    // Overlap feedback and inference with the interruption window.
+                    self.repeatAfter = (self.feedbackBaseline?.at ?? .now) + .milliseconds(150)
+                } else if self.followsMovingTarget, case .click = proposal {
                     self.repeatAfter = .now + .milliseconds(80)
                 } else if let checkbox = self.currentActions.last?.checkbox, let sent = self.feedbackBaseline?.at {
                     // Count from the final dispatch check, allowing device and
@@ -608,8 +701,9 @@ public enum LivePhase: Equatable, Sendable {
                     self.checkboxRepeat = (checkbox.plan, sent + .milliseconds(80))
                 }
                 self.history.append(proposal)
-                if self.emitted >= TaskLoop.maxActions {
-                    self.stop(L("Step 6 sent. Session ended. Verify the result."))
+                if self.remainingInputs == 0 {
+                    self.stop(self.continuousClicks ? L("Action limit reached.") :
+                              L("Step 6 sent. Session ended. Verify the result."))
                     return
                 }
                 self.proposal = nil
@@ -621,7 +715,7 @@ public enum LivePhase: Equatable, Sendable {
                 guard self.phase == .observing else { return }
                 if self.automatic, let refresh = self.refreshAfterInput {
                     // Static displays often deliver the last frame before the key-up.
-                    try await Task.sleep(for: .milliseconds(self.followsMovingTarget ? 30 : 90))
+                    try await Task.sleep(for: .milliseconds((self.followsMovingTarget || self.continuousClicks) ? 30 : 90))
                     guard token == self.generation, self.phase == .observing else { return }
                     try await refresh()
                 }

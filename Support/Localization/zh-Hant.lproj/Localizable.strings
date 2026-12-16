@@ -535,3 +535,8 @@
 "Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "下次開啟麥克風時，暫時聊天和既有對話皆會套用。查看畫面的指令可能立即分享主螢幕畫面、控制項名稱與狀態。減少推理可能降低準確度。";
 "A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "一次要求最多可點按五次或按六次方向鍵。瀏覽器也支援選取網址列、尋找、按下 Return 和翻頁。";
 "Screen, clicks, typing and navigation keys until mic is off" = "允許查看畫面、點按、輸入和導覽按鍵，關閉麥克風即撤銷";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "連續點按已結束。此模式僅允許點按，最長 120 秒。";
+"Continuous clicks require a bound app and automatic Realtime control." = "請先綁定應用程式並開啟 Realtime 自動控制，才能連續點按。";
+"Continuous clicks only · 120 s or %@ clicks" = "僅連續點按 · 最多 120 秒或 %@ 次";
+"Allow returning to changed targets. No typing. Stop with Esc." = "允許再次點按已變更的目標。禁止打字。按 Esc 停止。";
+"Clicks only · %@ left" = "僅點按 · 剩餘 %@ 次";

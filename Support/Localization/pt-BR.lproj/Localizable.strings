@@ -535,3 +535,8 @@
 "Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "Vale para chats temporários e retomados a partir da próxima ativação do microfone. Comandos visuais podem compartilhar imediatamente a tela principal e os nomes e estados dos controles. Reduzir o raciocínio pode afetar a precisão.";
 "A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "Cada solicitação permite até cinco cliques ou seis toques nas setas. O navegador também aceita a barra de endereço, a busca, a tecla Enter e a rolagem por página.";
 "Screen, clicks, typing and navigation keys until mic is off" = "Tela, cliques, digitação e teclas de navegação até desligar o microfone";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "Cliques contínuos encerrados. Apenas cliques são permitidos por até 120 s.";
+"Continuous clicks require a bound app and automatic Realtime control." = "Para usar cliques contínuos, vincule um app e ative o controle automático do Realtime.";
+"Continuous clicks only · 120 s or %@ clicks" = "Só cliques contínuos · 120 s ou %@ cliques";
+"Allow returning to changed targets. No typing. Stop with Esc." = "Permitir novos cliques em alvos que mudaram. Sem digitação. Pressione Esc para parar.";
+"Clicks only · %@ left" = "Só cliques · %@ restantes";

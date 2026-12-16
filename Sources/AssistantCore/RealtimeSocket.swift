@@ -16,7 +16,14 @@ private final class SocketPolicy: NSObject, URLSessionTaskDelegate {
     }
 }
 
-@MainActor public final class RealtimeSocket: RealtimeTransport {
+/// Optional local flow control. A request's own frame must stay in order with
+/// its text and response.create, even when periodic previews are suppressed.
+@MainActor protocol RealtimeFrameTransport: RealtimeTransport {
+    var canQueuePreview: Bool { get }
+    func sendFrame(_ line: String) throws
+}
+
+@MainActor public final class RealtimeSocket: RealtimeFrameTransport {
     public let destination: String
     private let request: URLRequest
     private let session: URLSession
@@ -24,7 +31,7 @@ private final class SocketPolicy: NSObject, URLSessionTaskDelegate {
     private var receiver: Task<Void, Never>?
     private var sender: Task<Void, Never>?
     private var failure: (@MainActor (String) -> Void)?
-    private var queue: [(line: String, at: ContinuousClock.Instant)] = []
+    private var queue: [(line: String, at: ContinuousClock.Instant, isFrame: Bool)] = []
     private var pendingBytes = 0
 
     public init(endpoint: String, model: String, bearer: String = "") throws {
@@ -103,14 +110,28 @@ private final class SocketPolicy: NSObject, URLSessionTaskDelegate {
         }
     }
 
+    var canQueuePreview: Bool {
+        // The in-flight item remains in queue until the write finishes.
+        // Allow short trains of microphone packets; never pile up previews.
+        queue.count < 8 && pendingBytes < 256 * 1024 && !queue.contains(where: \.isFrame)
+    }
+
+    func sendFrame(_ line: String) throws {
+        try enqueue(line, isFrame: true)
+    }
+
     public func send(_ line: String) throws {
+        try enqueue(line, isFrame: false)
+    }
+
+    private func enqueue(_ line: String, isFrame: Bool) throws {
         guard let connection = socket else { throw AssistantError("实时连接已关闭。") }
         let size = line.utf8.count
         guard size > 0, queue.count < 24, size <= 8 * 1_048_576 - pendingBytes else {
             close()
             throw AssistantError("实时发送队列已满或数据无效，已断开连接。")
         }
-        queue.append((line, .now))
+        queue.append((line, .now, isFrame))
         pendingBytes += size
         guard sender == nil else { return }
 

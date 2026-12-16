@@ -1,5 +1,11 @@
 # OpenSkydive releases
 
+## Unreleased
+
+- Direct Realtime can now follow changing click targets in a single session. The optional click-only grant ends at 120 seconds or 480 clicks. The normal six-input grant and external agent permissions stay unchanged.
+- Send the newest changed frame while the model is working, interrupt pending input at local speech onset, and correlate each spoken turn before requesting a reply. Sharing at the higher active cadence can increase bandwidth and charges.
+- Export an experimental SwiftPM product, AssistantCore. The [headless probe](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/direct-realtime) imports it from a separate repository.
+
 ## 0.8.7
 
 - Stop pending desktop input when Codex reports an interruption, even after a background action has started. Clear the previous result when an action fails. Distinguish an issued input from a verified state change.

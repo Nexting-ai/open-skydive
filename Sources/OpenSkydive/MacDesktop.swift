@@ -5,6 +5,7 @@ import ScreenCaptureKit
 @MainActor final class MacDesktop: NSObject, Desktop, LiveDevice {
     weak var panel: NSPanel?
     var scope = InputScope()
+    let clickPreparationTime = Duration.milliseconds(30)
     var takeover: (() -> Void)?
     var willIssue: (() -> Void)?
     private let eventTag = Int64.random(in: 1...Int64.max)
@@ -140,7 +141,7 @@ import ScreenCaptureKit
             try await Task.sleep(for: .milliseconds(20))
             try verify(requireFocus: false)
         }
-        try await Task.sleep(for: .milliseconds(30))
+        try await Task.sleep(for: clickPreparationTime)
         try verify()
         let focus = InputFocus()
         switch action {

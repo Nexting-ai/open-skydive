@@ -535,3 +535,8 @@
 "Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "次にマイクをオンにしたときから、一時チャットと再開した会話の両方に適用されます。画面を使う指示では、メイン画面と操作項目の名前や状態をすぐに共有することがあります。推論を減らすと精度が下がる場合があります。";
 "A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "1 回の指示で最大 5 回のクリックまたは 6 回の矢印キー入力が可能です。ブラウザではアドレスバー、検索、Return キー、ページスクロールも使えます。";
 "Screen, clicks, typing and navigation keys until mic is off" = "マイクをオフにするまで画面の共有、クリック、文字とナビゲーションキーの入力を許可";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "連続クリックを終了しました。クリックのみ、最長 120 秒間許可されます。";
+"Continuous clicks require a bound app and automatic Realtime control." = "連続クリックには、対象アプリの指定と Realtime の自動操作の有効化が必要です。";
+"Continuous clicks only · 120 s or %@ clicks" = "連続クリックのみ · 最大 120 秒または %@ 回";
+"Allow returning to changed targets. No typing. Stop with Esc." = "変化した対象の再クリックを許可します。文字入力はできません。Esc で停止します。";
+"Clicks only · %@ left" = "クリックのみ · 残り %@ 回";

@@ -162,7 +162,10 @@ import SwiftUI
     var showsContext: Bool { settings.brain != .agent }
     var preview: Bool { session.conversation?.state == .preview }
     var asking: Bool { preview || (pendingMic && !approved && session.conversation?.state == .connected) }
-    var mode: String { loop.automatic ? L("Continuous") : loop.live ? L("Step by step") : L("Suggestions only") }
+    var mode: String {
+        if loop.continuousClicks { return L("Clicks only · %@ left", loop.remainingInputs) }
+        return loop.automatic ? L("Continuous") : loop.live ? L("Step by step") : L("Suggestions only")
+    }
 
     private(set) var drafting = false
     private(set) var draft = ""
@@ -365,7 +368,7 @@ import SwiftUI
         guard asking, loop.latest != nil else { return }
         approved = true
         settings.live = false
-        if preview { session.conversation?.consent(audio: false) }
+        if preview { session.consentToSharing() }
         else { connected() }
     }
 
@@ -411,6 +414,22 @@ import SwiftUI
         approved = false
         pendingTask = nil
         notice = loop.message
+    }
+}
+
+struct RealtimeClickOption: View {
+    @Bindable var session: LiveSession
+
+    var body: some View {
+        if session.offersContinuousClicks {
+            Toggle(L("Continuous clicks only · 120 s or %@ clicks", LiveLoop.continuousClickLimit),
+                   isOn: $session.wantsContinuousClicks)
+                .toggleStyle(.checkbox)
+            if session.wantsContinuousClicks {
+                Text(L("Allow returning to changed targets. No typing. Stop with Esc."))
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
     }
 }
 
@@ -616,7 +635,8 @@ struct BarSurface: View {
                 if bar.preview {
                     Text(options.brain == .text ? L("Send task and text found on screen, without images.") :
                          options.brain == .realtime ? L("Continuously send screen changes and task.") : L("Send screenshot and task on each model call."))
-                    if loop.live { Text(L("In “%@”, allow %@.", session.targetName, AgentPeer.localizedStatus(session.scope.label))).foregroundStyle(.orange) }
+                    if loop.live { Text(L("In “%@”, allow %@.", session.targetName, AgentPeer.localizedStatus(session.proposedScope.label))).foregroundStyle(.orange) }
+                    RealtimeClickOption(session: session)
                 }
                 if bar.pendingMic { Text(verbatim: audioInfo) }
                 Text(verbatim: session.destination).fontWeight(.medium)

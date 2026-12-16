@@ -535,3 +535,8 @@
 "Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "다음에 마이크를 켤 때부터 임시 채팅과 이어진 대화에 적용됩니다. 화면 확인 명령은 기본 화면과 컨트롤 이름 및 상태를 즉시 공유할 수 있습니다. 추론을 줄이면 정확도가 떨어질 수 있습니다.";
 "A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "한 요청에 최대 5번 클릭하거나 방향키를 최대 6번 누를 수 있습니다. 브라우저에서 주소 표시줄, 찾기, Enter 키 및 페이지 스크롤도 지원합니다.";
 "Screen, clicks, typing and navigation keys until mic is off" = "마이크를 끌 때까지 화면 공유, 클릭, 텍스트 및 탐색 키 입력 허용";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "연속 클릭이 종료되었습니다. 최대 120초 동안 클릭만 허용됩니다.";
+"Continuous clicks require a bound app and automatic Realtime control." = "연속 클릭을 사용하려면 대상 앱을 지정하고 Realtime 자동 제어를 켜세요.";
+"Continuous clicks only · 120 s or %@ clicks" = "연속 클릭만 · 최대 120초 또는 %@회";
+"Allow returning to changed targets. No typing. Stop with Esc." = "변경된 대상을 다시 클릭할 수 있습니다. 텍스트 입력은 금지됩니다. Esc 키로 중지하세요.";
+"Clicks only · %@ left" = "클릭만 · %@회 남음";

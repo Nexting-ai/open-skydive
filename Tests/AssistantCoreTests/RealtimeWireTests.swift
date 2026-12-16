@@ -23,6 +23,7 @@ private func decodeEvent(_ raw: String) throws -> JSONObject {
     #expect(format["rate"] as? Int == 24_000)
     let vad = try #require(input["turn_detection"] as? JSONObject)
     #expect(vad["type"] as? String == "server_vad")
+    #expect(vad["silence_duration_ms"] as? Int == 200)
     #expect(vad["create_response"] as? Bool == false)
     #expect(vad["interrupt_response"] as? Bool == false)
 }
@@ -95,7 +96,9 @@ private func decodeEvent(_ raw: String) throws -> JSONObject {
 @Test func realtimeSpeechTurnAndResponseIdentifiers() throws {
     let examples: [(String, RealtimeEvent)] = [
         (#"{"type":"session.created"}"#, .ignored),
-        (#"{"type":"input_audio_buffer.speech_started","item_id":"i"}"#, .speechStarted),
+        (#"{"type":"input_audio_buffer.speech_started","item_id":"i"}"#, .speechStartedItem("i")),
+        (#"{"type":"input_audio_buffer.speech_started"}"#, .speechStarted),
+        (#"{"type":"input_audio_buffer.cleared"}"#, .audioCleared),
         (#"{"type":"input_audio_buffer.speech_stopped","item_id":"i"}"#, .ignored),
         (#"{"type":"input_audio_buffer.committed","item_id":"i"}"#, .speechCommitted("i")),
         (#"{"type":"response.created","response":{"id":"r","metadata":{"turn":"t"}}}"#, .created(id: "r", turn: "t")),
@@ -106,6 +109,7 @@ private func decodeEvent(_ raw: String) throws -> JSONObject {
     for (raw, expected) in examples {
         #expect(try RealtimeWire.parse(raw) == expected)
     }
+    #expect(throws: AssistantError.self) { try RealtimeWire.parse(#"{"type":"input_audio_buffer.speech_started","item_id":""}"#) }
     #expect(throws: AssistantError.self) { try RealtimeWire.parse("not JSON") }
     #expect(throws: AssistantError.self) { try RealtimeWire.parse(#"{"type":"response.created","response":{}}"#) }
 }

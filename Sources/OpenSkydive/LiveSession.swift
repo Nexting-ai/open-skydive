@@ -56,6 +56,28 @@ enum CaptureEncoder {
     @ObservationIgnored private var lease: Int32 = -1
     let voice = Dictation()
     private(set) var conversation: RealtimeConversation?
+    // A per-preview choice. A new session always starts with the normal budget.
+    var wantsContinuousClicks = false
+    var offersContinuousClicks: Bool {
+        guard let conversation, conversation.state == .preview,
+              case .socket = conversation.backend else { return false }
+        return loop.automatic && scope.click
+    }
+
+    var proposedScope: InputScope {
+        offersContinuousClicks && wantsContinuousClicks ? InputScope(click: true, type: false) : scope
+    }
+
+    func consentToSharing() {
+        guard let conversation, conversation.state == .preview, loop.latest != nil else { return }
+        let clicksOnly = offersContinuousClicks && wantsContinuousClicks
+        if clicksOnly {
+            scope = proposedScope
+            desktop.scope = scope
+        }
+        conversation.consent(audio: false, continuousClicks: clicksOnly)
+    }
+
     private(set) var micActive = false
     private(set) var micLevel = 0.0
     var micDeviceID = RealtimeMic.devices.first?.id ?? 0
@@ -289,6 +311,7 @@ enum CaptureEncoder {
         if lease >= 0 { close(lease); lease = -1 }
         desktop.scope = InputScope()
         scope = InputScope(click: false, type: false)
+        wantsContinuousClicks = false
         generation = UUID()
         conversation?.close()
         conversation = nil

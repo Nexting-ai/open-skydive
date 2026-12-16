@@ -56,7 +56,7 @@ func realtimeLocalLoopback() async throws {
         let id = "r\(i)"
         try await waitFor(.done(id: id, text: text))
         let expected: [RealtimeEvent] = [
-            .speechStarted, .speechCommitted("a1"), .created(id: id, turn: "t\(i)"),
+            .speechStartedItem("a1"), .speechCommitted("a1"), .created(id: id, turn: "t\(i)"),
             .delta(id: id, text: #"{"action":"done","#), .delta(id: id, text: #""text":"ok"}"#),
             .done(id: id, text: text)
         ]
