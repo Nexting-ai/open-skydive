@@ -3,23 +3,22 @@ import AssistantCore
 import Observation
 import Speech
 
-/// The tap runs on an audio thread. Its only client is Speech's buffer consumer.
-private final class AudioSink: @unchecked Sendable {
-    private let lock = NSLock()
+/// RealtimeMic delivers ordered, route-checked PCM on the main actor.
+@MainActor private final class AudioSink {
     private var request = SFSpeechAudioBufferRecognitionRequest()
-    @MainActor private(set) var evidence = SpeechEvidence()
-    @MainActor private(set) var activity = VoiceActivity(adaptive: true)
-    @MainActor func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
+    private(set) var evidence = SpeechEvidence()
+    private(set) var activity = VoiceActivity(adaptive: true)
+    func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
         evidence = SpeechEvidence()
         activity.reset() // SFSpeech timestamps restart with each request.
         let next = SFSpeechAudioBufferRecognitionRequest()
         next.requiresOnDeviceRecognition = true
         next.shouldReportPartialResults = true
-        lock.withLock { request = next }
+        request = next
         return next
     }
-    func finish() { lock.withLock { request }.endAudio() }
-    @MainActor func append(_ data: Data, onActivity: () -> Void) throws {
+    func finish() { request.endAudio() }
+    func append(_ data: Data, onActivity: () -> Void) throws {
         let count = AVAudioFrameCount(data.count / 2)
         guard count > 0 else { return }
         guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: PCMConverter.sampleRate,
@@ -30,18 +29,7 @@ private final class AudioSink: @unchecked Sendable {
         data.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples[0], count: data.count))
         for case .began in try activity.push(data) { onActivity() }
         evidence.append(data)
-        lock.withLock { request }.append(buffer)
-    }
-
-    func install(on node: AVAudioInputNode, format: AVAudioFormat, meter: @escaping @Sendable (Double) -> Void) {
-        node.installTap(onBus: 0, bufferSize: 1024, format: format) { [self] buffer, _ in
-            lock.withLock { request }.append(buffer)
-            if let channel = buffer.floatChannelData?[0] {
-                let values = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
-                let peak = values.reduce(Float.zero) { max($0, abs($1)) }
-                meter(min(1, Double(peak) * 6))
-            }
-        }
+        request.append(buffer)
     }
 }
 
@@ -61,7 +49,7 @@ private final class AudioSink: @unchecked Sendable {
     private(set) var busy = false
     private(set) var hint = ""
     private var generation = UUID()
-    private var engine: AVAudioEngine?
+    @ObservationIgnored private var microphone: RealtimeMic?
     private var recognizer: SFSpeechRecognizer?
     private var task: SFSpeechRecognitionTask?
     private var prefix = ""
@@ -73,7 +61,6 @@ private final class AudioSink: @unchecked Sendable {
     @ObservationIgnored private var round = UUID()
     @ObservationIgnored private var turns: VoiceTurns?
     @ObservationIgnored private var startup: Task<Void, Never>?
-    @ObservationIgnored private var configurationObserver: NSObjectProtocol?
 
     private var mediaSink: (@MainActor (Data) -> Void)?
     private var earlyActivity: (@MainActor () -> Void)?
@@ -85,24 +72,17 @@ private final class AudioSink: @unchecked Sendable {
         startup?.cancel()
         startup = nil
         failure = nil
-        let streaming = continuous != nil
+        microphone?.stop()
+        microphone = nil
         continuous?.cancel()
         continuous = nil
         closeStream?()
         closeStream = nil
-        if let configurationObserver {
-            NotificationCenter.default.removeObserver(configurationObserver)
-            self.configurationObserver = nil
-        }
         turns?.cancel()
         turns = nil
         draftText = nil
         level = 0
         echoCancellation = false
-        engine?.stop()
-        if streaming, let engine { engine.disconnectNodeOutput(engine.inputNode) }
-        else { engine?.inputNode.removeTap(onBus: 0) }
-        engine = nil
         legacySink?.finish()
         legacySink = nil
         task?.cancel()
@@ -180,7 +160,8 @@ private final class AudioSink: @unchecked Sendable {
                                                            onFastBrake: onFastBrake, onPrepareFrame: onPrepareFrame, failed: fail)
                     guard generation == id else { stream.cancel(); return }
                     let mic = RealtimeMic()
-                    closeStream = { mic.stop(); stream.cancel() }
+                    microphone = mic
+                    closeStream = { stream.cancel() }
                     try await mic.start(deviceID: deviceID, echoCancellation: true, onPCM: { [weak self] pcm in
                         guard let self, self.generation == id else { return }
                         self.level = Self.meter(pcm)
@@ -250,67 +231,35 @@ private final class AudioSink: @unchecked Sendable {
                       recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
                     throw AssistantError(L("On-device recognition unavailable for this language. Use the keyboard."))
                 }
-                let granted = await AVCaptureDevice.requestAccess(for: .audio)
-                guard id == generation else { return }
-                guard granted else {
-                    throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Microphone."))
-                }
-                let (engine, selected) = try await RealtimeMic.inputEngine(requested, echoCancellation: continuous != nil)
-                let node = engine.inputNode
-                guard generation == id else { return }
-                let format = try RealtimeMic.captureFormat(node)
-                self.recognizer = recognizer
-                self.engine = engine
+                let mic = RealtimeMic()
+                microphone = mic
                 let sink = AudioSink()
-                legacySink = sink
-                if continuous != nil {
-                    // Use the same 24 kHz front end on Macs without SpeechAnalyzer.
-                    var foreground = ForegroundAudio()
-                    let pipe = try MicPipe(format: format, onPCM: { [weak self, weak engine] data in
-                        guard let self, self.generation == id else { return }
-                        guard RealtimeMic.usesDevice(selected, engine: engine),
-                              AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-                            self.failed("麦克风设备或权限已改变，请重新开始。")
-                            return
-                        }
-                        self.level = Self.meter(data)
-                        do {
+                var foreground = ForegroundAudio()
+                try await mic.start(deviceID: requested, echoCancellation: continuous != nil, onPCM: { [weak self] data in
+                    guard let self, self.generation == id else { return }
+                    self.level = Self.meter(data)
+                    do {
+                        if let continuous = self.continuous {
                             let pcm = try foreground.process(data)
                             try sink.append(pcm) {
-                                self.continuous?.speechActivity()
+                                continuous.speechActivity()
                                 self.earlyActivity?()
                             }
                             self.mediaSink?(pcm)
+                        } else {
+                            // Draft dictation does not filter out quiet speech.
+                            try sink.append(data) {}
                         }
-                        catch { self.failed(error.localizedDescription) }
-                    }, onError: { [weak self] message in
-                        guard let self, self.generation == id else { return }
-                        self.failed(message)
-                    })
-                    pipe.install(on: node, engine: engine, format: format)
-                } else {
-                    sink.install(on: node, format: format) { [weak self] level in
-                        Task { @MainActor in
-                            guard let self, self.generation == id else { return }
-                            self.level = level
-                        }
-                    }
-                }
-                configurationObserver = NotificationCenter.default.addObserver(
-                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-                ) { [weak owner = self] _ in
-                    Task { @MainActor in
-                        guard let owner, owner.generation == id else { return }
-                        owner.failed("音频设备发生变化，听写已停止。请检查麦克风后重试。")
-                    }
-                }
-                recognize(sink, recognizer: recognizer, selected: selected)
-                engine.prepare()
-                try engine.start()
-                guard RealtimeMic.usesDevice(selected, engine: engine) else {
-                    throw AssistantError("未能启动选定的麦克风。")
-                }
-                echoCancellation = node.isVoiceProcessingEnabled
+                    } catch { self.failed(error.localizedDescription) }
+                }, onError: { [weak self] message in
+                    guard let self, self.generation == id else { return }
+                    self.failed(message)
+                })
+                guard generation == id else { return }
+                self.recognizer = recognizer
+                legacySink = sink
+                recognize(sink, recognizer: recognizer)
+                echoCancellation = mic.echoCancellationActive
                 hint = continuous == nil && turns == nil ? L("Dictating locally. Edit when finished.") : L("Dictating locally. Say “stop” to end.")
                 onStarted()
             } catch {
@@ -322,7 +271,7 @@ private final class AudioSink: @unchecked Sendable {
 
     // Rotate only the recognition request. The original audio engine, selected
     // device, permission and stop lifetime span all consecutive utterances.
-    private func recognize(_ sink: AudioSink, recognizer: SFSpeechRecognizer, selected: UInt32) {
+    private func recognize(_ sink: AudioSink, recognizer: SFSpeechRecognizer) {
         let id = generation
         let pass = UUID()
         round = pass
@@ -337,10 +286,9 @@ private final class AudioSink: @unchecked Sendable {
             let silence = problem?.domain == "kAFAssistantErrorDomain" && problem?.code == 1110
             Task { @MainActor in
                 guard let self, self.generation == id, self.round == pass else { return }
-                guard RealtimeMic.usesDevice(selected, engine: self.engine),
-                      AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                guard self.microphone?.isListening == true,
                       SFSpeechRecognizer.authorizationStatus() == .authorized else {
-                    self.failed("麦克风或听写权限发生变化，请检查设置后重试。")
+                    self.failed("听写中断，请检查麦克风和听写权限后重试。")
                     return
                 }
                 if problem != nil && !(silence && self.continuous != nil && started.duration(to: .now) > .seconds(1)) {
@@ -369,7 +317,7 @@ private final class AudioSink: @unchecked Sendable {
                     return
                 }
                 continuous.beginRecognition()
-                self.recognize(sink, recognizer: recognizer, selected: selected)
+                self.recognize(sink, recognizer: recognizer)
             }
         }
     }

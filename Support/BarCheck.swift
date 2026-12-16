@@ -385,6 +385,11 @@ import SwiftUI
     // No app, permissions or real client. Keep the listener hot across independent
     // turn sockets, including a timeout, cancellation and synchronous EOF.
     static func checkLiveSockets() async throws {
+        for item in InstalledAgent.known {
+            let route = VoiceRoute.managed(item)
+            precondition(route.controlDestination(owner: UUID(), quick: false) == nil)
+            precondition((route.controlDestination(owner: UUID(), quick: true) != nil) == route.usesMicAccess)
+        }
         let receiver = VoiceReceiver()
         defer { receiver.close() }
         let ticket = try receiver.begin()
@@ -623,8 +628,8 @@ import SwiftUI
             let schema = act["inputSchema"] as! AgentServer.Object
             let properties = schema["properties"] as! AgentServer.Object
             let action = properties["action"] as! AgentServer.Object
-            precondition(action["enum"] as? [String] == ["click","type"] + (live ? DesktopPolicy.names : []))
-            for field in ["ids","checked","count","region","then_clicks","continue_ids","voice_strategy","background"] {
+            precondition(action["enum"] as? [String] == ["click","type"] + (live ? ["navigate"] + DesktopPolicy.names : []))
+            for field in ["keys","ids","checked","count","region","then_clicks","continue_ids","voice_strategy","background"] {
                 precondition((properties[field] != nil) == live)
             }
         }

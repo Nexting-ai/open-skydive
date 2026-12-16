@@ -8,6 +8,7 @@ public enum SessionAction: Equatable, Sendable {
     public enum Color: String, Sendable { case red, green, blue }
     case label(String)
     case type(String)
+    case navigation(NavigationPlan)
     case square(Color, repeatOnChange: Bool)
 
     public init?(_ speech: String) {
@@ -24,6 +25,10 @@ public enum SessionAction: Equatable, Sendable {
                   !["然后", "不对", "改成", "然後", "不對", " and then ", " instead "].contains(where: value.localizedCaseInsensitiveContains)
             else { return nil }
             self = typing ? .type(value) : .label(value)
+            return
+        }
+        if let plan = NavigationPlan.spoken(key) {
+            self = .navigation(plan)
             return
         }
         let condensed = key.filter { !$0.isWhitespace }
@@ -63,7 +68,7 @@ public enum SessionAction: Equatable, Sendable {
             return .click(try Position(x: box.midX, y: 1 - box.midY))
         case .square(let color, _):
             return .click(try Self.squareCenter(image, color: color))
-        case .type: throw Self.ambiguous
+        case .type, .navigation: throw Self.ambiguous
         }
     }
 

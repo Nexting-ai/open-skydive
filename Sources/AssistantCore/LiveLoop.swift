@@ -330,7 +330,7 @@ public enum LivePhase: Equatable, Sendable {
         let partial = phase == .executing
         interrupt()
         guard active else { return }
-        message = partial ? "你已接管，后续输入已取消。已发出的部分会保留。" : "由你操作中。说出新指令或输入文字可继续。"
+        message = partial ? L("Mouse or keyboard detected. Stopped. Check previous input.") : L("Previous command discarded. Ready for a new one.")
     }
 
     public func interrupt() {
@@ -482,6 +482,69 @@ public enum LivePhase: Equatable, Sendable {
         if firstDeltaMS == nil { firstDeltaMS = Self.elapsed(since: start) }
         draft = String((draft + fragment).prefix(512))
         message = L("Model still generating. Cannot act yet.")
+    }
+
+    public var remainingInputs: Int { max(0, TaskLoop.maxActions - emitted) }
+
+    /// Keep a single bounded plan in flight. Each step consumes one of the
+    /// same six inputs as a click. No retry after takeover or ambiguous I/O.
+    func navigate(_ plan: NavigationPlan, from sample: LiveSample,
+                  validate: @escaping @MainActor () throws -> Void,
+                  send: @escaping AgentAccess.KeySender) async throws -> Int {
+        try Task.checkCancellation()
+        try validate()
+        guard active, connected, automatic, phase == .ready,
+              let pid = sample.frame.targetPID, pid > 0,
+              emitted + plan.keys.count <= TaskLoop.maxActions,
+              handsBusyUntil.map({ $0 <= .now }) ?? true,
+              let current = latest, !current.scene.differs(from: sample.scene) else {
+            throw AssistantError("Browser target changed, input busy or insufficient action budget.")
+        }
+        try sample.frame.requireFresh()
+        let token = beginModelTurn("Agent", frame: sample)
+        phase = .executing
+        message = L("Running. Stop or revise anytime.")
+        let check: @MainActor () throws -> Void = { [weak self] in
+            try Task.checkCancellation()
+            try validate()
+            guard let self, self.generation == token, self.phase == .executing,
+                  self.targetAvailable?() == true, self.latest?.frame.targetPID == pid else {
+                throw CancellationError()
+            }
+        }
+        var sent = 0
+        do {
+            for key in plan.keys {
+                try check()
+                guard let frame = latest?.frame else { throw CancellationError() }
+                try frame.requireFresh()
+                emitted += 1
+                let start = try await send(key, frame, check)
+                sent += 1
+                try check()
+                // A no-op arrow may leave the screen perfectly still. Renew
+                // from the same capture filter, never reuse a stale picture.
+                let deadline = start + .milliseconds(600)
+                if ContinuousClock.now < start + .milliseconds(105) {
+                    try await Task.sleep(until: start + .milliseconds(105), clock: .continuous)
+                }
+                try check()
+                if let latest, latest.frame.capturedAt <= start { try await refreshAfterInput?() }
+                while let latest, latest.frame.capturedAt <= start, ContinuousClock.now < deadline {
+                    try check()
+                    try await Task.sleep(for: .milliseconds(8))
+                }
+                try check()
+                guard let updated = latest, updated.frame.capturedAt > start, ContinuousClock.now <= deadline else {
+                    throw AssistantError("No timely browser frame after input.")
+                }
+            }
+            resetTurn(L("Listening"))
+            return sent
+        } catch {
+            if generation == token { interrupt() }
+            throw AssistantError("Browser navigation stopped. Sent \(sent) confirmed key pairs. Check results before continuing. " + error.localizedDescription)
+        }
     }
 
     private func propose(_ action: Action) {

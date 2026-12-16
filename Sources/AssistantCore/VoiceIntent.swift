@@ -28,6 +28,9 @@ public enum VoiceIntent: Equatable, Sendable {
                     phrase.hasPrefix("change this ") || phrase.hasPrefix("edit this ") {
             self = phrase.contains(/^(?:把这个|把当前)(?:窗口|屏幕|按钮|复选框|选中|页面)|^(?:change|edit) this (?:window|screen|checkbox|button|selection)\b/)
                 ? .visual : .textOnly
+        } else if phrase.contains(/^(?:玩一下|继续玩|接着玩|玩一局|开始玩) *(?:这个|这个网页上的|当前的)?(?:游戏|小游戏|[0-9]{3,6}) *(?:[，,。]|连续走|$)/) ||
+                    phrase.contains(/^play (?:the |this )?(?:game on (?:the |this )?(?:screen|page)|game in (?:the |this )?browser)\b/) {
+            self = .visual
         } else if ["点击","单击","点一下","点开","选择","选中","勾选","取消勾选","连续点击","跟着点击","看一下屏幕","看看屏幕","把选中",
                    "click ","select ","uncheck ","keep clicking ","look at the screen","change the selected "]
                     .contains(where: phrase.hasPrefix) {
@@ -79,6 +82,10 @@ public struct LocalActionHistory {
 
     public mutating func issued(typing: Bool, count: Int, now: ContinuousClock.Instant = .now) {
         append(Entry(kind: typing ? "typing issued, unverified" : "click issued, unverified", count: count), now: now)
+    }
+
+    public mutating func navigationIssued(count: Int, now: ContinuousClock.Instant = .now) {
+        append(Entry(kind: "browser keys issued, unverified", count: count), now: now)
     }
 
     public mutating func uncertain(now: ContinuousClock.Instant = .now) {

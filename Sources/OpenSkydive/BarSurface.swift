@@ -502,7 +502,8 @@ struct BarSurface: View {
             if talk.desktopAllowed {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(talk.desktopSharing ? L("Sharing main display") : L("Automation allowed this session")).fontWeight(.semibold)
-                    Text(talk.selectedSession == nil ? L("View screen, click and type as needed until mic is off")
+                    Text(talk.quickTurns ? L("Screen, clicks, typing and navigation keys until mic is off")
+                         : talk.selectedSession == nil ? L("View screen, click and type as needed until mic is off")
                          : L("Local shortcuts · “Click label Help” or “Type text Hello”"))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }

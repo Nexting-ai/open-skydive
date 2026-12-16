@@ -106,7 +106,9 @@ import SwiftUI
     var deviceID: UInt32 = 0 {
         didSet { if oldValue != deviceID { live = false } }
     }
-    var quickTurns = false
+    // Connection preference only. The active mic retains its original
+    // route and cannot acquire desktop access from this setting alone.
+    var quickTurns = true
     var automatic = false {
         didSet { if automatic && (!live || !canAutomate) { automatic = false } }
     }
@@ -560,6 +562,10 @@ struct ModelSettingsView: View {
                             Spacer()
                             Button(L("New voice session")) { chooseVoice(.managed(item)) }.buttonStyle(GraphiteButton(compact:true))
                         }
+                        if VoiceRoute.managed(item).usesMicAccess {
+                            Text(L("A temporary chat starts without your chat history and ends when you turn off the mic."))
+                                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(VoiceRoute.managed(item).usesMicAccess
                              ? L("The selected agent can view the main display, click and type while the mic is on. Speech is sent as text and uses your quota.")
                              : "点浮窗麦克风就能直接说话，停顿后自动发送。沿用客户端登录和额度，屏幕共享另行授权。")
@@ -741,9 +747,10 @@ struct ModelSettingsView: View {
                     if settings.voiceRoute != nil { Button("恢复跟随") { settings.voiceRoute = nil } }
                 }
                 Toggle(L("Quick actions for Codex and Claude Code (experimental)"), isOn: $settings.quickTurns)
-                note(L("After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy."), symbol: "bolt")
+                note(L("Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy."), symbol: "bolt")
                 if settings.quickTurns {
                     note(L("With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input."), symbol: "display")
+                    note(L("A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling."), symbol: "keyboard")
                 }
                 note(L("Uses the selected agent’s quota. Nearby voices may also be heard."), symbol: "info.circle")
             }

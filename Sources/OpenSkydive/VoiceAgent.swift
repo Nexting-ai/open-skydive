@@ -108,12 +108,23 @@ enum VoiceRoute: Equatable {
         guard case .managed(let item, nil) = self else { return false }
         return item.liveMedia && item.executable.hasPrefix("/")
     }
+    func controlDestination(owner: UUID, quick: Bool) -> SessionExecutor.Destination? {
+        guard case .managed(let item, let session) = self,
+              let engine = LocalSession.Engine(executable: item.executable) else { return nil }
+        if let session { return session.engine == engine ? .resumed(session) : nil }
+        return quick ? .temporary(engine, owner: owner) : nil
+    }
     var label: String {
         if liveMedia { return L("Live audio") }
         if sendClips, case .managed(_, let session) = self {
             return L("Voice clips") + (session.map { " · #" + $0.code } ?? "")
         }
-        return switch self { case .managed(_, let session): session.map { "#" + $0.code + " · " + $0.title } ?? L("Separate voice session"); case .linked(let peer): peer.code }
+        switch self {
+        case .managed(_, let session):
+            if let session { return "#" + session.code + " · " + session.title }
+            return usesMicAccess ? L("Temporary chat") : L("Separate voice session")
+        case .linked(let peer): return peer.code
+        }
     }
 }
 
@@ -179,6 +190,9 @@ extension InstalledAgent {
     var selectedSession: LocalSession? {
         if case .managed(_, let session) = route { return session }
         return nil
+    }
+    private var controlDestination: SessionExecutor.Destination? {
+        demoOnly ? nil : route?.controlDestination(owner: owner, quick: quickTurns)
     }
     @ObservationIgnored var targetProvider: (() -> NSRunningApplication?)?
     @ObservationIgnored var launchApplication: (QuickLaunch) async throws -> String = LocalAppLauncher.open
@@ -293,7 +307,7 @@ extension InstalledAgent {
     }
     @ObservationIgnored private var frameTask: Task<Void, Never>?
     @ObservationIgnored private var preparingFrame = false
-    @ObservationIgnored private var quickTurns = false
+    private(set) var quickTurns = false
     // An injected virtual frame has no grant and cannot authorize Mac input.
     @ObservationIgnored var virtualFrame: (() throws -> LiveFrame?)?
     private let demoOnly: Bool
@@ -688,7 +702,7 @@ extension InstalledAgent {
         if quickTurns && inFlight && (liveLink != nil || preparingFrame || virtualFrame != nil || desktopSharing || desktopPending) {
             change("")
         }
-        guard selectedSession != nil || acp?.audio != nil || quickTurns, desktopAllowed else { return }
+        guard controlDestination != nil || acp?.audio != nil, desktopAllowed else { return }
         if inFlight && (desktopSharing || desktopPending) {
             change("")
         }
@@ -710,13 +724,19 @@ extension InstalledAgent {
 
     func speechBegan() {
         stopLocalInput()
-        if desktopAllowed, selectedSession != nil, speechTarget == nil { speechTarget = targetProvider?() }
+        if desktopAllowed, controlDestination != nil, speechTarget == nil { speechTarget = targetProvider?() }
         guard active, inFlight || lastPush || next != nil else { return }
         if hearUpdate() { return }
         // A short non-speech sound must not erase a streaming answer.
         // While control is armed, still interrupt at the first voice activity.
         if !desktopAllowed && !desktopPending && !answer.isEmpty && !lastPush { return }
         change("")
+    }
+
+    private func localCommand(_ text: String) -> SessionAction? {
+        guard let command = SessionAction(text) else { return nil }
+        if case .navigation = command, !quickTurns { return nil }
+        return command
     }
 
     func change(_ text: String) {
@@ -732,10 +752,11 @@ extension InstalledAgent {
             warmDiscovery()
             prepareLink()
         } else { cancelDiscovery() }
-        if let session = selectedSession, let app = speechTarget,
+        if let session = controlDestination, let app = speechTarget,
            ready, desktopAllowed, !inFlight, !revoking, !demoOnly,
-           intent != .textOnly, SessionAction(text) != nil {
-            control?.prepare(session, target: app)
+           intent != .textOnly, let command = localCommand(text) {
+            let navigation = if case .navigation = command { true } else { false }
+            control?.prepare(session, target: app, navigation: navigation)
         }
         localTask?.cancel()
         localID = UUID()
@@ -792,7 +813,7 @@ extension InstalledAgent {
             }
         }
         defer { speechTarget = nil }
-        let canBind = selectedSession != nil && Self.canIndex(text, final: final)
+        let canBind = quickTurns && controlDestination != nil && Self.canIndex(text, final: final)
         if !canBind { bindingScope = UUID() }
         guard VoiceReceiver.valid(text) else {
             stopLocalInput()
@@ -804,7 +825,7 @@ extension InstalledAgent {
         checkConnection()
         guard active else { return }
         heard = text
-        let continuous = final && quickTurns && selectedSession != nil && (codex != nil || claude != nil)
+        let continuous = final && quickTurns && controlDestination != nil && (codex != nil || claude != nil)
         let newerActivity = detected && continuous
         if detected && (!continuous || SessionAction(text) != nil || QuickLaunch.spoken(text) != nil) {
             // A superseded local command must neither execute nor become a model prompt.
@@ -812,7 +833,7 @@ extension InstalledAgent {
             cancelCurrent()
             return
         }
-        if !demoOnly, selectedSession != nil, VoiceIntent(text) != .textOnly, SessionAction(text) != nil {
+        if controlDestination != nil, VoiceIntent(text) != .textOnly, localCommand(text) != nil {
             guard desktopAllowed else {
                 stopLocalInput()
                 cancelCurrent()
@@ -869,7 +890,7 @@ extension InstalledAgent {
     }
 
     private func runInput(_ command: SessionAction) {
-        guard let session = selectedSession, let control, desktopAllowed,
+        guard let session = controlDestination, let control, desktopAllowed,
               let target, target.isActive, !target.isTerminated, process?.isRunning == true else {
             stopLocalInput()
             answer = L("Display or target app changed. Stopped.")
@@ -892,8 +913,11 @@ extension InstalledAgent {
                 let count = try await control.execute(command, session: session, target: target)
                 guard self.localID == id, self.owner == generation else { return }
                 self.answer = L("Local input sent · %@. Check the result.", count)
-                let typing = if case .type = command { true } else { false }
-                self.history.issued(typing: typing, count: count)
+                switch command {
+                case .navigation: self.history.navigationIssued(count: count)
+                case .type: self.history.issued(typing: true, count: count)
+                default: self.history.issued(typing: false, count: count)
+                }
             } catch {
                 guard self.localID == id, self.owner == generation else { return }
                 self.answer = error.localizedDescription
@@ -1062,7 +1086,7 @@ extension InstalledAgent {
         self.next = nil
         if queuedLocal {
             queuedLocal = false
-            if let command = SessionAction(next) { runInput(command) }
+            if let command = localCommand(next) { runInput(command) }
             return
         }
         answer = ""

@@ -470,5 +470,8 @@ struct AgentChooser: View {
     private func newChat(_ item: InstalledAgent) -> some View {
         Button(L("New chat")) { bar.selectVoice(.managed(item)) }
             .accessibilityLabel(item.name + " · " + L("New chat"))
+            .help(VoiceRoute.managed(item).usesMicAccess
+                  ? L("A temporary chat starts without your chat history and ends when you turn off the mic.")
+                  : L("New chat"))
     }
 }

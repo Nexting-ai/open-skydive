@@ -220,7 +220,7 @@
 "Main display · Assistant excluded" = "主显示器 · 已排除助手";
 "Main display · Live" = "实时主屏";
 "Mandarin" = "普通话";
-"Manual takeover. Input stopped." = "用户已接管，停止输入。";
+"Manual takeover. Input stopped." = "检测到其他鼠标或键盘输入，操作已停止。";
 "Message %@" = "向%@输入指令";
 "Mic and background sound → %@" = "麦克风及环境音 → %@";
 "Mic → %@ · %@. Transcript goes to the task model." = "麦克风 → %@ · %@ 转写文字发送给任务模型";
@@ -242,7 +242,7 @@
 "Models, agents and permissions ⌘," = "模型、Agent 与操作权限  ⌘,";
 "Mouse and keyboard permissions" = "设置鼠标和键盘权限";
 "Mouse clicks" = "鼠标点击";
-"Mouse or keyboard detected. Stopped. Check previous input." = "检测到你正在使用鼠标或键盘，已停止。请检查已发出的输入。";
+"Mouse or keyboard detected. Stopped. Check previous input." = "检测到其他鼠标或键盘输入，已停止。请检查已发出的输入。";
 "Move to this display" = "移到当前屏幕";
 "Multiple matches. Be more specific." = "匹配了多处，请给出更具体的目标。";
 "My connections" = "我的连接";
@@ -528,6 +528,10 @@
 "Codex · Separate task" = "Codex · 独立任务";
 "New task for each step" = "每一步单独请求";
 "Quick actions for Codex and Claude Code (experimental)" = "Codex 和 Claude Code 快速操作（实验）";
-"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "重新连接后，看屏指令可能立即发送主屏画面、可见控件名称和状态。一次请求最多执行五次点击。减少推理可能降低准确率。";
 "Input sent. Result not verified." = "已发送输入，结果尚未核实。";
 "With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "策略生效后，语音停顿时会在本机提前取画面。听写定稿后才能操作。";
+"Temporary chat" = "临时聊天";
+"A temporary chat starts without your chat history and ends when you turn off the mic." = "临时聊天不读取已有会话，关麦后结束。";
+"Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "下次开麦时对临时聊天和已有会话生效。看屏指令可能立即共享主屏画面、控件名称和状态。减少推理可能降低准确率。";
+"A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "一次请求最多可点击五次或按六次方向键。浏览器还支持聚焦地址栏、查找、回车和翻页。";
+"Screen, clicks, typing and navigation keys until mic is off" = "允许看屏、点击、输入和导航按键，关麦即撤销";

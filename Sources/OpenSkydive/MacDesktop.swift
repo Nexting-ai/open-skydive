@@ -11,6 +11,7 @@ import ScreenCaptureKit
     private var lastApp: NSRunningApplication?
     private var capturedApp: NSRunningApplication?
     private var executing = false
+    private var navigationMonitor: TakeoverMonitor?
 
     override init() {
         super.init()
@@ -148,7 +149,7 @@ import ScreenCaptureKit
             try await focus.verifyClick(point, pid: app.processIdentifier)
             try verify()
             let cocoa = CGPoint(x: point.x, y: frame.bounds.height - point.y)
-            guard let panel, !panel.frame.insetBy(dx: -2, dy: -2).contains(cocoa) else {
+            guard let panel, !panel.isVisible || !panel.frame.insetBy(dx: -2, dy: -2).contains(cocoa) else {
                 throw AssistantError(L("Assistant covers the target. Move it and retry."))
             }
             guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
@@ -291,5 +292,239 @@ private actor InputFocus {
         var writable = DarwinBoolean(false)
         guard AXUIElementIsAttributeSettable(focused, kAXValueAttribute as CFString, &writable) == .success,
               writable.boolValue else { throw AssistantError(L("Field locked or unverified. Typing canceled.")) }
+    }
+}
+
+/// Every probe retrieves its own AX references. No mutable AX object is
+/// shared between the main actor and the executor doing cross-process I/O.
+private struct BrowserTarget {
+    let window: AXUIElement
+    let field: AXUIElement
+    let page: String?
+    let value: String?
+
+    static let rejected = AssistantError("Browser focus changed or unavailable. Check the target before continuing.")
+
+    private static func read(_ element: AXUIElement, _ name: String) throws -> CFTypeRef? {
+        try Task.checkCancellation()
+        guard AXUIElementSetMessagingTimeout(element, 0.04) == .success else { throw rejected }
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(element, name as CFString, &value) {
+        case .success:
+            guard let value else { throw rejected }
+            return value
+        case .attributeUnsupported, .noValue: return nil
+        default: throw rejected
+        }
+    }
+
+    static func focusedWindow(pid: pid_t) throws -> AXUIElement {
+        try element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute, pid: pid)
+    }
+
+    private static func element(_ owner: AXUIElement, _ attribute: String, pid: pid_t) throws -> AXUIElement {
+        guard let value = try read(owner, attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else { throw rejected }
+        let result = value as! AXUIElement
+        var actual: pid_t = 0
+        guard AXUIElementGetPid(result, &actual) == .success, actual == pid else { throw rejected }
+        return result
+    }
+
+    private static func location(_ value: CFTypeRef?) -> String? {
+        let text = (value as? URL)?.absoluteString ?? value as? String
+        guard let text, !text.isEmpty else { return nil }
+        return text
+    }
+
+    static func inspect(pid: pid_t, key: NavigationPlan.Key) throws -> BrowserTarget {
+        let app = AXUIElementCreateApplication(pid)
+        let window = try element(app, kAXFocusedWindowAttribute, pid: pid)
+        let field = try element(app, kAXFocusedUIElementAttribute, pid: pid)
+        guard try read(window, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole,
+              let role = try read(field, kAXRoleAttribute) as? String,
+              CFEqual(try element(field, kAXWindowAttribute, pid: pid), window) else { throw rejected }
+        if let subrole = try read(field, kAXSubroleAttribute) {
+            guard let name = subrole as? String, name != kAXSecureTextFieldSubrole else { throw rejected }
+        }
+        if key == .enter {
+            guard role == kAXTextFieldRole else { throw rejected }
+            // A web page can itself contain a toolbar. Verify the entire
+            // path up to the bound window before accepting the location field.
+            var node = field
+            var toolbar = false
+            for _ in 0..<12 {
+                node = try element(node, kAXParentAttribute, pid: pid)
+                if CFEqual(node, window) {
+                    guard toolbar else { throw rejected }
+                    return BrowserTarget(window: window, field: field, page: nil,
+                                         value: try read(field, kAXValueAttribute) as? String)
+                }
+                guard let parent = try read(node, kAXRoleAttribute) as? String, parent != "AXWebArea" else { throw rejected }
+                if parent == kAXToolbarRole { toolbar = true }
+            }
+            throw rejected
+        }
+        if key == .find || key == .address { return BrowserTarget(window: window, field: field, page: nil, value: nil) }
+        guard ["AXWebArea", kAXGroupRole, kAXScrollAreaRole, "AXCanvas", "AXImage"].contains(role) else { throw rejected }
+        // Some browsers expose the URL only on the focused web area.
+        var page = location(try read(window, kAXDocumentAttribute))
+        if page == nil {
+            var node = field
+            for _ in 0..<10 {
+                if try read(node, kAXRoleAttribute) as? String == "AXWebArea" {
+                    page = location(try read(node, kAXURLAttribute))
+                    break
+                }
+                node = try element(node, kAXParentAttribute, pid: pid)
+            }
+        }
+        // Chrome can expose the containing scroll view as the focus,
+        // with the web area immediately below it. Never pick among tabs.
+        if page == nil, role == kAXScrollAreaRole,
+           let children = try read(field, kAXVisibleChildrenAttribute) as? [AXUIElement], children.count <= 12 {
+            var matches: [AXUIElement] = []
+            for child in children where try read(child, kAXRoleAttribute) as? String == "AXWebArea" {
+                var owner: pid_t = 0
+                guard AXUIElementGetPid(child, &owner) == .success, owner == pid,
+                      CFEqual(try element(child, kAXWindowAttribute, pid: pid), window) else { throw rejected }
+                matches.append(child)
+            }
+            if matches.count == 1 { page = location(try read(matches[0], kAXURLAttribute)) }
+        }
+        guard let page else { throw rejected }
+        return BrowserTarget(window: window, field: field, page: page, value: nil)
+    }
+
+    static func probe(pid: pid_t, key: NavigationPlan.Key) async throws -> sending BrowserTarget {
+        try inspect(pid: pid, key: key)
+    }
+}
+
+/// A navigation grant is scoped to one foreground browser window. One
+/// address confirmation can only follow a verified type into that same field.
+@MainActor final class BrowserFocus {
+    private let window: AXUIElement
+    private var initial: BrowserTarget?
+    private var address: (field: AXUIElement, typed: String?)?
+    init(window: AXUIElement) { self.window = window }
+
+    static func current(pid: pid_t) throws -> BrowserFocus {
+        BrowserFocus(window: try BrowserTarget.focusedWindow(pid: pid))
+    }
+
+    /// Return often gives an immediate animation of the old toolbar. Do not
+    /// present that as the destination. A redirect needs a fresh observation.
+    func waitForPage(pid: pid_t, expected: String,
+                     validate: @MainActor () throws -> Void) async throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(3)
+        var stable: ContinuousClock.Instant?
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(80))
+            try validate()
+            guard let current = try? await BrowserTarget.probe(pid: pid, key: .down),
+                  CFEqual(window, current.window),
+                  let page = current.page, BrowserAddress.matches(page, expected: expected) else {
+                stable = nil
+                continue
+            }
+            if let stable, ContinuousClock.now - stable >= .milliseconds(320) {
+                try validate()
+                return true
+            }
+            if stable == nil { stable = .now }
+        }
+        return false
+    }
+
+    var typedAddress: String? { address?.typed }
+
+    func resetBatch() { initial = nil }
+    func resetAddress() { address = nil }
+
+    func captureAddress(pid: pid_t) throws {
+        resetAddress()
+        let observed = try BrowserTarget.inspect(pid: pid, key: .enter)
+        guard CFEqual(window, observed.window) else { throw BrowserTarget.rejected }
+        address = (observed.field, nil)
+    }
+
+    func confirmTyped(_ text: String, pid: pid_t) throws {
+        let captured = address
+        resetAddress()
+        guard let captured, captured.typed == nil, BrowserAddress.valid(text) else { throw BrowserTarget.rejected }
+        let observed = try BrowserTarget.inspect(pid: pid, key: .enter)
+        guard CFEqual(window, observed.window), CFEqual(captured.field, observed.field),
+              observed.value?.utf8.elementsEqual(text.utf8) == true else { throw BrowserTarget.rejected }
+        address = (observed.field, text)
+    }
+
+    func validate(_ key: NavigationPlan.Key, app: NSRunningApplication) async throws {
+        let prior = address
+        resetAddress()
+        guard let bundle = app.bundleIdentifier,
+              ["com.google.Chrome", "com.apple.Safari", "com.microsoft.edgemac", "com.brave.Browser",
+               "org.mozilla.firefox"].contains(bundle) else { throw BrowserTarget.rejected }
+        let observed = try await BrowserTarget.probe(pid: app.processIdentifier, key: key)
+        guard CFEqual(window, observed.window) else { throw BrowserTarget.rejected }
+        if key == .enter {
+            guard let prior, let typed = prior.typed, CFEqual(prior.field, observed.field),
+                  observed.value?.utf8.elementsEqual(typed.utf8) == true else { throw BrowserTarget.rejected }
+        } else if let page = observed.page {
+            if let initial, !CFEqual(initial.field, observed.field) || initial.page != page { throw BrowserTarget.rejected }
+            initial = observed
+        }
+    }
+}
+
+extension MacDesktop {
+    /// Keep takeover latched across the gaps between consecutive key pairs.
+    func monitorNavigation() throws -> () -> Void {
+        guard !executing, navigationMonitor == nil, scope.type else { throw CancellationError() }
+        let monitor = TakeoverMonitor(eventTag: eventTag, onTakeover: takeover)
+        try monitor.start()
+        navigationMonitor = monitor
+        return {
+            guard self.navigationMonitor === monitor else { return }
+            monitor.stop()
+            self.navigationMonitor = nil
+        }
+    }
+
+    func sendBrowserKey(_ key: NavigationPlan.Key, frame: Frame, focus: BrowserFocus,
+                        validate: @MainActor () throws -> Void) async throws -> ContinuousClock.Instant {
+        guard !executing, scope.type, CGPreflightScreenCaptureAccess(), let app = capturedApp, let monitor = navigationMonitor,
+              !monitor.interrupted else { throw CancellationError() }
+        executing = true
+        defer { executing = false }
+        try validate()
+        try check(frame, app: app, requireFocus: true)
+        try await focus.validate(key, app: app)
+        let code: CGKeyCode
+        switch key {
+        case .left: code = 123
+        case .right: code = 124
+        case .down: code = 125
+        case .up: code = 126
+        case .pageUp: code = 116
+        case .pageDown: code = 121
+        case .enter: code = 36
+        case .address: code = 37
+        case .find: code = 3
+        }
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else {
+            throw AssistantError(L("Cannot create a keyboard event."))
+        }
+        for event in [down, up] {
+            event.flags = (key == .address || key == .find) ? .maskCommand : []
+            event.setIntegerValueField(.eventSourceUserData, value: eventTag)
+        }
+        try validate()
+        try check(frame, app: app, requireFocus: true)
+        guard scope.type, CGPreflightScreenCaptureAccess(), navigationMonitor === monitor, !monitor.interrupted else { throw CancellationError() }
+        let sent = ContinuousClock.now
+        down.postToPid(app.processIdentifier)
+        up.postToPid(app.processIdentifier)
+        return sent
     }
 }

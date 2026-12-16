@@ -528,6 +528,10 @@
 "Codex · Separate task" = "Codex · Tarefa separada";
 "New task for each step" = "Uma solicitação por etapa";
 "Quick actions for Codex and Claude Code (experimental)" = "Ações rápidas para Codex e Claude Code (experimental)";
-"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "Após reconectar, pedidos visuais podem compartilhar imediatamente a tela principal e os nomes e estados dos controles visíveis. Até cinco cliques por solicitação. Menos raciocínio pode reduzir a precisão.";
 "Input sent. Result not verified." = "Entrada enviada. Resultado não verificado.";
 "With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "Com uma estratégia verificada, uma pausa pode iniciar a captura de tela local. Só um comando final permite executar a ação.";
+"Temporary chat" = "Chat temporário";
+"A temporary chat starts without your chat history and ends when you turn off the mic." = "Um chat temporário começa sem carregar o histórico de conversas e termina ao desligar o microfone.";
+"Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "Vale para chats temporários e retomados a partir da próxima ativação do microfone. Comandos visuais podem compartilhar imediatamente a tela principal e os nomes e estados dos controles. Reduzir o raciocínio pode afetar a precisão.";
+"A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "Cada solicitação permite até cinco cliques ou seis toques nas setas. O navegador também aceita a barra de endereço, a busca, a tecla Enter e a rolagem por página.";
+"Screen, clicks, typing and navigation keys until mic is off" = "Tela, cliques, digitação e teclas de navegação até desligar o microfone";

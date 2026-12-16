@@ -34,7 +34,7 @@ public enum Mode: Equatable, Sendable {
     public private(set) var history: [Action] = []
     public private(set) var frame: Frame?
     public private(set) var proposal: Action?
-    public static let maxActions = 6
+    public nonisolated static let maxActions = 6
 
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var work: Task<Void, Never>?

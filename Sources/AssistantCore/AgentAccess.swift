@@ -72,6 +72,22 @@ import os
         return VoiceBindings(strategy: strategy, items: ticket.items)
     }
 
+    public func navigate(id: String, plan: NavigationPlan,
+                         validate: @escaping @MainActor () throws -> Void,
+                         send: @escaping KeySender) async throws -> Int {
+        guard authorized, available, loop.live, loop.automatic, loop.phase == .ready,
+              scope.type, let view = ticket, view.id == id else {
+            throw AssistantError("Browser keys require typing permission and an unused observation.")
+        }
+        ticket = nil
+        executing = true
+        defer { executing = false }
+        return try await loop.navigate(plan, from: view.sample, validate: { [weak self] in
+            guard self?.authorized == true else { throw CancellationError() }
+            try validate()
+        }, send: send)
+    }
+
     /// All coordinates must already be visible on one observation. No typing,
     /// navigation-dependent plans, automatic retries or new action budget.
     public func perform(id: String, action: Action, following: [Position] = [],
@@ -103,7 +119,7 @@ import os
         }
         let original = current.sample
         let count = loop.history.count
-        guard count + actions.count <= TaskLoop.maxActions else { throw AssistantError("Action limit reached.") }
+        guard actions.count <= loop.remainingInputs else { throw AssistantError("Action limit reached.") }
         let prior = loop.inputGuard
         loop.inputGuard = validate
         defer { loop.inputGuard = prior }
@@ -225,7 +241,7 @@ extension AgentAccess {
         let prior = loop.inputGuard
         defer { executing = false; loop.inputGuard = prior }
         let original = observed.sample.frame
-        let budget = TaskLoop.maxActions - loop.history.count
+        let budget = loop.remainingInputs
         func check() throws {
             try Task.checkCancellation()
             try original.requireFresh()

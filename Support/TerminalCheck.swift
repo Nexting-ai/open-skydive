@@ -128,8 +128,29 @@ import Foundation
             return msg
         }
 
+        // New chats use the ID reported by this process. They remain temporary.
+        precondition(quick.contains("--no-session-persistence") && !quick.contains("--resume"))
+        precondition(stream.waitingToSteerSpeech && stream.steerSpeech("early") == nil)
+        permission(act, expect: "deny", using: stream)
+        precondition(stream.receive(session).isEmpty && stream.canSteerSpeech)
+        permission(act, expect: "allow", using: stream)
+        let follow = stream.steerSpeech("改成月报")!
+        precondition(follow["session_id"] as? String == chosen.uuidString.lowercased())
+        precondition(stream.receive(completed([firstFrame["uuid"] as! String])).isEmpty)
+        precondition(stream.receive(completed([follow["uuid"] as! String]))["speechCount"] as? Int == 1)
+        precondition(stream.steerSpeech("idle") == nil)
+        let more = stream.submit("下一句")
+        precondition(more["session_id"] as? String == chosen.uuidString.lowercased())
+        let update = stream.steerSpeech("补充")!
+        precondition(stream.receive(completed([more["uuid"] as! String, update["uuid"] as! String]))["speechSteered"] as? Bool == true)
+        precondition(stream.receive(mismatch)["error"] != nil)
+        for message: Object in [assistant, delta, ["type":"system", "subtype":"init", "session_id":"default"]] {
+            let unbound = ClaudeCodeVoice(executable: path, mcpConfig: config, quick: true)
+            _ = unbound.submit("first")
+            precondition(unbound.receive(message)["error"] != nil && !unbound.canSteerSpeech)
+        }
         // No stream injection into demos, ordinary chat, an unconfirmed resume or an idle process.
-        precondition(stream.steerSpeech("new chat") == nil && resumed.steerSpeech("slow") == nil)
+        precondition(resumed.steerSpeech("slow") == nil)
         let legacy: Object = ["type": "result", "subtype": "success", "result": "已完成"]
         precondition(resumed.receive(legacy)["result"] as? String == "已完成")
         let demoChat = ClaudeCodeVoice(executable: path, mcpConfig: config, demoOnly: true, resumeID: chosen, quick: true)

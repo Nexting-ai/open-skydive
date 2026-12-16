@@ -64,6 +64,30 @@ import Testing
         runner.stop()
     }
 
+    @Test(arguments: [LocalSession.Engine.cc, .codex])
+    func temporaryChatBoundToClientAndMicGeneration(_ engine: LocalSession.Engine) async throws {
+        let owner = UUID()
+        let loop = LiveLoop(device: device)
+        loop.start(planner: nil, live: true, automatic: true)
+        loop.ingest(try frame())
+        loop.targetAvailable = { true }
+        loop.refreshAfterInput = { [weak loop] in loop?.ingest(try frame(230)) }
+        let destination = SessionExecutor.Destination.temporary(engine, owner: owner)
+        let runner = SessionExecutor(destination: destination, loop: loop, pid: 90)
+        defer { runner.stop() }
+        let stale: [SessionExecutor.Destination] = [
+            .temporary(engine, owner: UUID()),
+            .temporary(engine == .cc ? .codex : .cc, owner: owner)
+        ]
+        for invalid in stale {
+            await #expect(throws: AssistantError.self) { try await runner.execute(.type("stale"), in: invalid) }
+        }
+        #expect(device.actions.isEmpty)
+        let count = try await runner.execute(.type("current"), in: destination)
+        #expect(count == 1 && device.actions == [.type("current")])
+        await #expect(throws: AssistantError.self) { try await runner.execute(.type("again"), in: destination) }
+    }
+
     @Test func rejectsDifferentClientEvenWhenIDsMatchAndRejectsLostAuthority() async throws {
         defer { try? FileManager.default.removeItem(at: fixtures.root) }
         let row = try prepare(.cc)

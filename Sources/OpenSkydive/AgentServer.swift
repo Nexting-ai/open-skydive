@@ -41,7 +41,17 @@ import AssistantCore
         return DesktopOutcome(scope: jobScope, state: state, strategyID: token)
     }
 
-    private var boundWindow: AXUIElement?
+    // A successful address shortcut may authorize only the next type,
+    // and that exact HTTPS address may receive one subsequent Return.
+    private enum AddressStage { case idle, focused, typed }
+    private var addressStage = AddressStage.idle
+    private var browserFocus: BrowserFocus?
+    private var boundWindow: AXUIElement? {
+        didSet {
+            addressStage = .idle
+            browserFocus = boundWindow.map { BrowserFocus(window: $0) }
+        }
+    }
     private var windowElements: WindowElements?
     private struct FollowUps {
         let revision = UUID()
@@ -448,6 +458,58 @@ import AssistantCore
             try checkLiveTurn()
             var action = args
             action.removeValue(forKey: "frame_id")
+            let stage = addressStage
+            addressStage = .idle
+            defer { if addressStage == .idle { browserFocus?.resetAddress() } }
+            if action["action"] as? String == "navigate" {
+                guard let link = channel, voiceOwner != nil, liveTicket != nil, let focus = browserFocus else {
+                    throw AssistantError("Browser navigation requires a live voice grant.")
+                }
+                let plan = try NavigationPlan(action)
+                guard plan.keys != [.enter] || stage == .typed else {
+                    throw AssistantError("Return requires the HTTPS address just typed in the browser location bar.")
+                }
+                let expected = focus.typedAddress
+                focus.resetBatch()
+                let release = try controller.desktop.monitorNavigation()
+                defer { release() }
+                let count = try await access.navigate(id: ticket, plan: plan, validate: { [weak self] in
+                    guard let self, self.channel === link else { throw CancellationError() }
+                    try self.checkLiveTurn()
+                }, send: { [weak self] key, frame, check in
+                    guard let self else { throw CancellationError() }
+                    return try await self.controller.desktop.sendBrowserKey(key, frame: frame, focus: focus, validate: check)
+                })
+                try checkLiveTurn()
+                if plan.keys == [.address] { addressStage = .focused }
+                let receipt = "Sent \(count) browser key pairs. Check the resulting page before claiming progress."
+                if plan.keys == [.enter] {
+                    guard let expected, let pid = controller.session.loop.latest?.frame.targetPID,
+                          try await focus.waitForPage(pid: pid, expected: expected, validate: {
+                              guard self.channel === link else { throw CancellationError() }
+                              try self.checkLiveTurn()
+                          }) else {
+                        return Self.text(receipt + " Destination not yet confirmed. Use opensky_observe before any further action. Never resubmit.")
+                    }
+                    let loop = controller.session.loop
+                    let after = ContinuousClock.now
+                    try await loop.refreshAfterInput?()
+                    // Screen capture publishes into an asynchronous encoder.
+                    // Wait for its output, not just the screenshot request.
+                    while let latest = loop.latest, latest.frame.capturedAt <= after,
+                          ContinuousClock.now < after + .milliseconds(600) {
+                        guard channel === link, link.held else { throw CancellationError() }
+                        try await Task.sleep(for: .milliseconds(8))
+                    }
+                    guard channel === link else { throw CancellationError() }
+                    try checkLiveTurn()
+                    guard let latest = loop.latest, latest.frame.capturedAt > after else {
+                        return Self.text(receipt + " Use opensky_observe for the new page. Never resubmit.")
+                    }
+                }
+                if let next = try? observation(access, receipt: receipt) { return next }
+                return Self.text(receipt)
+            }
             if let name = action["action"] as? String, DesktopPolicy.names.contains(name) {
                 guard let link = channel else { throw AssistantError("Requires the current live desktop grant.") }
                 let background = try Self.takeBackground(&action)
@@ -523,12 +585,26 @@ import AssistantCore
             let data = try JSONSerialization.data(withJSONObject: action)
             let parsed = try Action.parse(String(decoding: data, as: UTF8.self))
             let connection = channel
+            var address: (BrowserFocus, pid_t, String)?
+            if stage == .focused, case .type(let text) = parsed {
+                guard let focus = browserFocus, let pid = controller.session.loop.latest?.frame.targetPID,
+                      BrowserAddress.valid(text) else {
+                    throw AssistantError("The browser location bar requires a single HTTPS address.")
+                }
+                try focus.captureAddress(pid: pid)
+                address = (focus, pid, text)
+            }
             let receipt = try await access.perform(id: ticket, action: parsed, following: following) { [weak self] in
                 guard let self, self.channel === connection else { throw CancellationError() }
                 try self.checkLiveTurn()
             }
             guard channel === connection else { throw CancellationError() }
             try checkLiveTurn()
+            if let (focus, pid, text) = address {
+                guard browserFocus === focus else { throw CancellationError() }
+                try focus.confirmTyped(text, pid: pid)
+                addressStage = .typed
+            }
             // Never report a failed action just because a fresh frame was unavailable.
             if activeHost != nil, controller.desktop.targetAvailable(),
                let next = try? observation(access, receipt: receipt) { return next }
@@ -554,7 +630,10 @@ import AssistantCore
         let frame = try access.observe(items: items)
         let guided = voiceOwner != nil && CommandLine.arguments.last == "--rulers"
             ? VisualGuide.render(frame.jpeg) : nil
-        let note = guided == nil ? "" : "\n" + VisualGuide.instruction
+        var note = guided == nil ? "" : "\n" + VisualGuide.instruction
+        if channel != nil {
+            note += "\nRemaining inputs on this grant: \(controller.session.loop.remainingInputs). Each key counts."
+        }
         var content: [Object] = [["type":"text","text":"frame_id=" + frame.id + note + WindowItem.context(items)],
                                  ["type":"image","mimeType":"image/jpeg","data":(guided ?? frame.jpeg).base64EncodedString()]]
         if let receipt { content.insert(["type":"text","text":receipt], at:0) }
@@ -758,7 +837,10 @@ import AssistantCore
                                  "required":["x","y"], "additionalProperties":false]
             props["then_clicks"] = ["type":"array","minItems":1,"maxItems":2,"items":point,
                 "description":"Only with an attached live frame. Optional independent visible clicks on the SAME unchanged window. Never use for navigation, typing or dependent targets."] as Object
-            props["action"] = ["type":"string","enum":["click","type"] + DesktopPolicy.names] as Object
+            props["action"] = ["type":"string","enum":["click","type","navigate"] + DesktopPolicy.names] as Object
+            props["keys"] = ["type":"array","minItems":1,"maxItems":TaskLoop.maxActions,
+                             "items":["type":"string","enum":NavigationPlan.Key.allCases.map(\.rawValue)] as Object,
+                             "description":"navigate only. One browser key or one short arrow sequence for requested continuous play on the same page. Each key counts toward the six inputs. address focuses location, find opens Find, enter confirms only an HTTPS address just typed after address, page_up/page_down scroll."] as Object
             props["ids"] = ["type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
                             "items":["type":"string","maxLength":64] as Object,
                             "description":"press: one visible control ID. select_option: one radio or tab ID with option_group. set_checked: only the requested checkbox IDs from this frame."] as Object
@@ -777,7 +859,7 @@ import AssistantCore
                                "description":"follow: normalized [left,top,width,height] around one distinctive icon, including its edges."] as Object
             props["count"] = ["type":"integer","minimum":1,"maximum":5,
                               "description":"follow: explicit number of clicks. Only follow a moving icon if asked."] as Object
-            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames also support press(ids), set_checked(ids,checked,voice_strategy), select_option(ids,continue_ids) and follow(region,count). Never mix actions. Check returned state."
+            tools[index]["description"] = "Act on current frame_id. click: x,y fractions from top left. type: text. Live frames support navigate(keys), press(ids), set_checked(ids,checked,voice_strategy), select_option(ids,continue_ids) and follow(region,count). Never mix actions. Check returned state."
             schema["properties"] = props
             tools[index]["inputSchema"] = schema
         }

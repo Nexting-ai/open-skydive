@@ -37,13 +37,14 @@ final class MicPipe: @unchecked Sendable {
 
     // Sink callbacks follow the audio unit's buffer cadence. A regular tap on
     // macOS may deliver 100 ms at once even when asked for a 20 ms buffer.
-    func install(on node: AVAudioInputNode, engine: AVAudioEngine, format: AVAudioFormat) {
+    func install(on node: AVAudioInputNode, engine: AVAudioEngine, format: AVAudioFormat) -> AVAudioSinkNode {
         let sink = AVAudioSinkNode { [self] time, frames, audio in
             receive(audio, frames: frames, time: time.pointee)
             return noErr
         }
         engine.attach(sink)
         engine.connect(node, to: sink, format: format)
+        return sink
     }
 
     private func fail(_ reason: String) {
@@ -147,7 +148,7 @@ struct MicDevice: Identifiable, Sendable {
     }
 
     // This selects an input for this unit alone. Never change the system default.
-    static func bind(_ deviceID: AudioDeviceID?, to node: AVAudioInputNode) async throws -> AudioDeviceID {
+    private static func bind(_ deviceID: AudioDeviceID?, to node: AVAudioInputNode) async throws -> AudioDeviceID {
         try Task.checkCancellation()
         let available = devices
         let requested = deviceID ?? 0
@@ -162,30 +163,26 @@ struct MicDevice: Identifiable, Sendable {
         guard AudioUnitSetProperty(unit, property, kAudioUnitScope_Global, 0, &id, size) == noErr,
               AudioUnitGetProperty(unit, property, kAudioUnitScope_Global, 0, &id, &size) == noErr,
               id == selected else { throw AssistantError("无法选用该麦克风，请检查输入设备。") }
-        // Both consumers must check their generation again after the engine settles.
+        // Recheck the microphone session after the engine settles.
         try await Task.sleep(for: .milliseconds(100))
         return selected
     }
 
-    static func usesDevice(_ expected: AudioDeviceID, engine: AVAudioEngine?) -> Bool {
-        guard let engine, engine.isRunning else { return false }
-        return matchesDevice(expected, node: engine.inputNode)
-    }
-
-    private static func matchesDevice(_ expected: AudioDeviceID, node: AVAudioInputNode) -> Bool {
-        guard let unit = node.audioUnit else { return false }
+    private static func inputDevice(_ node: AVAudioInputNode) -> AudioDeviceID? {
+        guard let unit = node.audioUnit else { return nil }
         var device: AudioDeviceID = 0
         var size: UInt32 = 4
         // With VoiceProcessingIO bus 0 is the speaker. The mic is bus 1.
         let bus: UInt32 = node.isVoiceProcessingEnabled ? 1 : 0
-        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global,
-                                    bus, &device, &size) == noErr && device == expected
+        guard AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global,
+                                   bus, &device, &size) == noErr else { return nil }
+        return device
     }
 
     // Voice processing can rebuild both I/O units and silently change the
     // microphone. Keep the already-bound engine as a fallback. Never change
     // the system device or accept a different input to get echo cancellation.
-    static func inputEngine(_ deviceID: AudioDeviceID?, echoCancellation: Bool) async throws -> (AVAudioEngine, AudioDeviceID) {
+    private static func inputEngine(_ deviceID: AudioDeviceID?, echoCancellation: Bool) async throws -> (AVAudioEngine, AudioDeviceID) {
         let plain = AVAudioEngine()
         let selected = try await bind(deviceID, to: plain.inputNode)
         guard echoCancellation, devices.contains(where: { $0.id == selected && !$0.virtual }) else {
@@ -200,12 +197,12 @@ struct MicDevice: Identifiable, Sendable {
         }
         try Task.checkCancellation()
         guard node.isVoiceProcessingEnabled, let unit = node.audioUnit else { return (plain, selected) }
-        if !matchesDevice(selected, node: node) {
+        if inputDevice(node) != selected {
             var input = selected
             guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
                                        kAudioUnitScope_Global, 1, &input, 4) == noErr else { return (plain, selected) }
             try await Task.sleep(for: .milliseconds(100))
-            guard matchesDevice(selected, node: node) else { return (plain, selected) }
+            guard inputDevice(node) == selected else { return (plain, selected) }
         }
         node.isVoiceProcessingAGCEnabled = false
         node.voiceProcessingOtherAudioDuckingConfiguration =
@@ -213,7 +210,7 @@ struct MicDevice: Identifiable, Sendable {
         return (processed, selected)
     }
 
-    static func captureFormat(_ node: AVAudioInputNode) throws -> AVAudioFormat {
+    private static func captureFormat(_ node: AVAudioInputNode) throws -> AVAudioFormat {
         let format = node.outputFormat(forBus: 0)
         guard format.isStandard, format.channelCount > 0, format.sampleRate > 0 else {
             throw AssistantError("没有可用的麦克风，请检查系统输入设备。")
@@ -229,9 +226,17 @@ struct MicDevice: Identifiable, Sendable {
 
     var echoCancellationActive: Bool { engine?.inputNode.isVoiceProcessingEnabled == true }
 
+    var isListening: Bool {
+        guard let engine, engine.isRunning, let selected else { return false }
+        return Self.inputDevice(engine.inputNode) == selected && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    }
+
     private var engine: AVAudioEngine?
+    private var selected: AudioDeviceID?
+    private var sink: AVAudioSinkNode?
     private var configurationObserver: NSObjectProtocol?
     private var generation = UUID()
+    private var graphID = UUID()
 
     func start(deviceID: AudioDeviceID? = nil, echoCancellation: Bool = false, onPCM: @escaping @MainActor (Data) -> Void,
                onError: @escaping @MainActor (String) -> Void) async throws {
@@ -247,37 +252,12 @@ struct MicDevice: Identifiable, Sendable {
         let permissionHelp = "请在「系统设置 → 隐私与安全性 → 麦克风」允许 OpenSkydive。"
         guard granted else { throw AssistantError(permissionHelp) }
         let (engine, selected) = try await Self.inputEngine(deviceID, echoCancellation: echoCancellation)
-        let node = engine.inputNode
         guard generation == id else { throw CancellationError() }
-        let format = try Self.captureFormat(node)
-        let fail: @MainActor (String) -> Void = { [weak self] reason in
-            guard let self, self.generation == id else { return }
-            self.stop()
-            onError(reason)
-        }
-        let pipe = try MicPipe(format: format, onPCM: { [weak self] data in
-            guard let self, self.generation == id else { return }
-            guard Self.usesDevice(selected, engine: self.engine) else {
-                fail("麦克风设备已改变，已停止共享。")
-                return
-            }
-            guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-                fail(permissionHelp)
-                return
-            }
-            onPCM(data)
-        }, onError: fail)
-        configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { _ in
-            Task { @MainActor in fail("音频设备已改变，请确认麦克风并重新开始。") }
-        }
+        try Task.checkCancellation()
         self.engine = engine
-        pipe.install(on: node, engine: engine, format: format)
+        self.selected = selected
         do {
-            engine.prepare()
-            try engine.start()
-            guard Self.usesDevice(selected, engine: engine) else { throw AssistantError("未能启动选定的麦克风。") }
+            try connect(engine, route: MicrophoneContinuity(selected: selected), onPCM: onPCM, onError: onError)
             try Task.checkCancellation()
         } catch {
             stop()
@@ -285,16 +265,89 @@ struct MicDevice: Identifiable, Sendable {
         }
     }
 
-    func stop() {
-        generation = UUID()
+    private func connect(_ engine: AVAudioEngine, route: MicrophoneContinuity,
+                         onPCM: @escaping @MainActor (Data) -> Void,
+                         onError: @escaping @MainActor (String) -> Void) throws {
+        let id = generation, graph = graphID
+        let node = engine.inputNode
+        let format = try Self.captureFormat(node)
+        let processed = node.isVoiceProcessingEnabled
+        var route = route
+        let fail: @MainActor (String) -> Void = { [weak self] reason in
+            guard let self, self.generation == id else { return }
+            self.stop()
+            onError(reason)
+        }
+        let check: @MainActor (Bool) throws -> Bool = { [weak self] delivering in
+            guard let self, self.graphID == graph, let current = self.engine else { return false }
+            let input = current.inputNode
+            // Only query the graph format at startup and on reconfiguration.
+            // MicPipe checks each render buffer and its sample clock independently.
+            let compatible = input.isVoiceProcessingEnabled == processed &&
+                (delivering || (try? Self.captureFormat(input)) == format)
+            switch route.check(input: Self.inputDevice(input),
+                               authorized: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                               running: current.isRunning, compatible: compatible, delivering: delivering) {
+            case .keep:
+                return true
+            case .rebuild:
+                // The engine is still bound to the selected input. Retire the
+                // entire sink and all queued callbacks before using the new format.
+                self.disconnect()
+                try self.connect(current, route: route, onPCM: onPCM, onError: onError)
+                return false
+            case .unauthorized:
+                throw AssistantError(L("Allow OpenSkydive in System Settings → Privacy & Security → Microphone."))
+            case .differentInput:
+                throw AssistantError("麦克风设备已改变，已停止共享。")
+            case .unavailable:
+                throw AssistantError("无法确认选定的麦克风，已停止收音。")
+            case .interrupted:
+                throw AssistantError("麦克风采样中断，请重新开始。")
+            }
+        }
+        let pipe = try MicPipe(format: format, onPCM: { data in
+            do { if try check(true) { onPCM(data) } }
+            catch { fail(error.localizedDescription) }
+        }, onError: { [weak self] reason in
+            guard self?.graphID == graph else { return }
+            fail(reason)
+        })
+        sink = pipe.install(on: node, engine: engine, format: format)
+        engine.prepare()
+        try engine.start()
+        // Binding the physical input for echo cancellation can post a delayed
+        // configuration notification. Check live state, even on the first one.
+        // Never tear down an engine synchronously on its notification queue.
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { _ in
+            Task { @MainActor in
+                do { _ = try check(false) }
+                catch { fail(error.localizedDescription) }
+            }
+        }
+        _ = try check(false)
+    }
+
+    private func disconnect() {
+        graphID = UUID()
         if let configurationObserver {
             NotificationCenter.default.removeObserver(configurationObserver)
             self.configurationObserver = nil
         }
-        if let engine {
+        if let engine, let sink {
             engine.stop()
             engine.disconnectNodeOutput(engine.inputNode)
-            self.engine = nil
+            engine.detach(sink)
+            self.sink = nil
         }
+    }
+
+    func stop() {
+        generation = UUID()
+        disconnect()
+        engine = nil
+        selected = nil
     }
 }

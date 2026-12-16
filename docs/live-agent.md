@@ -1,6 +1,6 @@
 # Audio and desktop input for agents
 
-OpenSkydive 0.8.3 adds two opt-in paths. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
+Voice clips and the custom live audio extension are opt-in. OpenSkydive does not start a second language model. The selected agent handles inference and may send media to its provider or retain it in conversation history. Treat other voices, notifications and unrelated windows as sensitive.
 
 [OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as streaming desktop video and audio directly into the model during computer use. An adapter can deliver media in parallel with actions. Only an agent with a suitable inference backend can interpret those streams as they arrive.
 
@@ -19,24 +19,30 @@ OpenSkydive 0.8.3 adds two opt-in paths. OpenSkydive does not start a second lan
 
 ## Changing a request in progress
 
-Enable Quick actions before resuming a Codex or Claude Code chat. The on-device recognizer on macOS 26 or later listens while the client works. Additions and corrections travel as final text. There is no second model, continuous audio feed to these two adapters or vocabulary of commands for the benchmark. A client with native streaming audio can use the separate ACP extension below.
+With Quick actions, you can keep speaking in a temporary or resumed Codex or Claude Code chat. This requires macOS 26 or later and an installed on-device speech model for your language. Additions and corrections travel as final text. There is no second model, continuous audio feed to these two adapters or vocabulary of commands for the benchmark. A client with native streaming audio can use the separate ACP extension below.
 
 1. **Brake locally.** New voice activity closes the old live desktop socket. A cancelled local checkbox action can keep its verified group and a single correction reference. Other interrupted tasks invalidate the index. Even a sound that never becomes a valid word can stop input. A delayed final whose audio ended before a newer onset cannot authorize a click. Stopping the mic or switching conversations drops queued work. An action already sent to an application cannot be undone this way.
-2. **Preserve order.** Partial transcripts cannot overwrite waiting finals. While the connection is starting, short bursts can be combined into one request. A request held for more speech expires after five seconds without a further update. Once work is running, Codex sends one text update at a time using `turn/steer` and the expected turn ID. Claude Code sends ordered user messages to the resumed session and checks their IDs against one combined result or several successive results. If work has ended, only unsent words can start another turn. A missing or conflicting receipt stops the session instead of triggering a retry.
+2. **Preserve order.** Partial transcripts cannot overwrite waiting finals. While the connection is starting, short bursts can be combined into one request. A request held for more speech expires after five seconds without a further update. Once work is running, Codex sends one text update at a time using `turn/steer` and the expected turn ID. Claude Code sends ordered user messages to the same session and checks their IDs against one combined result or several successive results. If work has ended, only unsent words can start another turn. A missing or conflicting receipt stops the session instead of triggering a retry.
 3. **Check each new action.** A revised desktop request must echo the latest `speech_id` in `opensky_start`. This single-use ID identifies the instruction. The host must independently validate the connection, owner, desktop access and foreground app. The bridge checks its bound window and the open channel before input. A stale ID, closed socket, changed target or manual takeover stops the action. App launches, ordinary MCP clients and ACP audio keep their own paths.
 4. **Distinguish delivery from understanding.** A client acknowledgement confirms routing. The model may still produce an older answer first. After a revision, the host withholds intermediate text until the client finishes. This cannot guarantee that the final answer is correct. [Reproduce the two speech tests](https://github.com/Nexting-ai/open-skydive-bench/blob/main/Product/stream-turns.md).
 
 For another adapter, require an explicit way to identify the active conversation, append input, confirm its destination and cancel old work. If those capabilities are unavailable, use the existing interrupt-and-replace path. Reusing a process alone does not establish same-turn delivery.
 
+## Microphone changes
+
+Turning on echo cancellation can trigger an audio configuration notification. OpenSkydive checks microphone permission, the actual input device, the engine and the capture format. If they still match and capture is running, listening continues. Before the first audio is delivered, OpenSkydive can reconnect once to the same input.
+
+If the device changes, cannot be verified or access is revoked, listening stops. A genuine interruption after audio delivery also stops capture so two fragments of speech cannot become one command. Check the microphone in **Voice**, check what already happened on screen and start the mic again.
+
 ## Quick actions
 
-For managed Codex and Claude Code only, enable **Quick actions** in Voice before connecting. It defaults to off on launch. It requests lower reasoning effort where configured. This may trade accuracy for speed. Voice clips remain a separate option.
+Quick actions starts enabled for the built-in Codex and Claude Code voice connections. Change it in **Voice** before starting the microphone. The next mic session uses the new setting. It can request lower reasoning effort, which may affect accuracy. Voice clips remain a separate option. [Choose a temporary or resumed chat](session-link.md#in-the-floating-bar).
 
 When the microphone session has desktop access, a final visual request such as “click the search button” or “帮我点击右上角” can include an image of **the entire main display**, including unrelated windows and notifications. The selected provider may retain the image in chat history. A partial transcript can warm up local discovery or stop old input. It cannot authorize a new action. Local launch and local command routes run first. Other phrases and clients without the capability continue through the regular tool path. Revoke desktop access to keep talking without sharing images.
 
 The host and bridge verify the peer process, app executable, session owner, connection and foreground app. The bridge binds its focused window, uses the existing input lock and issues a single-use frame ID. Both adapters send text and an inline JPEG together. Before the first action a sustained, substantial change can replace the frame once via [Codex turn/steer](https://learn.chatgpt.com/docs/app-server), pinned to the running turn. This invalidates the old ticket. [Claude Code streaming input](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode) carries the initial image. Later images come back with tool results. Neither path assumes continuous video inference.
 
-For independent targets already visible together, the agent may send one call to `opensky_act`:
+For independent targets already visible together, the agent may send one call to `opensky_act`.
 
 ```json
 {"frame_id":"<current live frame>","action":"click","x":0.2,"y":0.6,
@@ -46,6 +52,27 @@ For independent targets already visible together, the agent may send one call to
 The optional list contains at most two more distinct points. Do not group text entry, menus, navigation, confirmations or steps that depend on an earlier result. All steps count against the same six-action limit. Each needs focus and a valid grant. Further clicks require a changed frame after the last input and an unchanged next target relative to the original observation. This visual check cannot establish semantic success. If the plan stops, inspect the result before proceeding. A partial plan cannot roll back input.
 
 New voice activity closes the local control socket before waiting for the remote interrupt. A sound may therefore stop input without submitting a new message. The bridge checks for disconnect even during execution. Changing apps, losing the bound window, manual takeover or expiration can stop the plan. No automatic retry.
+
+### Browser navigation
+
+For a page like 2048, focus the game and ask for several moves. With Quick actions on, exact commands such as “Press left arrow” and “Press page down” run locally after final dictation. A managed live voice connection with typing permission can send a short sequence in one `opensky_act` call. Use an unused frame ID and check how many inputs remain. Each key counts against the same six-input limit as clicks and typing.
+
+```json
+{"frame_id":"<current>","action":"navigate","keys":["left","down","right"]}
+```
+
+Only `left`, `right`, `up` and `down` can be combined. The agent chooses the sequence up front. The Mac checks the original browser window, page and focus before each arrow and waits for a fresh frame after each key. The next key does not require a model response. Ask for a single move when the next decision depends on the result. A key receipt only confirms dispatch. Check the resulting page before reporting success.
+
+Other browser keys must be sent one at a time with a fresh frame ID.
+
+| Key | Use |
+| --- | --- |
+| `page_up`, `page_down` | Scroll the focused page. |
+| `find` | Open Find with ⌘F. |
+| `address` | Focus the address bar with ⌘L. Use a separate `type` action for one HTTPS URL. |
+| `enter` | Confirm only that exact URL in the same verified address field. Form submission and arbitrary shortcuts are unsupported. |
+
+The Mac checks for Chrome, Safari, Edge, Brave or Firefox. Browser accessibility support varies. Focus the page outside text fields for arrows and scrolling. A missing focus or page identity, loss of access, new speech, manual input or a late frame can stop the sequence. Check the current screen before giving another instruction. The [2048 benchmark](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/headless-live-sessions/Product/browser-2048) uses an isolated headless browser. It measures browser input and game progress separately from the Mac’s native focus checks.
 
 ### One decision across a changing window
 
@@ -86,7 +113,7 @@ The floating bar checks the same bridge, microphone session, connection and per-
 
 ### Prepare for the next spoken request
 
-When you resume an existing Codex or Claude Code conversation with Quick actions, OpenSkydive looks up the local bridge as soon as the connection is ready and desktop control is enabled. This step reads connection metadata only. An idle listener waits for local socket events. The agent process and chat stay connected while each visual instruction uses a separate, short-lived input grant.
+With Quick actions, OpenSkydive can look up the local bridge in either a temporary or resumed chat once the client supports screen input, the connection is ready and desktop control is enabled. This step reads connection metadata only. An idle listener waits for local socket events. The agent process and chat stay connected while each visual instruction uses a separate, short-lived input grant.
 
 For instance, “Check the Daily report” can produce this single call.
 
