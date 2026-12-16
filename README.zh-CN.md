@@ -31,6 +31,8 @@ Support/build-app && open .build/OpenSkydive.app
 
 ## 接入你自己的 Agent
 
+**能改 Agent 源码时，优先用[内嵌模块](Runtime/README.md)。** 沿用自己的会话和模型。开口就准备画面，边听边预判，改口立即废弃旧决定。无需再启动或连接另一个 Agent。
+
 | 接入方式 | OpenSkydive 0.8.7 |
 | --- | --- |
 | 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |

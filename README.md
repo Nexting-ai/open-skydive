@@ -31,6 +31,8 @@ With desktop access, the agent and its model can see your entire main display an
 
 ## Bring your own agent
 
+**Building your own agent?** [Embed the TypeScript runtime](Runtime/README.md) in its event loop. Keep the existing model and session, prepare the view as speech starts, and cancel stale decisions on interruption. No separate agent client is required.
+
 | Connection | OpenSkydive 0.8.7 |
 | --- | --- |
 | Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
