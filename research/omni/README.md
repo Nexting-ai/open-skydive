@@ -1,6 +1,6 @@
 # OpenSkydive Omni
 
-[简体中文](README.zh-CN.md) · [Run on an H200](DEPLOY.md) · [Research report](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.md) · [Mac app](../../README.md)
+[简体中文](README.zh-CN.md) · [Run on an H200](DEPLOY.md) · [Research report](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.md) · [Mac app](https://github.com/Nexting-ai/open-skydive)
 
 **Can a model change its mind before it clicks?** This Python experiment sends speech and changing images into the same Qwen2.5-Omni Thinker. It can propose an action, revise it as more audio arrives and read back the result. The weights stay frozen.
 

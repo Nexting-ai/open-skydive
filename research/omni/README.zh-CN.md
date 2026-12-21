@@ -1,6 +1,6 @@
 # OpenSkydive Omni 推理内核
 
-[English](README.md) · [部署与运行](DEPLOY.zh-CN.md) · [实验报告](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.zh-CN.md) · [Mac 应用](../../README.zh-CN.md)
+[English](README.md) · [部署与运行](DEPLOY.zh-CN.md) · [实验报告](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.zh-CN.md) · [Mac 应用](https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md)
 
 **用户还在说话，模型能不能先准备动作，听到改口后再修改？** 这个 Python 实验把连续语音和变化的图像交给同一个 Qwen2.5-Omni 模型。模型可以多次修改动作建议，提交后再读取结果。实验保留原始模型权重，全程没有重训。
 

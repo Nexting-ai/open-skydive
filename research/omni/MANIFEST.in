@@ -1,0 +1,4 @@
+include README.zh-CN.md DEPLOY.md DEPLOY.zh-CN.md
+include examples/__init__.py examples/compare.py
+include setup/install.sh setup/requirements.lock setup/smoke.py setup/wheels.json
+recursive-include tests test_*.py
