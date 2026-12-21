@@ -12,7 +12,7 @@ OpenSkydive 负责收音、把语音转换成所选 Agent 能接收的格式，�
   <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="把封面换成雪山，标题居中，然后开始放映。">
 </p>
 
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a></p>
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a> · <a href="research/omni/README.zh-CN.md">推理内核</a></p>
 
 ## 快速开始
 
@@ -57,6 +57,17 @@ Support/build-app && open .build/OpenSkydive.app
 ## 与 OpenAI Skydive 对比
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 将连续的屏幕视频和语音直接交给模型。OpenSkydive 根据所选 Agent 的接口传递信息。只支持文字的客户端需要先听写，支持录音附件的模型也未必能边听边推理。
+
+## 说话时，模型能提前准备动作、随时改口吗？
+
+[Omni 推理内核](research/omni/README.zh-CN.md)接收每包 20 毫秒的音频和变化的图像，让开发者观察模型如何反复修正同一个动作。它独立于 Mac 应用运行。装有 Python 3.11 或以上版本即可**离线回放，不需要显卡**。
+
+```sh
+cd research/omni
+python3 -m openskydive_omni demo
+```
+
+在这段记录里，用户说“点左边，哎不对，改点右边”。模型先后提议 **6 → 7 → 6 → 7**，最后在虚拟键盘上按下 7。随后用户说“停止”，模型却又按了一次 7。示例同时展示独立停止保护如何拦下多出的按键。[查看完整实验和失败记录](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/README.zh-CN.md)。
 
 ## 架构与源码
 

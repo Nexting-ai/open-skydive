@@ -20,7 +20,7 @@ OpenSkydive 0.7.4 · Codex や Claude Code のローカルの会話を再開で�
 
 画面は8言語に対応し、中国語は簡体字と繁体字を選べます。「システム設定 → 一般 → 言語と地域 → アプリケーション」で言語を選び、OpenSkydive を開き直してください。
 
-[アーキテクチャとソースコードの構成（英語）](../../README.md#architecture)
+[アーキテクチャとソースコードの構成（英語）](../../README.md#architecture) · [Omni 推論エンジンとオフライン再生（英語）](../../research/omni/README.md)
 
 ## ソースからビルドする
 

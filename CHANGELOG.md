@@ -1,5 +1,9 @@
 # OpenSkydive releases
 
+## Unreleased
+
+- Add an independent [Qwen2.5-Omni experiment](research/omni/) with a Python streaming API, an offline correction replay, a virtual keypad and an independent stop detector. The macOS app and its agent connections are unchanged.
+
 ## 0.8.7
 
 - Stop pending desktop input when Codex reports an interruption, even after a background action has started. Clear the previous result when an action fails. Distinguish an issued input from a verified state change.

@@ -20,7 +20,7 @@ OpenSkydive 0.7.4 · Retome uma conversa local do Codex ou Claude Code ou conect
 
 O app oferece oito idiomas, incluindo chinês simplificado e tradicional. Escolha o idioma em **Ajustes do Sistema → Geral → Idioma e Região → Aplicativos** e reabra o OpenSkydive.
 
-[Arquitetura e organização do código-fonte (em inglês)](../../README.md#architecture)
+[Arquitetura e organização do código-fonte (em inglês)](../../README.md#architecture) · [Motor de inferência Omni e reprodução offline (em inglês)](../../research/omni/README.md)
 
 ## Compilar o aplicativo
 

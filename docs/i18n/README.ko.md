@@ -20,7 +20,7 @@ OpenSkydive 0.7.4 · Codex 또는 Claude Code의 로컬 대화를 이어 가거�
 
 앱은 중국어 간체와 번체를 포함해 8개 언어를 지원합니다. 시스템 설정 → 일반 → 언어 및 지역 → 응용 프로그램에서 언어를 선택하고 OpenSkydive를 다시 여세요.
 
-[아키텍처 및 소스 코드 구조(영어)](../../README.md#architecture)
+[아키텍처 및 소스 코드 구조(영어)](../../README.md#architecture) · [Omni 추론 엔진과 오프라인 재생 (영어)](../../research/omni/README.md)
 
 ## 소스에서 빌드하기
 

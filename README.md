@@ -12,7 +12,7 @@ OpenSkydive captures speech, passes it to the selected agent in a format it acce
   <img src="docs/floating-en.gif?v=voice-control" width="820" alt="Choose the mountains, center the title, and start the slideshow.">
 </p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a> · <a href="research/omni/">Omni research</a></p>
 
 ## Quick start
 
@@ -57,6 +57,17 @@ This experiment defaults to off. During an authorized voice session, a visual re
 ## OpenSkydive vs OpenAI Skydive
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) streams screen video and voice into its model. OpenSkydive adapts to each agent’s input and interruption capabilities. An agent that accepts text turns still needs a speech transcript. Attaching an audio clip does not give it continuous audio inference.
+
+## Can a model revise an action while you speak?
+
+The [Omni inference kernel](research/omni/) lets developers stream 20 ms of audio at a time, supply changing images and inspect the model's proposed actions. It runs separately from the Mac app. **Try the recorded correction without a GPU** using Python 3.11 or newer.
+
+```sh
+cd research/omni
+python3 -m openskydive_omni demo
+```
+
+In one recorded example, the model proposed **6 → 7 → 6 → 7** before committing 7 on a virtual keypad. On hearing “stop” it pressed 7 again. The demo shows that failure alongside a separate replay with a host stop detector. [Read the experiment and inspect the traces](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/omni-evidence/Omni).
 
 ## Architecture
 

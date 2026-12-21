@@ -20,7 +20,7 @@ OpenSkydive 0.7.4 · 可接續本機的 Codex 或 Claude Code 對話，也能透
 
 介面支援八種語言，中文可選繁體或簡體。在「系統設定 → 一般 → 語言與地區 → 應用程式」指定語言，然後重新開啟 OpenSkydive。
 
-[架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码)
+[架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码) · [Omni 推論核心與離線重播（簡體中文）](../../research/omni/README.zh-CN.md)
 
 ## 從原始碼建置
 

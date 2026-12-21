@@ -1,0 +1,380 @@
+[
+ {
+  "requirement": "accelerate==1.16.0",
+  "filename": "accelerate-1.16.0-py3-none-any.whl",
+  "sha256": "180885b6d7b05a19dc2dd6f722c5ce930f615e81e9e5f79d3ca910ddb9e6859e",
+  "bytes": 389390
+ },
+ {
+  "requirement": "annotated-doc==0.0.7",
+  "filename": "annotated_doc-0.0.7-py3-none-any.whl",
+  "sha256": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+  "bytes": 5286
+ },
+ {
+  "requirement": "annotated-types==0.8.0",
+  "filename": "annotated_types-0.8.0-py3-none-any.whl",
+  "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+  "bytes": 13427
+ },
+ {
+  "requirement": "anyio==4.16.0",
+  "filename": "anyio-4.16.0-py3-none-any.whl",
+  "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+  "bytes": 134521
+ },
+ {
+  "requirement": "click==8.5.1",
+  "filename": "click-8.5.1-py3-none-any.whl",
+  "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+  "bytes": 126163
+ },
+ {
+  "requirement": "cuda-bindings==12.9.4",
+  "filename": "cuda_bindings-12.9.4-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "c912a3d9e6b6651853eed8eed96d6800d69c08e94052c292fec3f282c5a817c9",
+  "bytes": 12210593
+ },
+ {
+  "requirement": "cuda-pathfinder==1.10.1",
+  "filename": "cuda_pathfinder-1.10.1-py3-none-any.whl",
+  "sha256": "54c5ae13b720864004609693c8db3f239e64ff16639a47a183ca85796e94605e",
+  "bytes": 65109
+ },
+ {
+  "requirement": "filelock==4.7.0",
+  "filename": "filelock-4.7.0-py3-none-any.whl",
+  "sha256": "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b",
+  "bytes": 250968
+ },
+ {
+  "requirement": "fsspec==2026.9.0",
+  "filename": "fsspec-2026.9.0-py3-none-any.whl",
+  "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+  "bytes": 221738
+ },
+ {
+  "requirement": "h11==0.16.0",
+  "filename": "h11-0.16.0-py3-none-any.whl",
+  "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+  "bytes": 37515
+ },
+ {
+  "requirement": "hf-xet==1.8.2",
+  "filename": "hf_xet-1.8.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "37ca99065226ae1795d51108603d3b7822e2f95b6e643aa10a10ab59d0704802",
+  "bytes": 4416444
+ },
+ {
+  "requirement": "httpcore2==2.18.1",
+  "filename": "httpcore2-2.18.1-py3-none-any.whl",
+  "sha256": "7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252",
+  "bytes": 87299
+ },
+ {
+  "requirement": "httpx2==2.18.1",
+  "filename": "httpx2-2.18.1-py3-none-any.whl",
+  "sha256": "72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372",
+  "bytes": 99428
+ },
+ {
+  "requirement": "huggingface-hub==2.8.0",
+  "filename": "huggingface_hub-2.8.0-py3-none-any.whl",
+  "sha256": "e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6",
+  "bytes": 874943
+ },
+ {
+  "requirement": "idna==3.22",
+  "filename": "idna-3.22-py3-none-any.whl",
+  "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+  "bytes": 70668
+ },
+ {
+  "requirement": "jinja2==3.1.6",
+  "filename": "jinja2-3.1.6-py3-none-any.whl",
+  "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+  "bytes": 134899
+ },
+ {
+  "requirement": "kernels==0.19.3",
+  "filename": "kernels-0.19.3-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "2f7c8ea597595aa531b93216e399b69fcb811e312a3643f25eb7fdd37e1bd5fd",
+  "bytes": 2672286
+ },
+ {
+  "requirement": "markdown-it-py==4.4.0",
+  "filename": "markdown_it_py-4.4.0-py3-none-any.whl",
+  "sha256": "54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad",
+  "bytes": 100181
+ },
+ {
+  "requirement": "markupsafe==3.0.4",
+  "filename": "markupsafe-3.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "6da83a088f8ef93b2d483a8232a4dbf4d69d3d8496b568a03c56becac43e1808",
+  "bytes": 22961
+ },
+ {
+  "requirement": "mdurl==0.1.2",
+  "filename": "mdurl-0.1.2-py3-none-any.whl",
+  "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+  "bytes": 9979
+ },
+ {
+  "requirement": "mpmath==1.3.0",
+  "filename": "mpmath-1.3.0-py3-none-any.whl",
+  "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+  "bytes": 536198
+ },
+ {
+  "requirement": "networkx==3.6.1",
+  "filename": "networkx-3.6.1-py3-none-any.whl",
+  "sha256": "d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762",
+  "bytes": 2068504
+ },
+ {
+  "requirement": "numpy==2.2.6",
+  "filename": "numpy-2.2.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+  "sha256": "ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e6dbbdf",
+  "bytes": 16821570
+ },
+ {
+  "requirement": "nvidia-cublas-cu12==12.8.4.1",
+  "filename": "nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+  "sha256": "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142",
+  "bytes": 594346921
+ },
+ {
+  "requirement": "nvidia-cuda-cupti-cu12==12.8.90",
+  "filename": "nvidia_cuda_cupti_cu12-12.8.90-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "ea0cb07ebda26bb9b29ba82cda34849e73c166c18162d3913575b0c9db9a6182",
+  "bytes": 10248621
+ },
+ {
+  "requirement": "nvidia-cuda-nvrtc-cu12==12.8.93",
+  "filename": "nvidia_cuda_nvrtc_cu12-12.8.93-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+  "sha256": "a7756528852ef889772a84c6cd89d41dfa74667e24cca16bb31f8f061e3e9994",
+  "bytes": 88040029
+ },
+ {
+  "requirement": "nvidia-cuda-runtime-cu12==12.8.90",
+  "filename": "nvidia_cuda_runtime_cu12-12.8.90-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "adade8dcbd0edf427b7204d480d6066d33902cab2a4707dcfc48a2d0fd44ab90",
+  "bytes": 954765
+ },
+ {
+  "requirement": "nvidia-cudnn-cu12==9.10.2.21",
+  "filename": "nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_x86_64.whl",
+  "sha256": "949452be657fa16687d0930933f032835951ef0892b37d2d53824d1a84dc97a8",
+  "bytes": 706758467
+ },
+ {
+  "requirement": "nvidia-cufft-cu12==11.3.3.83",
+  "filename": "nvidia_cufft_cu12-11.3.3.83-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "4d2dd21ec0b88cf61b62e6b43564355e5222e4a3fb394cac0db101f2dd0d4f74",
+  "bytes": 193118695
+ },
+ {
+  "requirement": "nvidia-cufile-cu12==1.13.1.3",
+  "filename": "nvidia_cufile_cu12-1.13.1.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "1d069003be650e131b21c932ec3d8969c1715379251f8d23a1860554b1cb24fc",
+  "bytes": 1197834
+ },
+ {
+  "requirement": "nvidia-curand-cu12==10.3.9.90",
+  "filename": "nvidia_curand_cu12-10.3.9.90-py3-none-manylinux_2_27_x86_64.whl",
+  "sha256": "b32331d4f4df5d6eefa0554c565b626c7216f87a06a4f56fab27c3b68a830ec9",
+  "bytes": 63619976
+ },
+ {
+  "requirement": "nvidia-cusolver-cu12==11.7.3.90",
+  "filename": "nvidia_cusolver_cu12-11.7.3.90-py3-none-manylinux_2_27_x86_64.whl",
+  "sha256": "4376c11ad263152bd50ea295c05370360776f8c3427b30991df774f9fb26c450",
+  "bytes": 267506905
+ },
+ {
+  "requirement": "nvidia-cusparse-cu12==12.5.8.93",
+  "filename": "nvidia_cusparse_cu12-12.5.8.93-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "1ec05d76bbbd8b61b06a80e1eaf8cf4959c3d4ce8e711b65ebd0443bb0ebb13b",
+  "bytes": 288216466
+ },
+ {
+  "requirement": "nvidia-cusparselt-cu12==0.7.1",
+  "filename": "nvidia_cusparselt_cu12-0.7.1-py3-none-manylinux2014_x86_64.whl",
+  "sha256": "f1bb701d6b930d5a7cea44c19ceb973311500847f81b634d802b7b539dc55623",
+  "bytes": 287193691
+ },
+ {
+  "requirement": "nvidia-nccl-cu12==2.27.5",
+  "filename": "nvidia_nccl_cu12-2.27.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "ad730cf15cb5d25fe849c6e6ca9eb5b76db16a80f13f425ac68d8e2e55624457",
+  "bytes": 322348229
+ },
+ {
+  "requirement": "nvidia-nvjitlink-cu12==12.8.93",
+  "filename": "nvidia_nvjitlink_cu12-12.8.93-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+  "sha256": "81ff63371a7ebd6e6451970684f916be2eab07321b73c9d244dc2b4da7f73b88",
+  "bytes": 39254836
+ },
+ {
+  "requirement": "nvidia-nvshmem-cu12==3.4.5",
+  "filename": "nvidia_nvshmem_cu12-3.4.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "042f2500f24c021db8a06c5eec2539027d57460e1c1a762055a6554f72c369bd",
+  "bytes": 139103095
+ },
+ {
+  "requirement": "nvidia-nvtx-cu12==12.8.90",
+  "filename": "nvidia_nvtx_cu12-12.8.90-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "5b17e2001cc0d751a5bc2c6ec6d26ad95913324a4adb86788c944f8ce9ba441f",
+  "bytes": 89954
+ },
+ {
+  "requirement": "packaging==26.4",
+  "filename": "packaging-26.4-py3-none-any.whl",
+  "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+  "bytes": 140049
+ },
+ {
+  "requirement": "pillow==13.0.0",
+  "filename": "pillow-13.0.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c",
+  "bytes": 7140667
+ },
+ {
+  "requirement": "psutil==7.2.2",
+  "filename": "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
+  "bytes": 155560
+ },
+ {
+  "requirement": "pydantic==2.14.4",
+  "filename": "pydantic-2.14.4-py3-none-any.whl",
+  "sha256": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc",
+  "bytes": 494865
+ },
+ {
+  "requirement": "pydantic-core==2.50.5",
+  "filename": "pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "488319076ec92908b91fc6265ce761f1d78748f69f85518564fd16bf333e1b70",
+  "bytes": 2257712
+ },
+ {
+  "requirement": "pygments==2.21.0",
+  "filename": "pygments-2.21.0-py3-none-any.whl",
+  "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+  "bytes": 1250147
+ },
+ {
+  "requirement": "pyyaml==6.0.5",
+  "filename": "pyyaml-6.0.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "de71486f7196b2a0300b1df9688baefd98f4795ef18d9b67d0b284a62bec6fae",
+  "bytes": 828790
+ },
+ {
+  "requirement": "regex==2026.12.19",
+  "filename": "regex-2026.12.19-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "0a1e11c5934adc7b08bc5c7f7fe18066e9d8a18df1a233ac8b2a1a327556d7f7",
+  "bytes": 820942
+ },
+ {
+  "requirement": "rich==15.0.0",
+  "filename": "rich-15.0.0-py3-none-any.whl",
+  "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+  "bytes": 310654
+ },
+ {
+  "requirement": "safetensors==0.8.0",
+  "filename": "safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+  "sha256": "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774",
+  "bytes": 516040
+ },
+ {
+  "requirement": "shellingham==1.5.4",
+  "filename": "shellingham-1.5.4-py2.py3-none-any.whl",
+  "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+  "bytes": 9755
+ },
+ {
+  "requirement": "sherpa-onnx==2.0.4",
+  "filename": "sherpa_onnx-2.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+  "sha256": "7f7c2a8ba13506d3a0ac149939b5da541857c165d5df0c501db80d997df96a0f",
+  "bytes": 5154364
+ },
+ {
+  "requirement": "sherpa-onnx-core==2.0.4",
+  "filename": "sherpa_onnx_core-2.0.4-py3-none-manylinux2014_x86_64.whl",
+  "sha256": "085a997fd0d12f1b0dcc98c72dfeed8127be31d88399fb28122c524cb4585698",
+  "bytes": 11797675
+ },
+ {
+  "requirement": "sympy==1.14.0",
+  "filename": "sympy-1.14.0-py3-none-any.whl",
+  "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+  "bytes": 6299353
+ },
+ {
+  "requirement": "tokenizers==0.23.3",
+  "filename": "tokenizers-0.23.3-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+  "sha256": "376851d22bcf9d650a5c3090bb83e6cf9e895fbf0595369fa4cd43c1f69b5f87",
+  "bytes": 3396193
+ },
+ {
+  "requirement": "tomlkit==0.15.3",
+  "filename": "tomlkit-0.15.3-py3-none-any.whl",
+  "sha256": "a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1",
+  "bytes": 55467
+ },
+ {
+  "requirement": "torch==2.10.0",
+  "filename": "torch-2.10.0-3-cp311-cp311-manylinux_2_28_x86_64.whl",
+  "sha256": "ac5bdcbb074384c66fa160c15b1ead77839e3fe7ed117d667249afce0acabfac",
+  "bytes": 915518691
+ },
+ {
+  "requirement": "torchvision==0.25.0",
+  "filename": "torchvision-0.25.0-cp311-cp311-manylinux_2_28_x86_64.whl",
+  "sha256": "153c0d2cbc34b7cf2da19d73450f24ba36d2b75ec9211b9962b5022fb9e4ecee",
+  "bytes": 8070752
+ },
+ {
+  "requirement": "tqdm==4.70.2",
+  "filename": "tqdm-4.70.2-py3-none-any.whl",
+  "sha256": "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e",
+  "bytes": 80326
+ },
+ {
+  "requirement": "transformers==5.27.1",
+  "filename": "transformers-5.27.1-py3-none-any.whl",
+  "sha256": "fa82934c056b7cbec8f5db14b2a9ed6ea80ca9e61594f35e434ce208ed5f3ca8",
+  "bytes": 14024846
+ },
+ {
+  "requirement": "triton==3.6.0",
+  "filename": "triton-3.6.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+  "sha256": "e8e323d608e3a9bfcc2d9efcc90ceefb764a82b99dea12a86d643c72539ad5d3",
+  "bytes": 188214640
+ },
+ {
+  "requirement": "truststore==0.10.5",
+  "filename": "truststore-0.10.5-py3-none-any.whl",
+  "sha256": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",
+  "bytes": 19017
+ },
+ {
+  "requirement": "typer==0.29.5",
+  "filename": "typer-0.29.5-py3-none-any.whl",
+  "sha256": "4faa8363dddaf3637e17aa3c172ae6d8e036da07cf8956d405e9acaff78d737b",
+  "bytes": 124255
+ },
+ {
+  "requirement": "typing-extensions==4.16.0",
+  "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+  "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+  "bytes": 45571
+ },
+ {
+  "requirement": "typing-inspection==0.4.5",
+  "filename": "typing_inspection-0.4.5-py3-none-any.whl",
+  "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+  "bytes": 14874
+ }
+]

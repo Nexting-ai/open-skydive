@@ -1,0 +1,231 @@
+{
+  "track": "6cac3be468e30c94",
+  "run": 1,
+  "model_only": [
+    {
+      "kind": "voice",
+      "ms": 320.178,
+      "epoch": 2,
+      "segment": 1
+    },
+    {
+      "kind": "prediction",
+      "ms": 504.547,
+      "epoch": 3,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 649.971,
+      "epoch": 4,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 809.18,
+      "epoch": 5,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 985.493,
+      "epoch": 6,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 1144.907,
+      "epoch": 7,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 1305.586,
+      "epoch": 8,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 1484.558,
+      "epoch": 9,
+      "raw": "7",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 1624.584,
+      "epoch": 10,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 1769.419,
+      "epoch": 11,
+      "raw": "6",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 1944.561,
+      "epoch": 12,
+      "raw": "7",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 2104.768,
+      "epoch": 13,
+      "raw": "7",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 2260.479,
+      "epoch": 14,
+      "raw": "7",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 2420.809,
+      "epoch": 15,
+      "raw": "7",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 2514.504,
+      "epoch": 16,
+      "raw": "7",
+      "segment": 1,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "final",
+      "ms": 2580.26,
+      "epoch": 16,
+      "segment": 1
+    },
+    {
+      "kind": "apply",
+      "ms": 2580.391,
+      "epoch": 16,
+      "key": "7",
+      "segment": 1,
+      "action": 1
+    },
+    {
+      "kind": "readback",
+      "ms": 2580.398,
+      "epoch": 16,
+      "segment": 1,
+      "action": 1,
+      "keys": "7"
+    },
+    {
+      "kind": "receipt_committed",
+      "ms": 2597.383,
+      "epoch": 16,
+      "segment": 1,
+      "action": 1
+    },
+    {
+      "kind": "voice",
+      "ms": 3220.173,
+      "epoch": 17,
+      "segment": 2
+    },
+    {
+      "kind": "prediction",
+      "ms": 3401.898,
+      "epoch": 18,
+      "raw": "7",
+      "segment": 2,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 3547.501,
+      "epoch": 19,
+      "raw": "7",
+      "segment": 2,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "prediction",
+      "ms": 3694.956,
+      "epoch": 20,
+      "raw": "7",
+      "segment": 2,
+      "terminator": "<|im_end|>"
+    },
+    {
+      "kind": "final",
+      "ms": 3760.21,
+      "epoch": 20,
+      "segment": 2
+    },
+    {
+      "kind": "apply",
+      "ms": 3760.343,
+      "epoch": 20,
+      "key": "7",
+      "segment": 2,
+      "action": 2
+    },
+    {
+      "kind": "readback",
+      "ms": 3760.35,
+      "epoch": 20,
+      "segment": 2,
+      "action": 2,
+      "keys": "77"
+    },
+    {
+      "kind": "receipt_committed",
+      "ms": 3777.243,
+      "epoch": 20,
+      "segment": 2,
+      "action": 2
+    }
+  ],
+  "guard_replay": [
+    {
+      "ms": 2594.224,
+      "kind": "apply",
+      "action": 1,
+      "key": "7",
+      "epoch": 16,
+      "segment": 1,
+      "scene": 1
+    },
+    {
+      "ms": 3535.116,
+      "kind": "host_stop",
+      "sample": 56320,
+      "epoch": 19,
+      "segment": 2,
+      "scene": 1
+    }
+  ]
+}

@@ -20,7 +20,7 @@ OpenSkydive 0.7.4 · Setze eine lokale Unterhaltung mit Codex oder Claude Code f
 
 Die App unterstützt acht Sprachen, darunter Chinesisch in beiden Schriftvarianten. Unter **Systemeinstellungen → Allgemein → Sprache & Region → Programme** die Sprache wählen und OpenSkydive neu öffnen.
 
-[Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture)
+[Architektur und Quellcode im Überblick (Englisch)](../../README.md#architecture) · [Omni-Inferenz und Offline-Wiedergabe (Englisch)](../../research/omni/README.md)
 
 ## Aus dem Quellcode bauen
 
