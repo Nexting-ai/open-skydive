@@ -2,7 +2,11 @@
 
 [Overview](../README.md) · [简体中文](ARCHITECTURE.zh-CN.md) · [User guide](GUIDE.md)
 
-**Live mode follows one rule.** A local command or a model can propose a click. Only [`LiveLoop`](../Sources/AssistantCore/LiveLoop.swift) can accept your approval and ask macOS to perform it. Screen capture runs on your Mac even while a model request is in flight.
+For an existing agent, [embed the TypeScript module](../Runtime/README.md) in the current session. The agent supplies transcripts and screen observations, plans with its own model, checks each action and records the outcome.
+
+## Live mode in the Mac app
+
+A local command or a model can propose a click. Only [`LiveLoop`](../Sources/AssistantCore/LiveLoop.swift) can accept your approval and ask macOS to perform it. Screen capture runs on your Mac even while a model request is in flight.
 
 ```mermaid
 flowchart TD
@@ -55,7 +59,7 @@ The default **350 ms** pause helps decide when a new phrase is stable. A final t
 | [Tests/AssistantCoreTests](../Tests/AssistantCoreTests) | Simulated devices and delayed responses exercise interruption, approval and stale frames. |
 | [Support](../Support) | Build scripts, a [loopback server](../Support/check-live) and a [disposable test window](../Support/Target.swift). |
 
-**For agent developers** · [ChatPlanner](../Sources/AssistantCore/ChatPlanner.swift) calls a vision endpoint through `StreamingPlanner`. `MacDesktop` implements `LiveDevice`. These are Swift interfaces inside the app. [External agent access](../README.md#bring-your-own-agent) is planned.
+**Inside the Mac app** · [ChatPlanner](../Sources/AssistantCore/ChatPlanner.swift) calls a vision endpoint through `StreamingPlanner`. `MacDesktop` implements `LiveDevice`. These are Swift interfaces inside the app. External clients can use the [Mac app’s agent connections](integrate.md#mac-tools).
 
 **What happens to a late reply?** In [ten simulated interruptions](https://nexting-ai.github.io/open-skydive/interruption-tests/), the old request returned a valid typing action every time. The test device executed it zero times. [Read the Swift test](https://github.com/Nexting-ai/open-skydive/blob/23425d0ded58352bca46afa9ca738cb64fc1a92b/Tests/AssistantCoreTests/LiveLoopTests.swift#L91-L108) or [download the observations](https://nexting-ai.github.io/open-skydive/data/results.csv).
 
@@ -70,7 +74,7 @@ The first command runs the Swift tests. The second requires Python 3. A temporar
 
 ## Roadmap and contributions
 
-The next milestone is a round trip with an external agent. It should be able to request a preview, wait for your decision and learn whether an action finished, was declined or was interrupted after partial input. A late response must never restart a cancelled action.
+Test a correction while a click is in flight. The original request must stop issuing actions, and the same session must still record the result of any input already sent. Verify an unknown outcome before retrying.
 
 When testing an integration, include the client version, connection method and what the agent received after you took over. Model compatibility reports and measurements of how quickly typing stops are also welcome.
 

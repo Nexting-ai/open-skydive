@@ -1,8 +1,14 @@
 # OpenSkydive releases
 
-## Unreleased
+## 0.9.0
 
-- Add an independent [Qwen2.5-Omni experiment](research/omni/) with a Python streaming API, an offline correction replay, a virtual keypad and an independent stop detector. The macOS app and its agent connections are unchanged.
+- Embed voice corrections, changing screen observations and late action receipts into an existing session with the [TypeScript runtime](Runtime/README.md). Try it with Node 22.18+ without desktop access.
+- [Connect your own agent](docs/integrate.md) with a working Python MCP client. Verify an offline note and stop the session before granting desktop access.
+- Separate Skydive’s visual reaction test, task completion and voice interruption in the [benchmark report](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive).
+- Add an independent [Qwen2.5-Omni experiment](research/omni/) with a Python streaming API, an offline correction replay, a virtual keypad and an independent stop detector.
+- Direct Realtime can now follow changing click targets in a single session. The optional click-only grant ends at 120 seconds or 480 clicks. The normal six-input grant and external agent permissions stay unchanged.
+- Send the newest changed frame while the model is working, interrupt pending input at local speech onset, and correlate each spoken turn before requesting a reply. Sharing at the higher active cadence can increase bandwidth and charges.
+- Export an experimental SwiftPM product, AssistantCore. The [headless probe](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/direct-realtime) imports it from a separate repository.
 
 ## 0.8.7
 

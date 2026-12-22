@@ -48,14 +48,23 @@ import Testing
         }
     }
 
-    @Test func speechUsesOnlyVerifiedModelOnResumedThread() throws {
+    @Test(arguments: [true, false])
+    func speechUsesOnlyVerifiedModelOnResumedAndTemporaryThread(_ resumeExisting: Bool) throws {
         for mode in ["audio", "unsupported", "other", "error", "default", "quick", "quick-other", "quick-high", "quick-error"] {
             let selected = UUID()
             let quick = mode.hasPrefix("quick")
             let codec = CodexVoice(directory: "/fixture", executable: executable, owner: owner,
-                                   resumeID: selected, requestAudio: !quick && mode != "default", quick: quick)
+                                   resumeID: resumeExisting ? selected : nil, requestAudio: !quick && mode != "default", quick: quick)
             let config = try outbound(reply(codec, codec.start()), "config/read")
-            let resume = try outbound(reply(codec, config, ["config": Object()]), "thread/resume")
+            let method = resumeExisting ? "thread/resume" : "thread/start"
+            let resume = try outbound(reply(codec, config, ["config": Object()]), method)
+            let options = try #require(resume["params"] as? Object)
+            if resumeExisting {
+                #expect(options["threadId"] as? String == selected.uuidString.lowercased())
+                #expect(options["ephemeral"] == nil)
+            } else {
+                #expect(options["threadId"] == nil && options["ephemeral"] as? Bool == true)
+            }
             let paramsJSON = try JSONSerialization.data(withJSONObject: resume)
             #expect(String(decoding: paramsJSON, as: UTF8.self).contains("--rulers") == quick)
             let thread: Object = ["id": selected.uuidString, "status": ["type": "idle"]]

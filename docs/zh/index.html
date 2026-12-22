@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenSkydive · 可随时打断的 Mac 桌面助手</title>
-<meta name="description" content="开源的 Swift 桌面助手原型，支持语音和键盘操作。在虚拟桌面试用，查看本地 OCR 数据，复测中途中断。">
+<title>OpenSkydive · 给现有 Agent 加上语音和电脑操作</title>
+<meta name="description" content="用开源 TypeScript 模块给现有 Agent 加上语音、看屏和电脑操作，沿用原模型和会话。也可以试用独立 Mac 应用。">
 <link rel="canonical" href="https://nexting-ai.github.io/open-skydive/zh/">
 <link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/">
 <link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/">
 <link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/">
-<meta property="og:title" content="OpenSkydive · 可随时打断的 Mac 桌面助手">
+<meta property="og:title" content="OpenSkydive · 给现有 Agent 加上语音和电脑操作">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nexting-ai.github.io/open-skydive/zh/">
-<meta property="og:description" content="开源的 Swift 桌面助手原型，支持语音和键盘操作。在虚拟桌面试用，查看本地 OCR 数据，复测中途中断。">
+<meta property="og:description" content="用开源 TypeScript 模块给现有 Agent 加上语音、看屏和电脑操作，沿用原模型和会话。也可以试用独立 Mac 应用。">
 <meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
 <link rel="icon" href="../openskydive.png">
 <link rel="stylesheet" href="../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "url": "https://nexting-ai.github.io/open-skydive/zh/", "name": "OpenSkydive · 可随时打断的 Mac 桌面助手", "inLanguage": "zh-Hans", "description": "开源的 Swift 桌面助手原型，支持语音和键盘操作。在虚拟桌面试用，查看本地 OCR 数据，复测中途中断。"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "url": "https://nexting-ai.github.io/open-skydive/zh/", "name": "OpenSkydive · 给现有 Agent 加上语音和电脑操作", "inLanguage": "zh-Hans", "description": "用开源 TypeScript 模块给现有 Agent 加上语音、看屏和电脑操作，沿用原模型和会话。也可以试用独立 Mac 应用。"}</script>
 </head>
 <body>
 <nav><a class="brand" href="./"><img width="33" height="33" src="../openskydive.png" alt="">OpenSkydive</a>
@@ -25,10 +25,10 @@
 <a href="../" hreflang="en">English</a>
 <a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><section class="hero">
-<div><span class="tag">macOS 14+　 /　 Swift 6　 /　 MIT</span>
+<div><span class="tag">TypeScript　 /　 Swift　 /　 MIT</span>
 <h1>OpenSkydive</h1>
-<p>可随时打断的开源 Mac 桌面助手。用语音或键盘让它指向按钮、预览点击，或者在打字中途换个主意。</p>
-<div class="buttons"><a class="primary" href="#start">试用演练 ↓</a><a href="interruption-tests/">阅读实验 →</a></div></div>
+<p>给你的 Agent 加上实时语音、看屏和电脑操作。用户可以在原对话里随时改口，Agent 沿用原来的模型和权限规则。</p>
+<div class="buttons"><a class="primary" href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.0/Runtime/README.md">嵌入你的 Agent ↗</a><a href="#start">试用 Mac 应用 ↓</a></div></div>
 <img src="../flight.svg" width="620" height="440" alt="">
 </section>
 <section id="notes"><h2>工程笔记</h2>
@@ -39,7 +39,7 @@
 <a class="item" href="skydive-alternatives/"><span class="tag">项目对比</span><div><h3>Mac 上有哪些 OpenAI Skydive 开源替代方案？</h3><p>从任务、审核方式和平台选择三个开源桌面项目，区分两个都叫 OpenSkydive 的仓库。</p></div><b aria-hidden="true">↗</b></a></section>
 <section id="start"><div><span class="tag">快速开始</span>
 <h2>打断正在输入的便签</h2>
-<p>准备 Git 和 macOS SDK，用以下命令构建 Swift 原型。键盘演练在虚拟桌面上运行，无需账号、API 密钥或录屏权限。</p>
+<p>在 macOS 14 或更高版本上，使用 Git、Swift 6 和 macOS SDK 构建应用。键盘演练在虚拟桌面上运行，无需账号、API 密钥或录屏权限。</p>
 <pre><code>git clone https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app

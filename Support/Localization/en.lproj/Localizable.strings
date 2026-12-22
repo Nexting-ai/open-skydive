@@ -528,5 +528,15 @@
 "Codex · Separate task" = "Codex · Separate task";
 "New task for each step" = "New task for each step";
 "Quick actions for Codex and Claude Code (experimental)" = "Quick actions for Codex and Claude Code (experimental)";
-"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy.";
 "Input sent. Result not verified." = "Input sent. Result not verified.";
+"With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input.";
+"Temporary chat" = "Temporary chat";
+"A temporary chat starts without your chat history and ends when you turn off the mic." = "A temporary chat starts without your chat history and ends when you turn off the mic.";
+"Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy.";
+"A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling.";
+"Screen, clicks, typing and navigation keys until mic is off" = "Screen, clicks, typing and navigation keys until mic is off";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "Continuous clicks ended. Only clicks are allowed for up to 120 s.";
+"Continuous clicks require a bound app and automatic Realtime control." = "Continuous clicks require a bound app and automatic Realtime control.";
+"Continuous clicks only · 120 s or %@ clicks" = "Continuous clicks only · 120 s or %@ clicks";
+"Allow returning to changed targets. No typing. Stop with Esc." = "Allow returning to changed targets. No typing. Stop with Esc.";
+"Clicks only · %@ left" = "Clicks only · %@ left";

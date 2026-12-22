@@ -1,131 +1,91 @@
 <h1 align="center"><img src="docs/openskydive.png" width="36" height="36" align="middle" alt=""> OpenSkydive</h1>
 
-<p align="center"><strong>Bring Skydive to Any AI Agent.</strong></p>
-
 <p align="center"><sub><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive is an open-source **voice and computer-use harness for the agent you already use**. Our goal is to make controlling a Mac with any agent feel as natural as talking to Skydive. Pick a [Codex or Claude Code conversation](docs/session-link.md), speak, and change direction while it works. [Connect another agent](docs/agent.md) through MCP or ACP.
+**Give your agent a voice and a way to operate your Mac.** Pick an existing Codex or Claude Code conversation, or connect your own agent. Speak while it works, correct a request, or take control back. Your agent keeps its model and conversation. OpenSkydive handles the microphone, screen access and input.
 
-OpenSkydive captures speech, passes it to the selected agent in a format it accepts, and handles screen access and input on the Mac. Your agent keeps its conversation and does the reasoning. No second language model is required.
+[Embed in your agent](#bring-your-own-agent) · [Run on a Mac](#quick-start) · [Self-host the research kernel](#inference-research) · [Compare with Skydive](#blue-square-click-test)
 
 <p align="center">
-  <img src="docs/floating-en.gif?v=voice-control" width="820" alt="Choose the mountains, center the title, and start the slideshow.">
+  <img src="docs/floating-en.gif?v=voice-control" width="820" alt="A spoken request changes the slide cover to mountains, centers the title and starts the slideshow.">
+  <br><sub>One command, three clicks. A Mac test app, synthesized speech and a rule-based ACP client. <a href="docs/voice-demo.md">How the demo works</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control">Video</a></sub>
 </p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="#architecture">Architecture</a> · <a href="#blue-square-click-test">Speed comparison</a> · <a href="research/omni/">Omni research</a></p>
-
-## Quick start
-
-Requires macOS 14+, Swift 6 and the macOS SDK.
-
-```bash
-git clone https://github.com/Nexting-ai/open-skydive.git &&
-cd open-skydive &&
-Support/build-app && open .build/OpenSkydive.app
-```
-
-1. On the floating bar, click **Choose agent or session** → **New chat** beside Codex or Claude Code.
-2. Tap the mic and say **“Open my browser.”** OpenSkydive sends commands when you pause. Say **“Stop”** to finish.
-
-With the mic on, the agent and its model can see your entire main display and control the active app. Click [**Revoke**](docs/session-link.md#in-the-floating-bar) to keep talking without desktop control.
+[Skydive](https://openai.com/index/meet-skydive/) is our reference for how it should feel to work together. Its model receives live desktop video and audio while acting. The built-in Mac adapters use dictation and tool images. If you build your own agent, you can also receive live media. What the model understands while you speak depends on its inference backend.
 
 ## Bring your own agent
 
-| Connection | OpenSkydive 0.8.7 |
+**If you own the agent loop**, start with this [TypeScript example](Runtime/example.ts). It runs on Node.js 22.18+ with no packages, account or desktop access.
+
+```sh
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive
+node --experimental-strip-types Runtime/example.ts
+```
+
+You should see `Blue cancelled. Green draft reused. Receipt: applied 1: Green`. The example uses simulated speech transcripts, a planner and a virtual device. Replace those three pieces with your own. A partial instruction can prepare a draft. After the final transcript, the host rechecks permissions and the target before acting. A late receipt still belongs to the original action.
+
+[Embed step by step](docs/integrate.md) · [Runtime API](Runtime/README.md) · [SwiftPM AssistantCore](Package.swift)
+
+**If your agent already supports MCP**, use the Mac tools below. Run this from the checkout on a Mac with Python 3. It connects a [small Python client](examples/mcp_demo.py) to the actual MCP server, writes `Sky42` to a virtual note, verifies it and stops. It needs no model, account or desktop permission.
+
+```sh
+swift build --product OpenSkydive
+python3 examples/mcp_demo.py "$(swift build --show-bin-path)/OpenSkydive"
+```
+
+Look for `Offline note verified: Sky42` and `opensky_stop stopped`. Then [generate your MCP configuration and connect your tool loop](docs/integrate.md).
+
+| What you want | What to implement |
 | --- | --- |
-| Local voice or keyboard | On-device speech and OCR. Preview a target or approve one click or text entry. |
-| Your vision model | [Configure a Chat Completions endpoint](docs/GUIDE.md#connect-a-vision-model). Approve each screenshot separately. |
-| Codex and Claude Code | [Start or resume a chat](docs/session-link.md#in-the-floating-bar). [Click and type by voice](docs/session-link.md#local-actions). |
-| Other agents | [Local MCP tools and ACP voice setup](docs/agent.md). Screen sharing and input require separate consent. |
+| Let your agent see and act | [MCP over stdio](docs/integrate.md#3-use-a-real-window). Observe, act with a single-use frame ID, observe again to check the result, then stop. |
+| Dictate into a specific chat | [Voice notifications](docs/agent.md#给自己的客户端增加语音直连). Bind one chat and handle new instructions, interruptions and stop events. Ordinary tool calls alone do not deliver speech. |
+| Feed a streaming backend | [ACP live audio and MCP previews](docs/live-agent.md). Opt in to mic audio and separately authorize JPEG previews. A preview gives no permission to click. |
 
-**What reaches the agent?** Local dictation sends text by default. With explicit opt-in, a compatible Codex model can receive a recording of each utterance. A custom ACP agent that implements the live extension can receive streaming audio and, with separate permission, screen previews. Claude Code currently gets the transcript and tool images. [Media formats, privacy and integration](docs/live-agent.md).
+## Quick start
 
-**How fast is it?** In our [headless test with real sessions](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results), supported local commands hit a virtual target in about 620 ms after speech ended. Asking the model to interpret the board took seconds. Those timings cover different paths. [See the 170 ms goal, false starts and visual reaction tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency).
+For the standalone Mac app, build locally on **macOS 14+** with Swift 6 and the macOS SDK. Use an installed, signed-in Codex or Claude Code client for the steps below. No GPU server or second model is required. Already cloned the repo? Start at `Support/build-app`.
 
-**Try quick actions.** In Voice, enable **Quick actions for Codex and Claude Code** before connecting. Say “Check the checkboxes Daily, Weekly and Monthly.” When the app exposes those controls, the agent can name them once. OpenSkydive skips checked boxes, finds each remaining control again after a reorder and verifies the result. It can also follow a distinct moving icon for a specified number of clicks.
+```sh
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive
+Support/build-app
+open .build/OpenSkydive.app
+```
 
-**Change your mind while the agent is working.** With Quick actions on, resume a Codex or Claude Code chat on macOS 26+ with on-device transcription. Say “Select Daily news,” then “Add Weather,” then “Actually, replace Weather with Movies.” You can keep talking while the agent answers. OpenSkydive stops the old desktop operation and sends finalized speech in order to the selected chat. The agent decides what to keep. These updates are text. One connection can include multiple model responses. [How it works](docs/live-agent.md#changing-a-request-in-progress) · [Speech tests, including failures](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/stream-results).
+1. Click **Choose agent or session** on the floating bar. Pick an idle conversation or a temporary **New chat**. Finish ongoing work in the original client first.
+2. Start the mic. Try **“Open my browser.”** That shortcut runs locally. To check the agent connection, ask it to read the title of a harmless test document and check its reply.
+3. Click **Revoke** to keep talking without desktop control. Say **“Stop”** or turn off the mic to end the session. A stop cannot undo input already sent.
 
-**Correct a name in the same breath.** With 日报 and 月报 already indexed, say “勾选日报，不对，改成月报” (check Daily, actually change it to Monthly). If the correction arrives before the first command is committed, only Monthly should be checked. If the first click has already happened, stopping cannot undo it. [Replay the speech tests and see the misses](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/voice-revisions).
+**Before you start the mic**, hide sensitive windows and notifications. The agent and its provider may receive the **entire main display** and control the foreground app. Follow the macOS prompts for missing permissions. Nearby speech can trigger commands. [Permissions and troubleshooting](docs/GUIDE.md) · [Session identity and privacy](docs/session-link.md)
 
-**Interrupt a group of changes.** Speaking again stops further input. Changes already made can remain. For a background checkbox request, the bar waits for a verified outcome before showing the agent’s final answer. [See the cancellation and failure tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/verified-plan).
+## Architecture
 
-**Try several requests in the same window.** With Quick actions enabled, resume a Codex or Claude Code chat. Say “Check the checkbox Daily report.” After it finishes, say “Check the Weekly report and the Monthly report.” The first tool call can index related checkboxes for 45 seconds. Name up to five indexed options to check or uncheck together. When every name matches uniquely, the Mac verifies each control and its state locally, skipping another model call. This requires final on-device dictation on macOS 26+, accessible controls and an active desktop grant. [Four-request benchmark and failures](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results).
+The Mac checks the active session, target and focus before sending input. General requests go to your agent. On macOS 26+ with on-device dictation, [Quick actions](docs/live-agent.md#quick-actions) can reuse controls the agent identified. This option starts enabled. You can change it under **Voice** before turning on the mic. With two known checkboxes, try **“勾选日报，不对，改成月报”** (“Daily… actually, Monthly”). When the correction arrives before dispatch, only Monthly should be checked. [See the successful and misheard commands](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/voice-revisions).
 
-This experiment defaults to off. During an authorized voice session, a visual request may send the entire main display and visible control labels and states to the selected agent. Lower reasoning effort may reduce accuracy. [Scope and interruption](docs/live-agent.md#quick-actions) · [Background tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies).
+Claude Code gets text and tool images. On macOS 26+, supported Codex models can also receive a matching audio clip per turn. [Input formats](docs/live-agent.md) · [Code map and tests](docs/ARCHITECTURE.md) · [Direct model configuration](docs/GUIDE.md#connect-a-vision-model)
 
-## OpenSkydive vs OpenAI Skydive
+For a separate [direct Realtime session](docs/continuous-control.md), the Mac can send audio and sampled frames to a compatible service. This path has its own permissions and provider costs. It does not resume your agent’s chat.
 
-[OpenAI Skydive](https://openai.com/index/meet-skydive/) streams screen video and voice into its model. OpenSkydive adapts to each agent’s input and interruption capabilities. An agent that accepts text turns still needs a speech transcript. Attaching an audio clip does not give it continuous audio inference.
+## Inference research
 
-## Can a model revise an action while you speak?
-
-The [Omni inference kernel](research/omni/) lets developers stream 20 ms of audio at a time, supply changing images and inspect the model's proposed actions. It runs separately from the Mac app. **Try the recorded correction without a GPU** using Python 3.11 or newer.
+Can one model start preparing an action while you speak, then change its mind before committing? [Omni](research/omni/) explores this with Qwen2.5-Omni-7B, audio chunks, changing images and a virtual keypad. It runs separately from the Mac app.
 
 ```sh
 cd research/omni
 python3 -m openskydive_omni demo
 ```
 
-In one recorded example, the model proposed **6 → 7 → 6 → 7** before committing 7 on a virtual keypad. On hearing “stop” it pressed 7 again. The demo shows that failure alongside a separate replay with a host stop detector. [Read the experiment and inspect the traces](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/omni-evidence/Omni).
-
-## Architecture
-
-```mermaid
-flowchart LR
-    A["Microphone"] --> B["Speech detection and dictation"]
-    B -->|Supported local command| C["Local executor"]
-    B -->|Other requests| D["Selected agent session"]
-    A -->|Optional clips or live audio| D
-    D -->|Tool request| E["Desktop access checks"]
-    E -->|Authorized images| D
-    C --> E
-    E -->|Check target and focus| F["Mac input"]
-```
-
-The agent route can share the entire main display while listening. Revoke access to keep talking without desktop control. [Permissions and privacy](docs/GUIDE.md#permissions-and-privacy).
-
-When you change a command, the control loop replaces the turn ID before cancelling the old task. Late replies lose permission to update the current proposal. During typing, the app checks the turn and focus for each character.
-
-[Architecture and source map](docs/ARCHITECTURE.md) · [Interruption tests](https://nexting-ai.github.io/open-skydive/interruption-tests/) · [OCR measurements](https://nexting-ai.github.io/open-skydive/ocr-or-vision/)
+Python 3.11+ replays recorded decisions offline. Watch the draft change from 6 to 7, then see why a separate stop check matters. For fresh inference, [deploy on your own Linux GPU host](research/omni/DEPLOY.md). The guide covers input checks, weights and the single-H200 experiment. No hosted service or weights are included.
 
 ## Blue square click test
 
-OpenAI uses a model. The Mac tests use color alone. The averages aren’t directly comparable, and neither test measures OpenSkydive.
+**How fast can an agent react to a new target while it is already working?** In [OpenAI’s demo](https://player.vimeo.com/video/1255220650?h=bb4965e9e1), Skydive Fastest hit **322 targets in 60 seconds**, averaging **178 ms** per target. In our [historical replay](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Product/latency/README.md), Codex and Claude Code each hit five targets in a minute with sequential screenshots. The input paths and environments differ. A matched desktop comparison remains open.
 
-<p align="center">
-  <picture>
-    <source type="image/avif" srcset="docs/blue-grid/blue-traces.avif">
-    <img src="docs/blue-grid/trace-preview.webp" width="840" alt="Six runs of the blue square test. Each trail connects successive targets.">
-  </picture>
-  <br><sub>The trails connect successive targets from OpenAI’s video and local logs. They do not track the cursor.</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">Original recordings</a>
-</p>
-
-| Source | System | Mean response time |
-| --- | --- | ---: |
-| OpenAI demo | ChatGPT Computer Use | 4,656 ms |
-| OpenAI demo | Skydive Default | 276 ms |
-| OpenAI demo | Skydive Fastest | 178 ms |
-| Local test | Nexting MCP | 203.20 ms |
-| Local test | Cua Driver | 117.91 ms |
-| Local test | Nexting Realtime | 26.43 ms |
-
-- [OpenAI’s video](https://player.vimeo.com/video/1255220650?h=bb4965e9e1) reports the mean over 60 seconds, including model reasoning. We used the final scores.
-- We ran each **local test** separately on the same Mac with the same target sequence on a 16 × 16 grid. After three warm-up hits, we averaged the time from submitting each draw command to receiving the correct click in the test window.
-- **Nexting MCP** stopped after 130 hits at 26.47 seconds when it detected manual input. Cua Driver and Nexting Realtime ran for 60 seconds each, recording 507 and 2,237 hits respectively.
-
-For the **first 130 targets shared by all three local runs**, the local means were 203.20 ms for Nexting MCP, 125.19 ms for Cua Driver and 25.89 ms for Nexting Realtime. [Methods and per-click data](https://nexting-ai.github.io/open-skydive/blue-grid/)
-
-[OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
+Our separate 170 ms goal starts **when speech ends**. A virtual keypress, a color detector and a model finding a moving target answer different questions. [Skydive benchmark and gaps](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive) · [Local color-only tests](https://nexting-ai.github.io/open-skydive/blue-grid/) · [Omni results, including stop failures](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/REPORT.md)
 
 ## Documentation
 
-[User guide](docs/GUIDE.md) · [FAQ](docs/GUIDE.md#faq) · [Release notes](CHANGELOG.md) · [Development and tests](docs/ARCHITECTURE.md#development) · [Field notes](https://nexting-ai.github.io/open-skydive/)
-
-[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [How it works](docs/voice-demo.md)<br>
-<sub>One voice command, three clicks in a Mac test app. Synthesized speech and a local, rule-based ACP client.</sub>
-
-[Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_en) is a separate product for managing coding agents from your phone.
+[User guide and FAQ](docs/GUIDE.md) · [Release notes](CHANGELOG.md) · [Field notes](https://nexting-ai.github.io/open-skydive/) · [Nexting](https://nexting.ai/)
 
 [MIT](LICENSE) · Independent project, unaffiliated with OpenAI.

@@ -4,83 +4,64 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Português (Brasil)</strong>
 </p>
 
-<h2 align="center">Bring Skydive to Any AI Agent.</h2>
+<h2 align="center">Controle o Mac por voz com o agente que você já usa.</h2>
 
-<p align="center">Leve o Skydive a qualquer agente de IA.</p>
+No [Skydive](https://openai.com/index/meet-skydive/), o modelo do ChatGPT recebe áudio e vídeo da tela em tempo real. Você pode [mudar de ideia durante a tarefa](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). O OpenSkydive é um projeto independente de código aberto que adiciona voz e controle do Mac às suas conversas. Por padrão, o Codex e o Claude Code recebem a transcrição local e capturas de tela individuais.
 
-O OpenSkydive é um projeto independente, sem vínculo com a OpenAI.
-
-OpenSkydive é um módulo de código aberto que permite controlar o Mac por voz com o agente que você já usa. Queremos que usar qualquer agente seja tão natural quanto usar o Skydive. Seu agente mantém o contexto da conversa e recebe texto ou, se houver suporte e você ativar a opção, áudio. Não é preciso outro modelo de linguagem.
+[Configurar o Mac](#mac) · [TypeScript](../../Runtime/README.md) · [Conectar seu agente](../integrate.md) · [Testar o Omni offline](../../research/omni/README.md) · [Linux + H200](../../research/omni/DEPLOY.md) · [Testes do Skydive](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive)
 
 <p align="center">
   <img src="../floating-en.gif?v=voice-control" width="820" alt="Escolher as montanhas, centralizar o título e iniciar a apresentação.">
 </p>
 
-OpenSkydive 0.7.4 · Retome uma conversa local do Codex ou Claude Code ou conecte um cliente via MCP. [Agent / MCP](../../README.md#bring-your-own-agent)
+[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Como funciona](../voice-demo.md)<br>
+<sub>Um comando de voz, três cliques em um app de teste para Mac. Voz sintética e cliente local baseado em regras.</sub>
 
-O app oferece oito idiomas, incluindo chinês simplificado e tradicional. Escolha o idioma em **Ajustes do Sistema → Geral → Idioma e Região → Aplicativos** e reabra o OpenSkydive.
-
-[Arquitetura e organização do código-fonte (em inglês)](../../README.md#architecture) · [Motor de inferência Omni e reprodução offline (em inglês)](../../research/omni/README.md)
-
-## Compilar o aplicativo
+## Mac
 
 Você precisa do macOS 14 ou posterior, do Swift 6 e do SDK do macOS. Para praticar com o teclado, não é preciso ter conta, chave de API ou permissão para gravar a tela.
 
 ```bash
-git clone https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
 ```
 
-## Experimente na mesa virtual
-
 Abra o espaço de trabalho com ⌘1. Em **Prática**, selecione **Escrever nota** e, durante a digitação, **Clicar na tarefa**. A nota parcial fica visível e a tarefa virtual é marcada.
 
-## Encontre um botão na tela principal
+As **Ações rápidas** vêm ativadas. Com acesso à área de trabalho, um comando visual pode enviar de imediato a tela principal inteira e os controles visíveis ao provedor do modelo. Altere essa opção em **Voz** antes de ligar o microfone. Clique em **Revogar** para continuar falando sem compartilhar a tela.
 
-Abra outro terminal na pasta do projeto e execute `Support/test-window`. Deixe o botão **Activate** visível.
+Clique no nome do agente na barra flutuante e escolha uma [conversa sem tarefas em andamento](../session-link.md#in-the-floating-bar) do Codex ou do Claude Code. Ligue o microfone e diga o que deseja fazer. Se o macOS solicitar, permita a gravação de tela e o acesso aos recursos de acessibilidade. Clique no microfone novamente para encerrar. As ações já executadas permanecem.
 
-1. Em **Ao vivo → Comandos locais**, clique em **Permitir leitura · Apenas prévia**. Digite `指向 Activate`. Se houver uma única correspondência, o assistente vai circular o botão.
-2. Para testar um clique real, clique em **Parar**, passe para a janela de teste e volte ao assistente. Marque **Permitir cliques e digitação reais nesta sessão**, inicie a sessão e confira o aplicativo de destino.
-3. Digite `点击 Activate`, confira a posição e clique em **Confirmar esta etapa**. Quando aparecer **已点击**, digite `输入 Sky42` e confirme novamente. O terminal deve exibir `matched`.
+## Conectar seu agente
 
-Cada sessão dura até dois minutos ou seis ações. Clique em **Parar** ou pressione Esc com o assistente em foco. Parar a sessão não desfaz cliques, textos digitados ou solicitações já enviadas.
+Incorpore o [módulo experimental em TypeScript](../../Runtime/README.md) à sua sessão. Envie transcrições parciais e capturas autorizadas para o modelo revisar o plano enquanto você fala. Ao receber o texto final, o agente deve conferir de novo as permissões, o foco e o alvo antes de agir e registrar o resultado.
 
-## Permissões e privacidade
+Na raiz do projeto, execute o exemplo offline com o Node.js 22.18 ou superior. Ele descarta o azul e clica apenas no botão verde virtual.
 
-A prévia exige permissão para gravar a tela. Para clicar e digitar, permita também o acesso à Acessibilidade. O uso da voz exige microfone e reconhecimento de fala no aparelho para o idioma do sistema. No modo ao vivo, os comandos locais usam verbos em chinês e reconhecem textos em chinês simplificado e inglês.
+```sh
+node --experimental-strip-types Runtime/example.ts
+```
 
-Os comandos locais funcionam offline. Para usar um modelo de visão, selecione **Ao vivo → Visão em fluxo** e informe a URL completa de Chat Completions, o nome do modelo e, se necessário, um token. Antes de clicar em **Enviar esta imagem**, confira o destino e a captura da tela principal inteira. O serviço recebe a imagem, a instrução e o histórico de ações, que pode incluir o texto digitado. Cada envio e cada ação exigem confirmações separadas.
+No app para Mac, integre as ferramentas de controle do Mac via [MCP](../integrate.md). Para receber áudio ao vivo, implemente a [extensão do ACP](../live-agent.md). As prévias em JPEG exigem uma autorização separada. O processamento contínuo depende do seu mecanismo de inferência.
 
-## Tempo de reação ao quadrado azul
+[Arquitetura](../../README.md#architecture) · [Agent / MCP](../../README.md#bring-your-own-agent)
 
-A OpenAI usa um modelo para localizar o quadrado azul. Os testes locais detectam apenas a cor. Os tempos não são diretamente comparáveis e não medem o desempenho do OpenSkydive.
+## Testar o Omni offline
 
-<p align="center">
-  <picture>
-    <source type="image/avif" srcset="../blue-grid/blue-traces.avif">
-    <img src="../blue-grid/trace-preview.webp" width="840" alt="Seis testes com as posições sucessivas do quadrado azul.">
-  </picture>
-  <br><sub>As linhas ligam as posições do quadrado no vídeo da OpenAI e nos registros locais. Elas não representam o movimento do cursor.</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">Gravações originais</a>
-</p>
+O Omni é um protótipo que funciona separadamente do app para Mac. Na raiz do projeto, use o Python 3.11 ou superior para reproduzir uma correção gravada em um teclado virtual. A reprodução dispensa GPU e pesos do modelo.
 
-| Fonte | Sistema | Tempo médio de reação |
-| --- | --- | ---: |
-| Demo da OpenAI | ChatGPT Computer Use | 4.656 ms |
-| Demo da OpenAI | Skydive Default | 276 ms |
-| Demo da OpenAI | Skydive Fastest | 178 ms |
-| Teste local | Nexting MCP | 203,20 ms |
-| Teste local | Cua Driver | 117,91 ms |
-| Teste local | Nexting Realtime | 26,43 ms |
+```sh
+cd research/omni
+python3 -m openskydive_omni demo
+```
 
-As médias de 60 segundos no fim do vídeo da OpenAI incluem o tempo de decisão do modelo. Os testes locais usaram o mesmo Mac e a mesma sequência de alvos em uma grade de 16 × 16. Após três acertos de aquecimento, medimos o tempo médio entre o envio do comando de desenho e a chegada do clique correto à janela de teste.
+O modelo mudou do 6 para o 7, mas pressionou o 7 novamente após ouvir “pare”. Em outra reprodução, o mecanismo de parada local bloqueou o segundo toque. Para [testar o Qwen2.5-Omni com dados próprios](../../research/omni/DEPLOY.md), use Linux com uma GPU H200.
 
-O Nexting MCP detectou uma intervenção manual e parou aos 26,47 s com 130 acertos. O Cua Driver e o Nexting Realtime registraram 507 e 2.237 acertos, respectivamente, em 60 s cada. [Método e dados](https://nexting-ai.github.io/open-skydive/blue-grid/)
+## Testes do Skydive
 
-[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Como funciona](../voice-demo.md)<br>
-<sub>Um comando de voz, três cliques em um app de teste para Mac. Voz sintética e cliente local baseado em regras.</sub>
+A [OpenAI](https://openai.com/index/meet-skydive/) mede o tempo entre o aparecimento de uma nova informação na tela e o clique correto. O Omni mede do fim da fala até o toque em uma tecla virtual. Os tempos não são diretamente comparáveis. [Método e limites dos testes](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive).
 
 ## Quando estiver longe do Mac
 

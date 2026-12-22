@@ -1,131 +1,91 @@
 <h1 align="center"><img src="docs/openskydive.png" width="36" height="36" align="middle" alt=""> OpenSkydive</h1>
 
-<p align="center"><strong>Bring Skydive to Any AI Agent.</strong></p>
-
 <p align="center"><sub><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a></sub></p>
 
-OpenSkydive 是给现有 Agent 加上**语音和电脑操作能力的开源模块（Harness）**。我们的目标是让你用任何 Agent 操作 Mac，都能像使用 Skydive 一样自然。选中 [Codex 或 Claude Code 的已有会话](docs/session-link.md)，直接说出需求，执行途中也可以改口。[其他 Agent 可以通过 MCP 或 ACP 接入](docs/agent.md)。
+**给你正在用的 Agent 加上听你说话、看屏幕和操作 Mac 的能力。** 选一个已有的 Codex 或 Claude Code 会话，或者接入自己写的 Agent。你可以在它工作时改口、叫停或接管。原来的模型和对话继续用，OpenSkydive 负责收音、看屏授权和执行操作。
 
-OpenSkydive 负责收音、把语音转换成所选 Agent 能接收的格式，并在 Mac 上管理看屏、点击和输入。原来的 Agent 保留对话上下文，继续负责理解和决策。无需再启动一个大模型。
+[接入自己的 Agent](#接入自己的-agent) · [在 Mac 上试用](#在-mac-上试用) · [自己部署推理内核](#自己部署推理内核) · [与 Skydive 还有多大差距](#与-skydive-还有多大差距)
 
 <p align="center">
-  <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="把封面换成雪山，标题居中，然后开始放映。">
+  <img src="docs/floating-zh.gif?v=voice-control" width="820" alt="说一句话，给幻灯片换上雪山封面、居中标题，然后开始放映。">
+  <br><sub>一句话，三次点击。演示用的是 Mac 测试应用、合成语音和按规则执行的 ACP 客户端。<a href="docs/voice-demo.md">演示原理</a> · <a href="https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control">视频</a></sub>
 </p>
 
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/GUIDE.zh-CN.md">使用指南</a> · <a href="#架构与源码">架构与源码</a> · <a href="#蓝块点击速度对比">速度对比</a> · <a href="research/omni/README.zh-CN.md">推理内核</a></p>
+我们对标 [Skydive](https://openai.com/index/meet-skydive/) 边听、边看、边操作的体验。官方模型在操作时持续接收桌面视频和语音。当前内置的 Agent 主要接收听写文字和工具返回的图片。自建 Agent 可以接收实时音频和画面预览，能否在你说话时持续推理取决于接入的模型。
 
-## 快速开始
+## 接入自己的 Agent
 
-需要 macOS 14+、Swift 6 和 macOS SDK。
+**能改 Agent 的主循环**，先跑[这个 TypeScript 示例](Runtime/example.ts)。任意平台装好 Node.js 22.18 以上版本就能试，无需装依赖、登录账号或授权桌面。
 
-```bash
-git clone https://github.com/Nexting-ai/open-skydive.git &&
-cd open-skydive &&
-Support/build-app && open .build/OpenSkydive.app
+```sh
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive
+node --experimental-strip-types Runtime/example.ts
 ```
 
-1. 点悬浮条的 **选 Agent 或会话**，在 Codex 或 Claude Code 旁点 **新会话**。
-2. 点麦克风，说 **「打开浏览器」**。停顿后自动发送，说 **「停止」** 结束。
+预期输出 `Blue cancelled. Green draft reused. Receipt: applied 1: Green`。用户说“选蓝色……改成绿色”，旧计划作废，只执行一次绿色操作。示例模拟了转写、规划和设备。换成自己的实现后，边说边预判，定稿后由宿主复核授权和目标再执行。已经发出的动作即使晚到也会保留回执。
 
-开麦后，Agent 及其模型能看到整个主屏，并能操作前台应用。点 [**撤销**](docs/session-link.md#本机接续) 可收回控制权，继续聊天。
+[逐步接入](docs/integrate.zh-CN.md) · [TypeScript 接口](Runtime/README.md) · [SwiftPM AssistantCore](Package.swift)
 
-## 接入你自己的 Agent
+**已经支持 MCP**，可以直接用 Mac 上的工具。在 Mac 上进入仓库根目录，用 Python 3 跑下面两行。这个[最小客户端](examples/mcp_demo.py)会连接真实的 MCP 工具进程，向虚拟便签写入 `Sky42`，核验结果后停止。全程不需要账号、模型或桌面权限。
 
-| 接入方式 | OpenSkydive 0.8.7 |
+```sh
+swift build --product OpenSkydive
+python3 examples/mcp_demo.py "$(swift build --show-bin-path)/OpenSkydive"
+```
+
+看到 `Offline note verified: Sky42` 和 `opensky_stop stopped` 就接通了。接下来[生成 MCP 配置，把工具注册到自己的 Agent](docs/integrate.zh-CN.md)。
+
+| 希望 Agent 做什么 | 接入方式 |
 | --- | --- |
-| 本机语音或键盘 | 在本机识别语音和文字。可以先指向目标，确认后再点击或输入。 |
-| 自选视觉模型 | [配置兼容的 Chat Completions 接口](docs/GUIDE.zh-CN.md#接入视觉模型)。每张截图单独授权。 |
-| Codex、Claude Code | [新建或接续会话](docs/session-link.md#本机接续)，用语音[点击或输入](docs/session-link.md#本机快操作)。 |
-| 其他 Agent | [接入 MCP 工具或 ACP 语音](docs/agent.md)。屏幕和键鼠需要另行授权。 |
+| 看屏、点击、输入 | [通过标准输入输出连接 MCP](docs/integrate.zh-CN.md#3-操作真实窗口)。先取图，带一次性画面编号执行，重新观察核验结果，结束时释放权限。 |
+| 把口述指令交给某个会话 | [订阅语音事件](docs/agent.md#给自己的客户端增加语音直连)。绑定一个会话，依次处理指令、打断和停止。仅注册工具不会收到语音。 |
+| 边操作边接收音频和画面 | [实现 ACP 音频与 MCP 预览扩展](docs/live-agent.md)。单独开启实时音频和画面授权。预览图不能直接用来点击。 |
 
-**Agent 能听到什么？** 默认在本机听写，发送文字。Claude Code 目前接收文字和工具返回的图片。开启实验选项后，支持音频的 Codex 模型可以收到当句录音。实现实时扩展的自定义 ACP Agent 可以持续接收音频，另行授权后还可接收屏幕预览。[音频接入协议与隐私说明](docs/live-agent.md)。
+## 在 Mac 上试用
 
-**操作有多快？** 在[真实会话后台测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/live-results)中，支持的简单口令由本机执行，说完到点中虚拟目标约 620 毫秒。让模型看图决定点击位置需要数秒。[查看 170 毫秒目标、抢点反例和视觉反应测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/latency)。
+需要 **macOS 14 以上、Swift 6 和 macOS SDK**。先安装并登录 Codex 或 Claude Code。用现有会话无需租 GPU，也无需再启动一个大模型。已下载仓库可以从 `Support/build-app` 开始。
 
-**试用快速操作。** 连接前，在「语音」里打开「Codex 和 Claude Code 快速操作」。试着说“勾选日报、周报和月报”。如果应用提供了这些控件的信息，Agent 可以一次选好目标。OpenSkydive 会跳过已经勾选的项，列表重排后重新定位剩余选项，最后核对结果。对于外观独特的移动图标，也可以指定点击次数。
+```sh
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive
+Support/build-app
+open .build/OpenSkydive.app
+```
 
-**上一句还没做完，也可以接着说。** 在 macOS 26 或更高版本上打开快速操作，从浮窗选一个已有的 Codex 或 Claude Code 会话，使用本机听写。试试“勾选每日新闻”“再加上天气预报”“不对，把天气预报换成电影推荐”。检测到新发声时，OpenSkydive 会先停下旧的桌面操作，再把定稿文字按顺序送进原会话。由所选 Agent 判断哪些内容要保留。即使保持同一个连接，模型仍可能分几次回答。[工作原理](docs/live-agent.md#changing-a-request-in-progress) · [实测和失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/stream-results)。
+1. 点悬浮条的「选 Agent 或会话」，选择一个空闲会话或点「新会话」开启临时聊天。先让原客户端完成手头的任务。
+2. 开麦说「打开浏览器」。这是本机快捷操作。想验证 Agent 是否真的接通，可以打开一份无敏感内容的测试文档，请它读出标题，再看它的回复。
+3. 点「撤销」可收回电脑控制权，继续聊天。说「停止」或关麦结束。已经发出的按键和点击无法靠喊停撤回。
 
-**改口时会怎样？** 新发声会停止后续桌面输入。已经点过的选项可能保留。处理一组复选框时，工具可以先接收任务，浮窗会等本机核验结果再显示答复。普通操作仍按顺序执行。[取消和失败测试](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/verified-plan)。
+**开麦前请收起敏感窗口和通知。** Agent 及其模型服务商可能看到整个主屏，Agent 可以操作前台应用。缺少权限时按 macOS 提示开启。旁人说话也可能触发指令。[权限与常见问题](docs/GUIDE.zh-CN.md) · [会话如何接续](docs/session-link.md#本机接续)
 
-**一句话里改口。** 当 Agent 已经标记日报和月报，试试说“勾选日报，不对，改成月报”。如果第一条指令还没提交，听写合并后只会勾选月报。已经发生的点击无法靠喊停撤销。[查看语音回放和听错的样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/voice-revisions)。
+## 一句话里改口会怎样
 
-**在同一个窗口接着说。** 开启快速操作后选一个已有的 Codex 或 Claude Code 会话。先说“勾选日报”，完成后再说“勾选周报和月报”。Agent 第一次操作时可以标记同组复选框，标记最多保留 45 秒。后面每句可以点名最多五个选项，统一勾选或取消。只有所有名称都能唯一对应，才会直接在本机执行。每次点击前核对控件身份，点击后检查结果。需要 macOS 26 以上的本机最终听写结果、能提供控件信息的应用，以及本次语音的桌面操作权限。[四句实测与失败样本](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results)。
+一般任务交给原 Agent。在 macOS 26 以上使用本机听写时，[快速操作](docs/live-agent.md#quick-actions)可以复用 Agent 已找到的控件。此功能默认开启，开麦前可在「语音」里调整。例如，先让 Agent 标记「日报」和「月报」，再说「勾选日报，不对，改成月报」。如果赶在派发前改口，应该只勾选月报。执行前 Mac 会检查会话、目标和焦点。[查看成功和听错的例子](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/voice-revisions)
 
-实验功能默认关闭。本次语音已授权桌面访问时，看屏指令可能立即把整个主屏画面、可见控件名称和状态发给所选 Agent。减少推理可能降低准确率。[共享范围和中断机制](docs/live-agent.md#quick-actions) · [后台实测](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/policies)。
+Claude Code 接收文字和工具图片。在 macOS 26 以上，明确支持音频的 Codex 模型还可按轮接收对应录音。[输入格式](docs/live-agent.md) · [代码结构与测试](docs/ARCHITECTURE.zh-CN.md) · [直连模型](docs/GUIDE.zh-CN.md)
 
-## 与 OpenAI Skydive 对比
+也可以[单独直连 Realtime](docs/continuous-control.md)，向兼容服务发送语音和抽样画面。该模式另开连接，单独授权和计费，不读取已有 Agent 聊天。
 
-[OpenAI Skydive](https://openai.com/index/meet-skydive/) 将连续的屏幕视频和语音直接交给模型。OpenSkydive 根据所选 Agent 的接口传递信息。只支持文字的客户端需要先听写，支持录音附件的模型也未必能边听边推理。
+## 自己部署推理内核
 
-## 说话时，模型能提前准备动作、随时改口吗？
-
-[Omni 推理内核](research/omni/README.zh-CN.md)接收每包 20 毫秒的音频和变化的图像，让开发者观察模型如何反复修正同一个动作。它独立于 Mac 应用运行。装有 Python 3.11 或以上版本即可**离线回放，不需要显卡**。
+如果用户还在说话，模型能不能提前准备动作，听到改口再修正？[Omni 推理内核](research/omni/README.zh-CN.md)将分段音频和变化的画面交给同一个 Qwen2.5-Omni-7B。它独立于 Mac 应用运行，目前操作虚拟数字键盘。
 
 ```sh
 cd research/omni
 python3 -m openskydive_omni demo
 ```
 
-在这段记录里，用户说“点左边，哎不对，改点右边”。模型先后提议 **6 → 7 → 6 → 7**，最后在虚拟键盘上按下 7。随后用户说“停止”，模型却又按了一次 7。示例同时展示独立停止保护如何拦下多出的按键。[查看完整实验和失败记录](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/README.zh-CN.md)。
+用 Python 3.11 以上版本即可离线回放已有决策，观察模型如何把按键从 6 改成 7，以及为什么需要单独拦截停止指令。想用新音频实际运行模型，请看 [Linux 单卡 H200 部署指南](research/omni/DEPLOY.zh-CN.md)，包含输入检查、权重准备和运行命令。仓库不含模型权重，也不提供托管推理服务。
 
-## 架构与源码
+## 与 Skydive 还有多大差距
 
-```mermaid
-flowchart LR
-    A["麦克风"] --> B["语音检测和本机听写"]
-    B -->|支持的本机口令| C["本机执行器"]
-    B -->|其他指令| D["选定的 Agent 会话"]
-    A -->|可选的录音或音频流| D
-    D -->|工具请求| E["检查电脑操作权限"]
-    E -->|已授权的画面| D
-    C --> E
-    E -->|核对目标和焦点| F["在 Mac 上点击或输入"]
-```
+**任务进行中，画面突然出现新目标，Agent 多快能点对？** [OpenAI 蓝块演示](https://player.vimeo.com/video/1255220650?h=bb4965e9e1)里，Skydive Fastest 一分钟命中 322 次，平均 178 毫秒。[我们用相同目标顺序做的历史回放](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Product/latency/README.md)里，Codex 和 Claude Code 通过工具逐张看图，一分钟各命中 5 次。两边输入方式和运行环境不同，仍缺同机实测。
 
-开麦后，Agent 可能看到整个主屏。撤销电脑操作权限后仍可继续交谈。[权限与隐私](docs/GUIDE.zh-CN.md#权限与隐私)。
+另一个问题是**说完话多久执行**。170 毫秒是我们给这项测试设的目标。虚拟按键、按颜色找蓝块、模型理解新画面分别计分。[Skydive 对标报告](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Skydive/README.zh-CN.md) · [本地颜色识别测试](https://nexting-ai.github.io/open-skydive/blue-grid/) · [Omni 实验及停止失败记录](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/REPORT.zh-CN.md)
 
-你改口时，控制循环先更换本轮指令的标识，再取消旧任务。迟到的回复无法覆盖新建议。打字时，每输入一个字符都会重新检查指令标识和焦点。
+## 更多资料
 
-[架构详解与代码目录](docs/ARCHITECTURE.zh-CN.md) · [中断实验](https://nexting-ai.github.io/open-skydive/zh/interruption-tests/) · [OCR 实测](https://nexting-ai.github.io/open-skydive/zh/ocr-or-vision/)
+[使用指南与常见问题](docs/GUIDE.zh-CN.md) · [版本记录](CHANGELOG.md) · [技术文章](https://nexting-ai.github.io/open-skydive/zh/) · [Nexting](https://nexting.ai/)
 
-## 蓝块点击速度对比
-
-OpenAI 用模型找蓝块，本机测试只识别颜色。两组平均反应时间不能直接比较，也都不代表 OpenSkydive 的速度。
-
-<p align="center">
-  <picture>
-    <source type="image/avif" srcset="docs/blue-grid/blue-traces.avif">
-    <img src="docs/blue-grid/trace-preview.webp" width="840" alt="六路蓝块测试，上排为 OpenAI 演示，下排为本机实测。">
-  </picture>
-  <br><sub>光迹根据 OpenAI 原片和本机日志重绘，连接依次出现的蓝块，不代表鼠标轨迹。</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">原始录像</a>
-</p>
-
-| 来源 | 测试对象 | 平均反应时间 |
-| --- | --- | ---: |
-| OpenAI 官方 | ChatGPT Computer Use | 4,656 ms |
-| OpenAI 官方 | Skydive Default | 276 ms |
-| OpenAI 官方 | Skydive Fastest | 178 ms |
-| 本机实测 | Nexting MCP | 203.20 ms |
-| 本机实测 | Cua Driver | 117.91 ms |
-| 本机实测 | Nexting Realtime | 26.43 ms |
-
-- **官方数据**取自 [OpenAI 原片](https://player.vimeo.com/video/1255220650?h=bb4965e9e1)片尾，列出 60 秒内的平均反应时间，包含模型判断点击位置的时间。
-- **本机实测**在同一台 Mac 上分别运行，使用相同的 16 × 16 网格和目标顺序。预热 3 次后，每次从提交蓝块绘制指令计时，直到测试窗口收到正确点击，再对所有命中取平均。
-- **Nexting MCP** 在 26.47 秒时因检测到人工接管而停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各运行 60 秒，分别命中 507 次和 2,237 次。
-
-只统计相同的**前 130 个目标**，Nexting MCP 平均耗时 203.20 ms，Cua Driver 为 125.19 ms，Nexting Realtime 为 25.89 ms。[测试方法与逐次记录](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
-
-[独立评测仓库 OpenSkydive Bench](https://github.com/Nexting-ai/open-skydive-bench)
-
-## 文档
-
-[使用指南](docs/GUIDE.zh-CN.md) · [常见问题](docs/GUIDE.zh-CN.md#常见问题) · [更新记录](CHANGELOG.md) · [开发与测试](docs/ARCHITECTURE.zh-CN.md#开发与测试) · [工程笔记](https://nexting-ai.github.io/open-skydive/zh/)
-
-[中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [录制说明](docs/voice-demo.md#中文)<br>
-<sub>一句话，三次真实点击。演示使用合成语音、本地规则客户端和 Mac 测试窗口。</sub>
-
-[Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_zh) 是另一款独立产品，让你用手机管理电脑上的编程 Agent。
-
-[MIT 许可证](LICENSE) · 独立开源项目，与 OpenAI 无隶属关系。
+[MIT 许可](LICENSE) · 独立开源项目，与 OpenAI 无隶属关系。

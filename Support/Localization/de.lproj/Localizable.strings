@@ -528,5 +528,15 @@
 "Codex · Separate task" = "Codex · Eigene Aufgabe";
 "New task for each step" = "Eine Anfrage pro Schritt";
 "Quick actions for Codex and Claude Code (experimental)" = "Schnellaktionen für Codex und Claude Code (experimentell)";
-"After reconnecting, visual requests may immediately share your main screen and visible control labels and states. One request can trigger up to five clicks. Reduced reasoning can affect accuracy." = "Nach dem erneuten Verbinden können visuelle Befehle sofort den Hauptbildschirm sowie Namen und Zustände sichtbarer Bedienelemente teilen. Bis zu fünf Klicks pro Anfrage. Weniger Nachdenken kann die Genauigkeit verringern.";
 "Input sent. Result not verified." = "Eingabe gesendet. Ergebnis noch nicht überprüft.";
+"With a verified strategy, a pause can start local screen capture during dictation. Only a final command can trigger input." = "Bei geprüfter Strategie kann eine Sprechpause die lokale Bildschirmaufnahme starten. Erst der endgültige Befehl löst eine Eingabe aus.";
+"Temporary chat" = "Temporärer Chat";
+"A temporary chat starts without your chat history and ends when you turn off the mic." = "Ein temporärer Chat beginnt ohne bisherigen Chatverlauf und endet, wenn du das Mikrofon ausschaltest.";
+"Applies to temporary and resumed chats on the next mic start. Visual commands may immediately share your main screen and control labels and states. Reduced reasoning may affect accuracy." = "Gilt ab dem nächsten Mikrofonstart für temporäre und fortgesetzte Chats. Visuelle Befehle können den Hauptbildschirm sowie Namen und Status von Bedienelementen sofort teilen. Weniger Denkzeit kann die Genauigkeit verringern.";
+"A request can trigger up to five clicks or six arrow keys. Browser controls also include the address bar, Find, Enter and page scrolling." = "Ein Auftrag kann bis zu fünf Klicks oder sechs Pfeiltasten auslösen. Im Browser stehen auch Adressleiste, Suche, Eingabetaste und seitenweises Scrollen zur Verfügung.";
+"Screen, clicks, typing and navigation keys until mic is off" = "Bildschirm, Klicks, Text und Navigationstasten bis zum Abschalten des Mikrofons";
+"Continuous clicks ended. Only clicks are allowed for up to 120 s." = "Fortlaufendes Klicken beendet. Bis zu 120 Sekunden lang sind nur Klicks erlaubt.";
+"Continuous clicks require a bound app and automatic Realtime control." = "Für fortlaufendes Klicken musst du eine App festlegen und die automatische Steuerung in Realtime aktivieren.";
+"Continuous clicks only · 120 s or %@ clicks" = "Nur fortlaufende Klicks · 120 s oder %@ Klicks";
+"Allow returning to changed targets. No typing. Stop with Esc." = "Erneutes Klicken auf veränderte Ziele erlauben. Keine Texteingabe. Mit Esc stoppen.";
+"Clicks only · %@ left" = "Nur Klicks · noch %@";

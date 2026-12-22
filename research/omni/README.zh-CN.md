@@ -1,6 +1,6 @@
 # OpenSkydive Omni 推理内核
 
-[English](README.md) · [部署与运行](DEPLOY.zh-CN.md) · [实验报告](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.zh-CN.md) · [Mac 应用](https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md)
+[English](README.md) · [部署与运行](DEPLOY.zh-CN.md) · [实验报告](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/REPORT.zh-CN.md) · [Mac 应用](https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md)
 
 **用户还在说话，模型能不能先准备动作，听到改口后再修改？** 这个 Python 实验把连续语音和变化的图像交给同一个 Qwen2.5-Omni 模型。模型可以多次修改动作建议，提交后再读取结果。实验保留原始模型权重，全程没有重训。
 
@@ -9,7 +9,7 @@
 | 想做什么 | 从哪里开始 | 所需环境 |
 |---|---|---|
 | 看一次真实的改口和停止失败 | [下方回放](#离线回放) | Python 3.11 以上 |
-| 独立复算 108 项成绩 | [评测仓库](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/README.zh-CN.md) | Python 3.11 以上 |
+| 独立复算 108 项成绩 | [评测仓库](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/README.zh-CN.md) | Python 3.11 以上 |
 | 用新语音运行模型 | [部署指南](DEPLOY.zh-CN.md) | Linux、单张 H200、自备合成 WAV |
 | 接入自己的实验程序 | [流式接口](#接入自己的实验程序) | 推理依赖和本地权重 |
 
@@ -18,7 +18,7 @@
 无需安装第三方库，也不需要显卡、账号或模型。
 
 ```sh
-git clone --depth 1 --branch codex/omni-kernel https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive/research/omni
 python3 -m openskydive_omni demo
 ```
@@ -32,7 +32,7 @@ python3 -m openskydive_omni demo
 | `guard_replay_keys` → 7 | 单独回放时，本地停止识别器拦下第二次按键。 |
 | `after_stop` → blocked | 演示再尝试按一次，键盘拒绝执行。 |
 
-[随包片段](openskydive_omni/data/correction.json)摘自[第一轮流式记录](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/results/1-stream.json)及[停止保护回放](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/results/guard-replay.json)，编号 `6cac3be468e30c94`。命令用历史事件检验按键规则，没有重新识别语音或运行模型。
+[随包片段](openskydive_omni/data/correction.json)摘自[第一轮流式记录](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/results/1-stream.json)及[停止保护回放](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/results/guard-replay.json)，编号 `6cac3be468e30c94`。命令用历史事件检验按键规则，没有重新识别语音或运行模型。
 
 ## 内核怎样工作
 
@@ -83,7 +83,7 @@ def replay_task(engine: Engine, packets):
 
 一张 H200 将同一条普通话合成音轨重复三次，四句之间间隔 800 毫秒。流式组第二至第四句从说完到虚拟按键的中位数为 **130.137 毫秒**，9 次均在 170 毫秒内且回读正确。单独的停止任务里，无保护模型 **3 次全部失败**。后续本地保护回放拦住了 3 次多余按键。
 
-这份[历史结果](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.zh-CN.md)不含真实桌面、网络和实时保护开销。当时也没有 `pause` 模式以及新版的队列和画面过期规则。新版尚未在完整模型上重测，无法用这份成绩推断真实用户体验或官方 Skydive 的速度。
+这份[历史结果](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/REPORT.zh-CN.md)不含真实桌面、网络和实时保护开销。当时也没有 `pause` 模式以及新版的队列和画面过期规则。新版尚未在完整模型上重测，无法用这份成绩推断真实用户体验或官方 Skydive 的速度。
 
 ## 开发与贡献
 

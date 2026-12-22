@@ -26,6 +26,28 @@ enum CaptureEncoder {
     }
 }
 
+/// Held only inside the authenticated bridge. The stream buffers the
+/// newest frame locally. Until adoption there is no loop, input or model.
+@MainActor final class VoiceDisplayPreparation {
+    let display = CGMainDisplayID()
+    let screen: CGRect
+    let capture: VoiceFramePreparation<(SCStream, DisplayFrames)>
+
+    init() {
+        let id = display
+        let bounds = CGDisplayBounds(id)
+        screen = bounds
+        capture = VoiceFramePreparation(load: {
+            try await DisplayFrames.open(id, bounds, edge: 1600, rate: 16)
+        }, release: { stream, source in
+            source.feed.continuation.finish()
+            stream.stopCapture { error in
+                if let error { NSLog("Unused voice frame stop error: %@", error.localizedDescription) }
+            }
+        })
+    }
+}
+
 @MainActor @Observable final class LiveSession {
     var stopOnTakeover = false
     @ObservationIgnored var onLiveEnd: (@MainActor () -> Void)?
@@ -34,6 +56,28 @@ enum CaptureEncoder {
     @ObservationIgnored private var lease: Int32 = -1
     let voice = Dictation()
     private(set) var conversation: RealtimeConversation?
+    // A per-preview choice. A new session always starts with the normal budget.
+    var wantsContinuousClicks = false
+    var offersContinuousClicks: Bool {
+        guard let conversation, conversation.state == .preview,
+              case .socket = conversation.backend else { return false }
+        return loop.automatic && scope.click
+    }
+
+    var proposedScope: InputScope {
+        offersContinuousClicks && wantsContinuousClicks ? InputScope(click: true, type: false) : scope
+    }
+
+    func consentToSharing() {
+        guard let conversation, conversation.state == .preview, loop.latest != nil else { return }
+        let clicksOnly = offersContinuousClicks && wantsContinuousClicks
+        if clicksOnly {
+            scope = proposedScope
+            desktop.scope = scope
+        }
+        conversation.consent(audio: false, continuousClicks: clicksOnly)
+    }
+
     private(set) var micActive = false
     private(set) var micLevel = 0.0
     var micDeviceID = RealtimeMic.devices.first?.id ?? 0
@@ -64,7 +108,7 @@ enum CaptureEncoder {
     func start(planner: ChatPlanner?, live: Bool, voiceApproval: Bool,
                backend: RealtimeConversation.Backend? = nil, address: String = "", automatic: Bool = false,
                transcriber: (any SpeechTranscribing)? = nil, agent: Bool = false,
-               scope: InputScope = InputScope()) {
+               scope: InputScope = InputScope(), prepared: VoiceDisplayPreparation? = nil) {
         guard !loop.active else { return }
         guard CGPreflightScreenCaptureAccess() else { loop.stop(MacDesktop.screenHelp); return }
         if live && !AXIsProcessTrusted() { loop.stop(MacDesktop.inputHelp); return }
@@ -123,7 +167,15 @@ enum CaptureEncoder {
         }
         capture = Task {
             do {
-                let (stream, source) = try await DisplayFrames.open(display, screen, edge: 1600, rate: stopOnTakeover ? 16 : 8)
+                let stream: SCStream, source: DisplayFrames
+                if let prepared {
+                    guard agent, live, stopOnTakeover, prepared.display == display, prepared.screen == screen else {
+                        throw CancellationError()
+                    }
+                    (stream, source) = try await prepared.capture.take()
+                } else {
+                    (stream, source) = try await DisplayFrames.open(display, screen, edge: 1600, rate: stopOnTakeover ? 16 : 8)
+                }
                 let ocr = AsyncStream<(CGImage, LiveSample)>.makeStream(bufferingPolicy: .bufferingNewest(1))
                 let close = {
                     source.feed.continuation.finish()
@@ -259,6 +311,7 @@ enum CaptureEncoder {
         if lease >= 0 { close(lease); lease = -1 }
         desktop.scope = InputScope()
         scope = InputScope(click: false, type: false)
+        wantsContinuousClicks = false
         generation = UUID()
         conversation?.close()
         conversation = nil

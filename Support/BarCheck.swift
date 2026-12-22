@@ -385,6 +385,11 @@ import SwiftUI
     // No app, permissions or real client. Keep the listener hot across independent
     // turn sockets, including a timeout, cancellation and synchronous EOF.
     static func checkLiveSockets() async throws {
+        for item in InstalledAgent.known {
+            let route = VoiceRoute.managed(item)
+            precondition(route.controlDestination(owner: UUID(), quick: false) == nil)
+            precondition((route.controlDestination(owner: UUID(), quick: true) != nil) == route.usesMicAccess)
+        }
         let receiver = VoiceReceiver()
         defer { receiver.close() }
         let ticket = try receiver.begin()
@@ -417,6 +422,30 @@ import SwiftUI
             link?.close()
             precondition(!socket.held)
             idle.voiceOwner = owner
+        }
+        do {
+            let scope = UUID(), strategy = UUID()
+            prepared.prime(peer: idle, app: getpid(), scope: scope, revision: strategy)
+            let bridge = try await receiver.acceptLive(from: getpid(), timeout: .seconds(1))
+            defer { bridge.close() }
+            let first = try await bridge.read(LiveRequest.self)
+            precondition(first.isPreparation && first.prime == strategy && first.phrase == nil)
+            precondition(!first.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: scope))
+            guard let host = prepared.take(peer: idle, app: getpid()) else { preconditionFailure("Lost acquisition") }
+            defer { host.close() }
+            let final = LiveRequest(ticket: ticket.id, owner: owner, connection: connection, pid: getpid(),
+                                    updates: false, scope: scope, phrase: "勾选月报", workScope: UUID())
+            try await host.submit(final)
+            let received = try await bridge.read(LiveRequest.self)
+            precondition(!received.isPreparation && received.follows(first) && bridge.held)
+            var stale = first
+            stale.scope = UUID()
+            precondition(!received.follows(stale))
+            stale = first
+            stale.correction = "改成月报"
+            precondition(!stale.isPreparation && !received.follows(stale))
+            host.close()
+            precondition(!bridge.held)
         }
         var actions = DesktopActionReceipt()
         let background = actions.begin()
@@ -459,6 +488,20 @@ import SwiftUI
             let received = try await child.read(LiveRequest.self)
             precondition(received.workScope == workScope)
             precondition(received.matchesDesktop(ticket: ticket, owner: owner, connection: connection, revision: scope))
+            let item = WindowItem(id: "safe", role: "checkbox", label: "日报", checked: false,
+                                  enabled: true, bounds: CGRect(x: 0, y: 0, width: 40, height: 20))
+            let bindings = VoiceBindings(strategy: VoiceStrategy(check: ["safe"], uncheck: []), items: [item])
+            let receiptID = UUID()
+            try await child.write(LiveFrame(id: receiptID, jpeg: Data(), rulers: false, strategyEndpoint: bindings?.endpoint))
+            let hint = try await host.read(LiveFrame.self)
+            precondition(hint.id == receiptID && hint.jpeg.isEmpty && hint.controls.isEmpty)
+            precondition(hint.strategyEndpoint?.matches("勾选日报") == true)
+            precondition(hint.strategyEndpoint?.matches("取消勾选日报") == false)
+            peer.desktopOutcome = DesktopOutcome(scope: workScope, state: .verified, strategyID: receiptID)
+            let published = try JSONEncoder().encode(peer)
+            precondition(!String(decoding: published, as: UTF8.self).contains("日报"))
+            let readback = try JSONDecoder().decode(AgentPeer.self, from: published)
+            precondition(readback.desktopOutcome?.strategyID == hint.id)
             let monitor = Task { try await child.waitForRelease() }
             await Task.yield()
             precondition(child.held)
@@ -585,8 +628,8 @@ import SwiftUI
             let schema = act["inputSchema"] as! AgentServer.Object
             let properties = schema["properties"] as! AgentServer.Object
             let action = properties["action"] as! AgentServer.Object
-            precondition(action["enum"] as? [String] == ["click","type"] + (live ? DesktopPolicy.names : []))
-            for field in ["ids","checked","count","region","then_clicks","continue_ids","background"] {
+            precondition(action["enum"] as? [String] == ["click","type"] + (live ? ["navigate"] + DesktopPolicy.names : []))
+            for field in ["keys","ids","checked","count","region","then_clicks","continue_ids","voice_strategy","background"] {
                 precondition((properties[field] != nil) == live)
             }
         }
@@ -650,7 +693,7 @@ import SwiftUI
         print("Picker passed: missing destination, dismiss, select, switch and reset without mic or desktop.")
         bar.edit("输入 Sky42")
         bar.submit()
-        precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.text == "输入 Sky42")
+        precondition(!bar.listening && !bar.loop.active && bar.session.conversation == nil && bar.commands.text == "输入 Sky42")
         try await checkManagedLaunch()
         try await checkLaunchAccess()
         try await checkAgentVoice(bar)
@@ -680,6 +723,14 @@ import SwiftUI
         settings.chooseVoice(.managed(first))
         settings.brain = .codex
         precondition(settings.voiceRoute == .managed(first) && !settings.live)
+        precondition(bar.commands.text.isEmpty)
+        bar.edit("private draft")
+        settings.model = "test-model"
+        precondition(bar.commands.text.isEmpty && !bar.recall(older: true))
+        bar.edit("different draft")
+        settings.token = "test-token"
+        precondition(bar.commands.text.isEmpty)
+        settings.token = ""
         let direct = NSHostingView(rootView: ModelSettingsView(settings: settings, done: {}, workbench: {}))
         direct.layoutSubtreeIfNeeded()
         settings.brain = .agent

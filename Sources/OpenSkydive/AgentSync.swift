@@ -8,6 +8,8 @@ struct DesktopOutcome: Codable, Sendable, Equatable {
     enum State: String, Codable, Sendable { case idle, pending, issued, verified, failed, cancelled }
     let scope: UUID
     let state: State
+    // Random receipt ID only. The strategy stays on the private socket.
+    var strategyID: UUID? = nil
 }
 
 // One accepted MCP action at a time. A new synchronous action must hide

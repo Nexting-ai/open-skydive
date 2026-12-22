@@ -15,7 +15,7 @@ classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Pytho
 
 [project.urls]
 Repository = "https://github.com/Nexting-ai/open-skydive"
-Evidence = "https://github.com/Nexting-ai/open-skydive-bench/tree/codex/omni-evidence/Omni"
+Evidence = "https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Omni"
 
 [project.optional-dependencies]
 inference = [

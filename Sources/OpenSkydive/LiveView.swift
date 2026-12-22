@@ -168,7 +168,9 @@ struct LiveView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3)
             }
             VStack(alignment: .leading, spacing: 9) {
-                Text("连续读取主屏，排除助手窗口。最长 120 秒，最多 6 步，停止或切换页面即结束。")
+                Text(mode == .socket && automatic
+                     ? "连续读取主屏，排除助手窗口。最长 120 秒，默认 6 步。共享前可改为仅连续点击。"
+                     : "连续读取主屏，排除助手窗口。最长 120 秒，最多 6 步，停止或切换页面即结束。")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button(action: start) {
                     HStack {
@@ -335,7 +337,8 @@ struct LiveView: View {
                     .help("结束协作并停止共享")
             }
             if loop.live {
-                Text("仅限绑定应用 · 最多 6 步 · 键鼠接管保留会话")
+                Text(loop.continuousClicks ? L("Clicks only · %@ left", loop.remainingInputs)
+                     : "仅限绑定应用 · 最多 6 步 · 键鼠接管保留会话")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -442,7 +445,10 @@ struct LiveView: View {
                 }
                 Text("画面包含通知和其他应用。麦克风默认关闭，切换页面或停止即结束共享。").font(.callout)
                 if loop.automatic {
-                    Text("模型会根据最新画面自动执行后续步骤。仅限「\(session.targetName)」，最长 120 秒、最多 6 步，无需逐步确认。")
+                    Text(session.wantsContinuousClicks
+                         ? "仅在「\(session.targetName)」内根据最新画面连续点击，无需逐步确认。"
+                         : "模型会根据最新画面自动执行后续步骤。仅限「\(session.targetName)」，最长 120 秒、最多 6 步，无需逐步确认。")
+                    RealtimeClickOption(session: session)
                     if mode == .local {
                         Text("开麦后，本机模型可能反复接收本句语音，直到当前任务结束。")
                     }
@@ -452,7 +458,7 @@ struct LiveView: View {
                         .toggleStyle(.checkbox)
                 }
                 Button(loop.automatic ? "同意共享并允许连续操作" : "同意本次共享并连接") {
-                    conversation.consent(audio: false)
+                    session.consentToSharing()
                 }.buttonStyle(SkyButton(primary: true, danger: loop.automatic)).disabled(loop.latest == nil)
             } else {
                 Text(conversation.status).font(.callout)

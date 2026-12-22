@@ -67,6 +67,27 @@ import os
         return VoiceBindings(ids: ids, items: ticket.items)
     }
 
+    public func bindings(id: String, strategy: VoiceStrategy) -> VoiceBindings? {
+        guard authorized, available, let ticket, ticket.id == id else { return nil }
+        return VoiceBindings(strategy: strategy, items: ticket.items)
+    }
+
+    public func navigate(id: String, plan: NavigationPlan,
+                         validate: @escaping @MainActor () throws -> Void,
+                         send: @escaping KeySender) async throws -> Int {
+        guard authorized, available, loop.live, loop.automatic, loop.phase == .ready,
+              scope.type, let view = ticket, view.id == id else {
+            throw AssistantError("Browser keys require typing permission and an unused observation.")
+        }
+        ticket = nil
+        executing = true
+        defer { executing = false }
+        return try await loop.navigate(plan, from: view.sample, validate: { [weak self] in
+            guard self?.authorized == true else { throw CancellationError() }
+            try validate()
+        }, send: send)
+    }
+
     /// All coordinates must already be visible on one observation. No typing,
     /// navigation-dependent plans, automatic retries or new action budget.
     public func perform(id: String, action: Action, following: [Position] = [],
@@ -98,7 +119,7 @@ import os
         }
         let original = current.sample
         let count = loop.history.count
-        guard count + actions.count <= TaskLoop.maxActions else { throw AssistantError("Action limit reached.") }
+        guard actions.count <= loop.remainingInputs else { throw AssistantError("Action limit reached.") }
         let prior = loop.inputGuard
         loop.inputGuard = validate
         defer { loop.inputGuard = prior }
@@ -220,7 +241,7 @@ extension AgentAccess {
         let prior = loop.inputGuard
         defer { executing = false; loop.inputGuard = prior }
         let original = observed.sample.frame
-        let budget = TaskLoop.maxActions - loop.history.count
+        let budget = loop.remainingInputs
         func check() throws {
             try Task.checkCancellation()
             try original.requireFresh()
@@ -233,6 +254,45 @@ extension AgentAccess {
         var confirmed = 0
         do {
             switch policy {
+            case .selectOption(let id):
+                guard let source else { throw AssistantError("Control list unavailable.") }
+                let peers = try WindowItem.options(containing: id, in: observed.items)
+                func readOptions() throws -> [WindowItem] {
+                    let expected = revision
+                    let rows = try source.snapshot(bounds: original.bounds)
+                    guard revision == expected else { throw CancellationError() }
+                    let fresh = try WindowItem.options(containing: id, in: rows)
+                    guard fresh.count == peers.count, zip(fresh, peers).allSatisfy({ now, old in
+                        now.id == old.id && now.optionGroup == old.optionGroup &&
+                        now.label == old.label && now.role == old.role
+                    }) else { throw AssistantError("Choice group changed.") }
+                    return fresh
+                }
+                // A relative target was computed from this exact layout and selection.
+                // Neither the anchor nor another group member may move before dispatch.
+                guard let target = peers.first(where: { $0.id == id }), let before = target.checked,
+                      try readOptions() == peers else { throw AssistantError("Selection changed before input.") }
+                try check()
+                if !before {
+                    guard budget > 1, let sample = loop.latest else { throw AssistantError("Cannot verify this input.") }
+                    let position = try target.position(in: original.bounds)
+                    let point = try position.point(in: original.bounds)
+                    try scope.validate(.click(position))
+                    loop.inputGuard = {
+                        try validate()
+                        try source.verifySelection(peers, clicking: id, at: point, bounds: original.bounds)
+                        try validate()
+                    }
+                    try await issue(.click(position), sample: sample, requireFeedback: true)
+                    confirmed += 1
+                }
+                try check()
+                let after = try readOptions()
+                guard after.contains(where: { $0.id == id && $0.checked == true }),
+                      try readOptions() == after else { throw AssistantError("Option selection not verified.") }
+                try check()
+                checkedInputs?([before])
+                return "Verified single selection. Clicks sent: \(confirmed)."
             case .press, .setChecked:
                 let ids: [String], desired: Bool?
                 switch policy {

@@ -418,3 +418,159 @@ private func control(_ id: String, x: CGFloat, checked: Bool? = false, enabled: 
         }
     }
 }
+
+private func option(_ id: String, _ label: String, _ x: CGFloat, _ checked: Bool? = false,
+                    role: String = "radio", group: String? = "g", enabled: Bool = true, y: CGFloat = 100) -> WindowItem {
+    WindowItem(id: id, role: role, label: label, checked: checked, enabled: enabled,
+               bounds: CGRect(x: x - 10, y: y - 10, width: 20, height: 20), optionGroup: group)
+}
+
+@MainActor struct SingleChoiceTests {
+    let rows = [option("c", "Medium", 80, true), option("a", "Large", 144), option("b", "Small", 16)]
+
+    @Test func requireAnExplicitNounAndUseCurrentOrder() throws {
+        let start = ContinuousClock.now
+        let plan = try #require(VoiceBindings(ids: ["b", "a", "c"], items: rows, now: start))
+        #expect(plan.supports(.selectOption("c")) && !plan.supports(.selectOption("d")))
+        #expect(!plan.supports(.setChecked(["a"], true)))
+        #expect(VoiceIntent("Select option Large") == .visual)
+        #expect(VoiceIntent("选择下一个选项") == .indexedOnly)
+        #expect(VoiceIntent("Please select the previous tab.") == .indexedOnly)
+        for (phrase, expected) in [("请帮我选择下一个选项。", "a"), ("Select the previous option!", "b"),
+                                   ("Select option medium", "c"), ("选中选项Small", "b")] {
+            #expect(VoiceBindings.accepts(phrase))
+            guard case .selectOption(let id) = try plan.resolve(phrase, items: rows.reversed()) else {
+                Issue.record("Missing option for \(phrase)")
+                continue
+            }
+            #expect(id == expected)
+            #expect(try plan.resolve(phrase, items: rows, now: start + VoiceBindings.lifetime) == nil)
+        }
+        for phrase in ["next", "下一个", "选择下一个标签页", "select tab large", "select option missing",
+                       "选择选项Small吗", "不要选择下一个选项", "Select option Large and Small",
+                       "勾选Small", "select the next option?", "选择下一个选项，然后退出"] {
+            #expect(!plan.recognizes(phrase))
+            #expect(try plan.resolve(phrase, items: rows) == nil)
+        }
+        let changed = [option("b", "Small", 144), rows[0], option("a", "Large", 16)]
+        guard case .selectOption(let next) = try plan.resolve("选择下一个选项", items: changed) else {
+            Issue.record("Missing reordered target")
+            return
+        }
+        #expect(next == "b")
+        let last = [option("c", "Medium", 80), option("a", "Large", 144, true), rows[2]]
+        #expect(throws: AssistantError.self) { try plan.resolve("选择下一个选项", items: last) }
+        // Receipt validation must not try to move again at the edge.
+        try plan.validate("选择下一个选项", items: last)
+        let grid = [rows[0], rows[1], option("b", "Small", 16, y: 200)]
+        #expect(throws: AssistantError.self) { try plan.resolve("选择下一个选项", items: grid) }
+        let overlap = [rows[0], option("a", "Large", 89), rows[2]]
+        #expect(throws: AssistantError.self) { try plan.resolve("选择下一个选项", items: overlap) }
+    }
+
+    @Test func missingPeersDuplicateNamesOrConflictingSelectionCannotBeIndexed() throws {
+        let ids = rows.map(\.id)
+        let plan = try #require(VoiceBindings(ids: ids, items: rows))
+        #expect(VoiceBindings(ids: ["a", "c"], items: rows) == nil)
+        for change in [option("a", "Large", 144, true), option("a", "Large", 144, nil),
+                       option("a", "Large", 144, enabled: false), option("a", "Large", 144, group: nil),
+                       option("a", "Large", 144, group: "h"), option("a", "Large", 144, role: "tab"),
+                       option("a", "Medium", 144), option("a", "Next", 144), option("x", "Large", 144)] {
+            let altered = [rows[0], change, rows[2]]
+            #expect(VoiceBindings(ids: ids, items: altered) == nil)
+            #expect(throws: AssistantError.self) { try plan.resolve("Select option Small", items: altered) }
+        }
+        for extra in [option("d", "Thin", 0), option("d", "The Large", 0, group: "other")] {
+            #expect(VoiceBindings(ids: ids, items: rows + [extra]) == nil)
+            #expect(throws: AssistantError.self) { try plan.resolve("Select next option", items: rows + [extra]) }
+        }
+        for bad in [["action":"select_option", "ids":[]] as [String:Any],
+                    ["action":"select_option", "ids":["a", "b"]],
+                    ["action":"select_option", "ids":["a"], "checked":true]] {
+            #expect(throws: (any Error).self) { try DesktopPolicy.parse(bad) }
+        }
+    }
+
+    @Test func namedAndRelativeTabSelectionRequireVerifiedReceipts() async throws {
+        func tabs(_ id: String) -> [WindowItem] {
+            [option("h", "首页", 32, id == "h", role: "tab", y: 60),
+             option("a", "文章", 32, id == "a", role: "tab", y: 120),
+             option("p", "照片", 32, id == "p", role: "tab", y: 180)]
+        }
+        let board = PolicyBoard(tabs("h"))
+        let (loop, access, frame) = try board.start()
+        defer { loop.stop() }
+        let plan = try #require(access.bindings(id: frame, ids: ["a", "p", "h"]))
+        board.afterClick = { board in
+            if let id = board.clicks.last { board.rows = tabs(id) }
+        }
+        let first = try DesktopPolicy.parse(["action":"select_option", "ids":["a"]])
+        #expect(plan.supports(first))
+        _ = try await access.perform(id: frame, policy: first, source: board)
+        var history = LocalActionHistory()
+        for (phrase, prior) in [("选择标签页文章", true), ("选择下一个标签页", false)] {
+            let result = try await VoiceDesktopTurn.perform(phrase, bindings: plan, rows: board.rows, access: access, source: board) {
+                try plan.validate(phrase, items: board.rows)
+            }
+            let receipt = try #require(result)
+            #expect(receipt.state && receipt.before == [prior])
+            try history.record(phrase: phrase, before: receipt.before, checked: receipt.state)
+        }
+        #expect(board.clicks == ["a", "p"] && board.rows == tabs("p"))
+        let evidence = history.consume()
+        #expect(evidence.contains("文章") && evidence.contains("next tab") && !evidence.contains("照片"))
+        #expect(throws: AssistantError.self) { try history.record(phrase: "选择下一个标签页", before: [false], checked: false) }
+    }
+
+    @Test(arguments: [false, true])
+    func takeoverDuringOptionScanInvalidatesInputAndReceipt(afterInput: Bool) async throws {
+        let board = PolicyBoard(rows)
+        let (loop, access, frame) = try board.start()
+        defer { loop.stop() }
+        board.duringScan = { board in
+            if !afterInput || !board.clicks.isEmpty { board.loop?.userTookOver() }
+        }
+        board.afterClick = { board in
+            board.rows[0] = option("c", "Medium", 80)
+            board.rows[1] = option("a", "Large", 144, true)
+        }
+        var verified = false
+        await #expect(throws: AssistantError.self) {
+            try await access.perform(id: frame, policy: .selectOption("a"), source: board, checkedInputs: { _ in verified = true })
+        }
+        #expect(!verified)
+        #expect(board.clicks == (afterInput ? ["a"] : []))
+    }
+
+    @Test func changesDuringDispatchOrVerificationCannotProduceSuccess() async throws {
+        for phase in ["anchor", "membership", "reorder", "denied", "unchanged", "exclusive", "replacement"] {
+            let board = PolicyBoard(rows)
+            let (loop, access, frame) = try board.start(click: phase != "denied")
+            defer { loop.stop() }
+            board.beforeValidation = { board in
+                switch phase {
+                case "anchor":
+                    board.rows[0] = option("c", "Medium", 80)
+                    board.rows[2] = option("b", "Small", 16, true)
+                case "membership": board.rows.append(option("d", "Thin", 120))
+                case "reorder": board.rows[0] = option("c", "Medium", 170, true)
+                default: break
+                }
+            }
+            board.afterClick = { board in
+                if phase == "exclusive" { board.rows[1] = option("a", "Large", 144, true) }
+                if phase == "replacement" {
+                    board.rows[0] = option("c", "Medium", 80)
+                    board.rows[1] = option("a", "Large", 144, true)
+                    board.rows[2] = option("x", "Small", 16)
+                }
+            }
+            var verified = false
+            await #expect(throws: AssistantError.self) {
+                try await access.perform(id: frame, policy: .selectOption("a"), source: board, checkedInputs: { _ in verified = true })
+            }
+            #expect(!verified)
+            #expect(board.clicks == (["unchanged", "exclusive", "replacement"].contains(phase) ? ["a"] : []))
+        }
+    }
+}

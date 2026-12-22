@@ -4,83 +4,64 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-<h2 align="center">Bring Skydive to Any AI Agent.</h2>
+<h2 align="center">用語音指揮你慣用的 Agent 操作 Mac</h2>
 
-<p align="center">讓任何 AI Agent 都擁有 Skydive 的能力。</p>
+ChatGPT 的 [Skydive](https://openai.com/index/meet-skydive/) 讓模型持續接收語音和桌面影像，你可以[在操作中途改口](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)。OpenSkydive 是獨立的開源專案，為你原本的對話加上語音輸入與 Mac 操作工具。預設情況下，Codex 和 Claude Code 會收到 Mac 本機聽寫的文字與單張螢幕截圖。
 
-OpenSkydive 是獨立開源專案，與 OpenAI 無隸屬關係。
-
-OpenSkydive 是為現有 Agent 加上語音輸入和 Mac 操作能力的開源模組。我們希望你用任何 Agent 都能像使用 Skydive 一樣自然。原本的 Agent 保留對話脈絡，預設收到聽寫文字。支援音訊的 Agent 也能在你啟用後接收錄音或音訊串流，不必另開一個語言模型。
+[在 Mac 上使用](#mac) · [TypeScript](../../Runtime/README.md) · [接入自己的 Agent](../integrate.zh-CN.md) · [離線重播 Omni](../../research/omni/README.zh-CN.md) · [Linux + H200](../../research/omni/DEPLOY.zh-CN.md) · [Skydive 評測](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive)
 
 <p align="center">
   <img src="../floating-zh.gif?v=voice-control" width="820" alt="把封面換成雪山，標題置中，然後開始播放。">
 </p>
 
-OpenSkydive 0.7.4 · 可接續本機的 Codex 或 Claude Code 對話，也能透過 MCP 連接其他用戶端。 [Agent / MCP](../../README.md#bring-your-own-agent)
+[中文影片](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [錄製說明](../voice-demo.md#中文)<br>
+<sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。</sub>
 
-介面支援八種語言，中文可選繁體或簡體。在「系統設定 → 一般 → 語言與地區 → 應用程式」指定語言，然後重新開啟 OpenSkydive。
-
-[架構與原始碼導覽（簡體中文）](../../README.zh-CN.md#架构与源码) · [Omni 推論核心與離線重播（簡體中文）](../../research/omni/README.zh-CN.md)
-
-## 從原始碼建置
+## Mac
 
 需要 macOS 14 以上版本、Swift 6 和 macOS SDK。用鍵盤在虛擬桌面練習時，無須帳號、API 金鑰或螢幕錄製權限。
 
 ```bash
-git clone https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 Support/build-app
 open .build/OpenSkydive.app
 ```
 
-## 先在虛擬桌面試試
-
 按 ⌘1 開啟工作區，在「即時演練」選「寫一張便籤」。輸入時按「點選待辦」，已輸入的文字會保留，虛擬待辦事項會被勾選。
 
-## 在主螢幕上找按鈕
+「快速操作」預設開啟。授予桌面存取權後，指示 Agent 操作畫面時，整個主螢幕及可見控制項的資訊可能立即傳給模型供應商。你可以在開啟麥克風前到「語音」變更設定。點選「撤銷」就能停止分享桌面，繼續對話。
 
-在專案資料夾另開終端機，執行 `Support/test-window`。讓 **Activate** 按鈕保持可見。
+點選浮動列上的 Agent 名稱，挑選 Codex 或 Claude Code 中[目前沒有工作在執行的對話](../session-link.md#in-the-floating-bar)。開啟麥克風後就能說出指令。如有需要，依 macOS 提示開啟螢幕錄製與輔助使用權限。再次點選麥克風即可結束，已執行的操作會保留。
 
-1. 選「即時協作 → 本機口令」，按「同意讀取主螢幕 · 僅預覽」。輸入 `指向 Activate`，若只找到一個符合的按鈕，助手就會圈出它。
-2. 要實際操作，先按「停止」，切到測試視窗再回到助手。勾選「本次允許真實點選和打字」，開始後核對目標程式。
-3. 輸入 `点击 Activate`，檢查位置後按「確認執行這一步」。看到「已点击」後再輸入 `输入 Sky42`，另外確認。終端機應顯示 `matched`。
+## 接入自己的 Agent
 
-每次最多 2 分鐘或 6 個動作。按「停止」或在助手取得焦點時按 Esc。已送出的點擊、文字和請求無法撤回。
+將實驗性的 [TypeScript 模組](../../Runtime/README.md) 嵌入現有對話，傳入逐步更新的聽寫文字和獲准分享的畫面，讓模型在你說話時修正操作計畫。文字定稿後，Agent 必須再次核對權限、焦點與目標，才能執行操作並記錄結果。
 
-## 權限與隱私
+在專案根目錄用 Node.js 22.18 以上版本執行離線範例。範例會取消點選藍色的計畫，只點選虛擬的綠色按鈕。
 
-預覽需要螢幕錄製權限，實際操作另需輔助使用權限。語音輸入需要麥克風及語音辨識權限，且系統目前的語言須支援裝置端辨識。即時模式的本機口令使用簡體中文動詞，可辨識簡體中文及英文標籤。
+```sh
+node --experimental-strip-types Runtime/example.ts
+```
 
-本機口令可以離線使用。要接上視覺模型，選「即時協作 → 流式視覺模型」，填入完整的 Chat Completions 網址、模型名稱及選用的權杖。按「同意傳送這一張」前，先檢查整個主螢幕的截圖和接收網址。服務會收到這張圖、任務和本次操作紀錄，可能包含輸入過的文字。每張圖和每個動作都要分別確認。
+若使用 Mac 應用程式，請透過 [MCP](../integrate.zh-CN.md) 接上桌面操作工具。如果需要即時音訊，請在用戶端實作 [ACP 擴充功能](../live-agent.md)。分享 JPEG 預覽需要另外授權。模型能否持續處理這些輸入，取決於你的推論引擎。
 
-## 點擊藍色方塊的反應時間
+[架構](../../README.md#architecture) · [Agent / MCP](../../README.md#bring-your-own-agent)
 
-OpenAI 用模型找出藍色方塊，本機測試只辨識顏色。兩組平均反應時間不能直接比較，也都不代表 OpenSkydive 的速度。
+## 離線重播 Omni
 
-<p align="center">
-  <picture>
-    <source type="image/avif" srcset="../blue-grid/blue-traces.avif">
-    <img src="../blue-grid/trace-preview.webp" width="840" alt="六組藍色方塊測試，上排為 OpenAI 示範，下排為本機實測。">
-  </picture>
-  <br><sub>光跡根據 OpenAI 影片和本機紀錄重繪，連接依序出現的方塊，不代表滑鼠軌跡。</sub>
-  <br><a href="https://nexting-ai.github.io/open-skydive/blue-grid/blue-traces.mp4">MP4 · 60 fps</a> · <a href="https://github.com/user-attachments/assets/3c469547-fd6f-4b2a-9b20-f2936860f538">原始影片</a>
-</p>
+Omni 是獨立於 Mac 應用程式的實驗性推論核心。在專案根目錄執行以下指令，重播一次在虛擬數字鍵盤上中途改口的紀錄。只需 Python 3.11 以上版本，不用下載模型權重或準備 GPU。
 
-| 來源 | 測試對象 | 平均反應時間 |
-| --- | --- | ---: |
-| OpenAI 官方 | ChatGPT Computer Use | 4,656 ms |
-| OpenAI 官方 | Skydive Default | 276 ms |
-| OpenAI 官方 | Skydive Fastest | 178 ms |
-| 本機實測 | Nexting MCP | 203.20 ms |
-| 本機實測 | Cua Driver | 117.91 ms |
-| 本機實測 | Nexting Realtime | 26.43 ms |
+```sh
+cd research/omni
+python3 -m openskydive_omni demo
+```
 
-OpenAI 的數字取自影片結尾的 60 秒平均值，包含模型判斷所需的時間。本機三次實驗使用相同的 16 × 16 網格和目標順序。預熱三次後，從提交繪圖指令開始計時，直到測試視窗收到正確的點擊。
+模型將候選按鍵從 6 改為 7，但聽到「停止」後又多按了一次 7。另一次重播加入本機攔截機制，擋下這次多餘的輸入。若要換成自己的錄音，請參考 [Linux 與 H200 上的 Qwen2.5-Omni 部署指南](../../research/omni/DEPLOY.zh-CN.md)。
 
-Nexting MCP 偵測到手動操作，在 26.47 秒後停止，共命中 130 次。Cua Driver 和 Nexting Realtime 各執行 60 秒，分別命中 507 次和 2,237 次。 [測試方法與數據](https://nexting-ai.github.io/open-skydive/zh/blue-grid/)
+## Skydive 評測
 
-[中文影片](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [錄製說明](../voice-demo.md#中文)<br>
-<sub>一句話，在 Mac 測試視窗中實際點按三次。使用合成語音與本機規則用戶端。</sub>
+[OpenAI](https://openai.com/index/meet-skydive/) 測量的是畫面出現新資訊到正確點擊的時間。Omni 從說完話算到虛擬按鍵生效。兩者的起點與終點都不同，數字無法直接比較。[評測方法與限制](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive)
 
 ## 離開電腦後
 

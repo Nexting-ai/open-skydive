@@ -1,6 +1,6 @@
 # OpenSkydive Omni
 
-[简体中文](README.zh-CN.md) · [Run on an H200](DEPLOY.md) · [Research report](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/REPORT.md) · [Mac app](https://github.com/Nexting-ai/open-skydive)
+[简体中文](README.zh-CN.md) · [Run on an H200](DEPLOY.md) · [Research report](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/REPORT.md) · [Mac app](https://github.com/Nexting-ai/open-skydive)
 
 **Can a model change its mind before it clicks?** This Python experiment sends speech and changing images into the same Qwen2.5-Omni Thinker. It can propose an action, revise it as more audio arrives and read back the result. The weights stay frozen.
 
@@ -9,7 +9,7 @@ The action space is deliberately small. One digit presses a key in memory. `X` s
 | What you want to do | Start here | Requirements |
 |---|---|---|
 | Inspect a real correction and stop failure | [Replay below](#replay-a-correction) | Python 3.11+ |
-| Rebuild all 108 scores | [Independent verifier](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/omni-evidence/Omni) | Python 3.11+ |
+| Rebuild all 108 scores | [Independent verifier](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Omni) | Python 3.11+ |
 | Try a new voice clip | [Prepare the model](DEPLOY.md) | Linux, one H200, your own permitted WAV |
 | Integrate the kernel into a test host | [Python session API](#feed-a-session) | Inference dependencies and local checkpoints |
 
@@ -18,7 +18,7 @@ The action space is deliberately small. One digit presses a key in memory. `X` s
 From a fresh checkout, run the following. The replay needs no third-party packages, weights, account or GPU.
 
 ```sh
-git clone --depth 1 --branch codex/omni-kernel https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive/research/omni
 python3 -m openskydive_omni demo
 ```
@@ -32,7 +32,7 @@ On a keypad showing **6** on the left and **7** on the right, the speaker said �
 | `guard_replay_keys` → 7 | A separate local speech veto blocked the extra press during replay. |
 | `after_stop` → blocked | The demo challenges the stopped keypad with one more request. |
 
-[The bundled excerpt](openskydive_omni/data/correction.json) comes from [run 1](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/results/1-stream.json) and the [separate guard replay](https://github.com/Nexting-ai/open-skydive-bench/blob/codex/omni-evidence/Omni/results/guard-replay.json), track `6cac3be468e30c94`. The demo exercises the local key policy against recorded decisions. It performs no new speech recognition or inference.
+[The bundled excerpt](openskydive_omni/data/correction.json) comes from [run 1](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/results/1-stream.json) and the [separate guard replay](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/results/guard-replay.json), track `6cac3be468e30c94`. The demo exercises the local key policy against recorded decisions. It performs no new speech recognition or inference.
 
 ## How the kernel works
 
@@ -97,7 +97,7 @@ See [the runtime](openskydive_omni/runtime.py), [the four-mode example](examples
 
 A single H200 ran a fixed Mandarin recording three times on a virtual keypad. Commands two through four had 800 ms gaps. With streaming audio the median time from speech end to a verified keypress was **130.137 ms**, with **9/9** under 170 ms. In the separate stop task, the unguarded model failed **3/3** times. A subsequent CPU replay caught the three extra presses. These numbers exclude desktop input, network latency and live guard overhead.
 
-The historical GPU run predates the public guard, the new `pause` schedule and the current queue and frame-expiry rules. The [full results](https://github.com/Nexting-ai/open-skydive-bench/tree/codex/omni-evidence/Omni) include failures. No performance claim applies to the current implementation, arbitrary screens or official Skydive.
+The historical GPU run predates the public guard, the new `pause` schedule and the current queue and frame-expiry rules. The [full results](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Omni) include failures. No performance claim applies to the current implementation, arbitrary screens or official Skydive.
 
 ## Development
 

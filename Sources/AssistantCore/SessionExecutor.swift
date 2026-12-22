@@ -3,15 +3,25 @@ import Foundation
 /// One executor per authorized voice turn. The host supplies the already
 /// bound screen stream and keeps its exclusive input lease until stop().
 @MainActor public final class SessionExecutor {
-    public let session: LocalSession
+    /// A temporary chat has no history row. Its authority still belongs to
+    /// exactly one client and one microphone generation.
+    public enum Destination: Equatable, Sendable {
+        case resumed(LocalSession)
+        case temporary(LocalSession.Engine, owner: UUID)
+    }
+    public let destination: Destination
     private let loop: LiveLoop
     private let pid: Int32
     private let access: AgentAccess
     private var started = false
     public private(set) var issued = 0
 
-    public init(session: LocalSession, loop: LiveLoop, pid: Int32) {
-        self.session = session
+    public convenience init(session: LocalSession, loop: LiveLoop, pid: Int32) {
+        self.init(destination: .resumed(session), loop: loop, pid: pid)
+    }
+
+    public init(destination: Destination, loop: LiveLoop, pid: Int32) {
+        self.destination = destination
         self.loop = loop
         self.pid = pid
         access = AgentAccess(loop: loop)
@@ -27,7 +37,12 @@ import Foundation
     }
 
     public func execute(_ command: SessionAction, in selected: LocalSession) async throws -> Int {
-        guard !started, selected == session else { throw AssistantError(L("Display or target app changed. Stopped.")) }
+        try await execute(command, in: .resumed(selected))
+    }
+
+    public func execute(_ command: SessionAction, in selected: Destination,
+                        navigation: AgentAccess.KeySender? = nil) async throws -> Int {
+        guard !started, selected == destination else { throw AssistantError(L("Display or target app changed. Stopped.")) }
         started = true
         try check()
         let deadline = ContinuousClock.now + .seconds(3)
@@ -37,6 +52,13 @@ import Foundation
         }
         guard loop.latest?.frame.targetPID == pid else { throw AssistantError(L("Display or target app changed. Stopped.")) }
         try access.grant()
+        if case .navigation(let plan) = command {
+            guard let navigation else { throw AssistantError(L("Desktop control is off.")) }
+            issued = try await access.navigate(id: access.observe().id, plan: plan, validate: { [self] in
+                try check()
+            }, send: navigation)
+            return issued
+        }
         loop.followsMovingTarget = command.repeats
         var visited: [Position] = []
         repeat {
