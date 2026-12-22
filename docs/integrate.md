@@ -9,7 +9,7 @@
 Run the [headless example](../Runtime/example.ts) with Node.js 22.18+ on any platform. No packages or credentials are needed.
 
 ```sh
-git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.1 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 node --experimental-strip-types Runtime/example.ts
 ```

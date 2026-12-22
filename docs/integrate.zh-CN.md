@@ -9,7 +9,7 @@
 使用 Node.js 22.18 或更新版本，在任意平台运行[无界面示例](../Runtime/example.ts)。无需安装依赖或提供账号。
 
 ```sh
-git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.1 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive
 node --experimental-strip-types Runtime/example.ts
 ```

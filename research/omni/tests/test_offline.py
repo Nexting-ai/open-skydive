@@ -23,6 +23,12 @@ class OfflineChecks(unittest.TestCase):
         result = replay()
         self.assertEqual(result["draft_changes"], ["6", "7", "6", "7"])
         self.assertEqual(result["model_only_keys"], ["7", "7"])
+        self.assertEqual(result["extra_keys_on_stop"], ["7"])
+        self.assertNotIn("guard_replay_keys", result)
+        self.assertNotIn("after_stop", result)
+
+    def test_guard_is_a_separate_safety_regression(self):
+        result = replay(include_guard=True)
         self.assertEqual(result["guard_replay_keys"], ["7"])
         self.assertEqual(result["after_stop"], "blocked")
 

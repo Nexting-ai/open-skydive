@@ -1,8 +1,8 @@
 # 在隔离环境运行一次新实验
 
-[English](DEPLOY.md) · [内核与流式接口](README.zh-CN.md) · [历史成绩](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/README.zh-CN.md)
+[English](DEPLOY.md) · [内核与流式接口](README.zh-CN.md) · [历史成绩](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/README.zh-CN.md)
 
-以下命令从 `v0.9.0` 的 `research/omni` 目录执行。离线示例只需 Python 3.11 以上版本。完整模型需要一台已准备好的 GPU 机器。这里的程序不创建云实例、不开服务端口，也不会接管用户桌面。
+以下命令从 `v0.9.1` 的 `research/omni` 目录执行。离线示例只需 Python 3.11 以上版本。完整模型需要一台已准备好的 GPU 机器。这里的程序不创建云实例、不开服务端口，也不会接管用户桌面。
 
 ## 1. 在租卡前检查代码与输入
 
@@ -70,4 +70,4 @@ py="$work/venv/bin/python"
 
 结束进程后，在算力提供商处释放租用的机器并确认剩余存储。退出 Python 会话不会自动停止租机计费。本模块没有服务端身份验证、多用户隔离和真实桌面权限管理，请勿直接开放公网入口。
 
-H200 预设对应历史实验的硬件。新版的保护机制、仅在短暂停顿时起草的模式和宿主接口通过了 CPU 测试，完整模型速度仍待实机复测。[评测仓库](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/README.zh-CN.md)能在无 GPU 环境下独立检验历史结果。
+H200 预设对应历史实验的硬件。新版的保护机制、仅在短暂停顿时起草的模式和宿主接口通过了 CPU 测试，完整模型速度仍待实机复测。[评测仓库](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/README.zh-CN.md)能在无 GPU 环境下独立检验历史结果。

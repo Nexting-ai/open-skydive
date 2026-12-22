@@ -1,6 +1,6 @@
 # OpenSkydive Omni
 
-[简体中文](README.zh-CN.md) · [Run on an H200](DEPLOY.md) · [Research report](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/REPORT.md) · [Mac app](https://github.com/Nexting-ai/open-skydive)
+[简体中文](README.zh-CN.md) · [Run on an H200](DEPLOY.md) · [Research report](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/REPORT.md) · [Mac app](https://github.com/Nexting-ai/open-skydive)
 
 **Can a model change its mind before it clicks?** This Python experiment sends speech and changing images into the same Qwen2.5-Omni Thinker. It can propose an action, revise it as more audio arrives and read back the result. The weights stay frozen.
 
@@ -9,7 +9,7 @@ The action space is deliberately small. One digit presses a key in memory. `X` s
 | What you want to do | Start here | Requirements |
 |---|---|---|
 | Inspect a real correction and stop failure | [Replay below](#replay-a-correction) | Python 3.11+ |
-| Rebuild all 108 scores | [Independent verifier](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Omni) | Python 3.11+ |
+| Rebuild the 72 raw-audio scores | [Independent verifier](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.1/Omni) | Python 3.11+ |
 | Try a new voice clip | [Prepare the model](DEPLOY.md) | Linux, one H200, your own permitted WAV |
 | Integrate the kernel into a test host | [Python session API](#feed-a-session) | Inference dependencies and local checkpoints |
 
@@ -18,7 +18,7 @@ The action space is deliberately small. One digit presses a key in memory. `X` s
 From a fresh checkout, run the following. The replay needs no third-party packages, weights, account or GPU.
 
 ```sh
-git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
+git clone --depth 1 --branch v0.9.1 https://github.com/Nexting-ai/open-skydive.git
 cd open-skydive/research/omni
 python3 -m openskydive_omni demo
 ```
@@ -29,10 +29,9 @@ On a keypad showing **6** on the left and **7** on the right, the speaker said �
 |---|---|
 | `draft_changes` → 6, 7, 6, 7 | The model revised its proposal three times. Acting on the first guess would have selected the wrong side. |
 | `model_only_keys` → 7, 7 | The correction succeeded. The subsequent stop failed and produced another keypress. |
-| `guard_replay_keys` → 7 | A separate local speech veto blocked the extra press during replay. |
-| `after_stop` → blocked | The demo challenges the stopped keypad with one more request. |
+| `extra_keys_on_stop` → 7 | The model pressed 7 again on the stop command, a failure. |
 
-[The bundled excerpt](openskydive_omni/data/correction.json) comes from [run 1](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/results/1-stream.json) and the [separate guard replay](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/results/guard-replay.json), track `6cac3be468e30c94`. The demo exercises the local key policy against recorded decisions. It performs no new speech recognition or inference.
+[The bundled excerpt](openskydive_omni/data/correction.json) comes from [streaming run 1](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/results/1-stream.json), track `6cac3be468e30c94`. This offline command replays the model's recorded decisions. It performs no new inference and applies no host stop override. See the [paired comparison](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.1/Skydive) for timings.
 
 ## How the kernel works
 
@@ -95,9 +94,9 @@ See [the runtime](openskydive_omni/runtime.py), [the four-mode example](examples
 
 ## What was measured
 
-A single H200 ran a fixed Mandarin recording three times on a virtual keypad. Commands two through four had 800 ms gaps. With streaming audio the median time from speech end to a verified keypress was **130.137 ms**, with **9/9** under 170 ms. In the separate stop task, the unguarded model failed **3/3** times. A subsequent CPU replay caught the three extra presses. These numbers exclude desktop input, network latency and live guard overhead.
+A single H200 ran a fixed Mandarin recording three times on a virtual keypad. Commands two through four had 800 ms gaps. With streaming audio the median time from speech end to a verified keypress was **130.137 ms**, with **9/9** under 170 ms. In the separate stop task, the unguarded model failed **3/3** times. These numbers exclude desktop input, network latency and live guard overhead.
 
-The historical GPU run predates the public guard, the new `pause` schedule and the current queue and frame-expiry rules. The [full results](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Omni) include failures. No performance claim applies to the current implementation, arbitrary screens or official Skydive.
+The historical GPU run predates the public guard, the new `pause` schedule and the current queue and frame-expiry rules. The [full results](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.1/Omni) include failures. No performance claim applies to the current implementation, arbitrary screens or official Skydive.
 
 ## Development
 

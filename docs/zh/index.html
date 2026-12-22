@@ -3,52 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenSkydive · 给现有 Agent 加上语音和电脑操作</title>
-<meta name="description" content="用开源 TypeScript 模块给现有 Agent 加上语音、看屏和电脑操作，沿用原模型和会话。也可以试用独立 Mac 应用。">
+<title>OpenSkydive · 边听边看，模型如何修正动作</title>
+<meta name="description" content="同一份 Qwen2.5-Omni-7B 权重，改变推理时机。回放模型如何改口、为什么没能停下，再逐项复算虚拟按键的等待时间。">
 <link rel="canonical" href="https://nexting-ai.github.io/open-skydive/zh/">
 <link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/">
 <link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/">
 <link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/">
-<meta property="og:title" content="OpenSkydive · 给现有 Agent 加上语音和电脑操作">
+<meta property="og:title" content="OpenSkydive · 边听边看，模型如何修正动作">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nexting-ai.github.io/open-skydive/zh/">
-<meta property="og:description" content="用开源 TypeScript 模块给现有 Agent 加上语音、看屏和电脑操作，沿用原模型和会话。也可以试用独立 Mac 应用。">
-<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
+<meta property="og:description" content="同一份 Qwen2.5-Omni-7B 权重，改变推理时机。回放模型如何改口、为什么没能停下，再逐项复算虚拟按键的等待时间。">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/openskydive.png">
 <link rel="icon" href="../openskydive.png">
 <link rel="stylesheet" href="../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "url": "https://nexting-ai.github.io/open-skydive/zh/", "name": "OpenSkydive · 给现有 Agent 加上语音和电脑操作", "inLanguage": "zh-Hans", "description": "用开源 TypeScript 模块给现有 Agent 加上语音、看屏和电脑操作，沿用原模型和会话。也可以试用独立 Mac 应用。"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "url": "https://nexting-ai.github.io/open-skydive/zh/", "name": "OpenSkydive · 边听边看，模型如何修正动作", "inLanguage": "zh-Hans", "description": "同一份 Qwen2.5-Omni-7B 权重，改变推理时机。回放模型如何改口、为什么没能停下，再逐项复算虚拟按键的等待时间。"}</script>
 </head>
 <body>
 <nav><a class="brand" href="./"><img width="33" height="33" src="../openskydive.png" alt="">OpenSkydive</a>
-<a class="wide" href="./#notes">工程笔记</a>
+<a class="wide" href="./#notes">实验结果</a>
 <a class="wide" href="./#start">快速开始</a>
 <a href="../" hreflang="en">English</a>
 <a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><section class="hero">
-<div><span class="tag">TypeScript　 /　 Swift　 /　 MIT</span>
+<div><span class="tag">Qwen2.5-Omni-7B　 /　 H200　 /　 MIT</span>
 <h1>OpenSkydive</h1>
-<p>给你的 Agent 加上实时语音、看屏和电脑操作。用户可以在原对话里随时改口，Agent 沿用原来的模型和权限规则。</p>
-<div class="buttons"><a class="primary" href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.0/Runtime/README.md">嵌入你的 Agent ↗</a><a href="#start">试用 Mac 应用 ↓</a></div></div>
+<p>如果用户说到一半改口，模型能跟着改吗？我们保持 Qwen2.5-Omni-7B 权重不变，把推理提前，让它一边接收原声和画面，一边修改候选动作。</p>
+<div class="buttons"><a class="primary" href="#notes">查看结果 ↓</a><a href="#start">回放改口 ↓</a></div></div>
 <img src="../flight.svg" width="620" height="440" alt="">
 </section>
-<section id="notes"><h2>工程笔记</h2>
-<a class="item" href="interruption-tests/"><span class="tag">实验</span><div><h3>用户改口后，Mac 助手还会执行旧指令吗？</h3><p>用五组 Swift 测试重现旧回复晚到、点击目标变化和输入中断。下载 50 条记录，在自己的 Mac 上复测。</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="interruptible-swift/"><span class="tag">Swift 实现</span><div><h3>用 Swift 实现可随时打断的 Mac 助手</h3><p>从语音改口到发出按键，沿着 OpenSkydive 的 Swift 实现，看看怎样拦住过期的模型回复。</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="ocr-or-vision/"><span class="tag">实测</span><div><h3>桌面自动化该选本地 OCR 还是视觉模型？</h3><p>用 Apple Vision 在 150 次合成图测试中定位文字。查看逐轮耗时、复测命令，以及模型接口适合处理的问题。</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="local-control/"><span class="tag">操作指南</span><div><h3>如何在不上传截图的情况下操作 Mac</h3><p>用本地文字识别指向标签，在一次性测试窗口里验证点击和打字，了解每一步需要的权限。</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="skydive-alternatives/"><span class="tag">项目对比</span><div><h3>Mac 上有哪些 OpenAI Skydive 开源替代方案？</h3><p>从任务、审核方式和平台选择三个开源桌面项目，区分两个都叫 OpenSkydive 的仓库。</p></div><b aria-hidden="true">↗</b></a></section>
-<section id="start"><div><span class="tag">快速开始</span>
-<h2>打断正在输入的便签</h2>
-<p>在 macOS 14 或更高版本上，使用 Git、Swift 6 和 macOS SDK 构建应用。键盘演练在虚拟桌面上运行，无需账号、API 密钥或录屏权限。</p>
-<pre><code>git clone https://github.com/Nexting-ai/open-skydive.git
-cd open-skydive
-Support/build-app
-open .build/OpenSkydive.app</code></pre>
-<p>进入<strong>实时演练</strong>，点击<strong>写长便签</strong>。趁文字还在出现时按<strong>点击专注</strong>。未完成的句子会留在原处，只有虚拟开关改变。按<strong>重置</strong>恢复。</p>
-<a href="local-control/">试用 Mac 本机口令 →</a></div>
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="../practice.png"><img src="../practice-demo.gif" loading="lazy" width="490" height="640" alt="写便签时被打断，虚拟专注开关打开，未写完的文字保留。"></picture>
+<section id="notes"><h2>同一个模型，两种推理时机</h2>
+<a class="item" href="https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Skydive/README.zh-CN.md"><span class="tag">01 / H200</span><div><h3>逐句配对，等待时间缩短的中位数为 43.6 毫秒</h3><p>同一段四句合成语音重复三轮，句间隔 800 毫秒。第二至四句从话尾到正确虚拟按键，整句组 3/9 在 170 毫秒以内，流式组 9/9。两组都等说完才按键。</p></div><b>↗</b></a>
+<a class="item" href="https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/REPORT.zh-CN.md"><span class="tag">02 / 6 → 7</span><div><h3>改口成功，停止失败</h3><p>两组模型都在三次改口时正确地从左改到右。接下来的三次停止指令，每次都多按了一个键。点开查看候选变化和实际回执。</p></div><b>↗</b></a>
+<a class="item" href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.1/research/omni/README.zh-CN.md"><span class="tag">03 / GPU</span><div><h3>节省的时间来自哪里</h3><p>最后一次推理仍要约 42 到 44 毫秒。流式组利用了等待静音确认的时间。累计模型调用耗时约为原来的 5.68 倍。实测仅覆盖虚拟键盘。</p></div><b>↗</b></a>
 </section>
-<section id="guides"><h2>各语言使用指南</h2><p>应用支持八种界面语言，中文可选简繁。演练支持英文和中文，实时协作的本机口令使用中文动词。</p><div><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.md">English</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md">简体中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.zh-TW.md">繁體中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ja.md">日本語</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ko.md">한국어</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.es.md">Español</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.fr.md">Français</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.de.md">Deutsch</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.pt-BR.md">Português</a></div></section></main>
+<section id="start"><div><span class="tag">Python 3.11+</span>
+<h2>回放模型的选择</h2>
+<p>用历史事件回放模型的改口和停止失败。无需 GPU 或账号。</p>
+<pre><code>git clone --depth 1 --branch v0.9.1 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive/research/omni
+python3 -m openskydive_omni demo</code></pre>
+<a href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.1/research/omni/DEPLOY.zh-CN.md">在 GPU 上运行新的推理 ↗</a></div>
+<div><span class="tag">第一轮实测</span><h3>“点左边，哎不对，改点右边。”</h3>
+<p>模型改了三次主意，最终只按下 7。</p>
+<pre><code>6 → 7 → 6 → 7</code></pre>
+<a href="https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/results/1-stream.json">检查原始事件 ↗</a></div>
+</section>
+<section id="guides"><h2>各语言使用指南</h2><p>Mac 客户端和 Agent 接入工具独立于推理实验。</p><div><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.md">English</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md">简体中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.zh-TW.md">繁體中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ja.md">日本語</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ko.md">한국어</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.es.md">Español</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.fr.md">Français</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.de.md">Deutsch</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.pt-BR.md">Português</a></div></section></main>
 <footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>独立开源项目，与 OpenAI 无隶属关系。</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>

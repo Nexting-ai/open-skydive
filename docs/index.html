@@ -3,52 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenSkydive · Voice and computer control for your agent</title>
-<meta name="description" content="Add voice commands and screen control to your existing agent with the open-source TypeScript module, or try the standalone Mac app.">
+<title>OpenSkydive · Streaming speech and screen inference</title>
+<meta name="description" content="Explore a timing change in Qwen2.5-Omni-7B. Replay a correction, inspect a failed stop and check the paired virtual keypad measurements.">
 <link rel="canonical" href="https://nexting-ai.github.io/open-skydive/">
 <link rel="alternate" hreflang="en" href="https://nexting-ai.github.io/open-skydive/">
 <link rel="alternate" hreflang="zh-Hans" href="https://nexting-ai.github.io/open-skydive/zh/">
 <link rel="alternate" hreflang="x-default" href="https://nexting-ai.github.io/open-skydive/">
-<meta property="og:title" content="OpenSkydive · Voice and computer control for your agent">
+<meta property="og:title" content="OpenSkydive · Streaming speech and screen inference">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nexting-ai.github.io/open-skydive/">
-<meta property="og:description" content="Add voice commands and screen control to your existing agent with the open-source TypeScript module, or try the standalone Mac app.">
-<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/practice.png">
+<meta property="og:description" content="Explore a timing change in Qwen2.5-Omni-7B. Replay a correction, inspect a failed stop and check the paired virtual keypad measurements.">
+<meta property="og:image" content="https://nexting-ai.github.io/open-skydive/openskydive.png">
 <link rel="icon" href="./openskydive.png">
 <link rel="stylesheet" href="./style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "url": "https://nexting-ai.github.io/open-skydive/", "name": "OpenSkydive · Voice and computer control for your agent", "inLanguage": "en", "description": "Add voice commands and screen control to your existing agent with the open-source TypeScript module, or try the standalone Mac app."}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "url": "https://nexting-ai.github.io/open-skydive/", "name": "OpenSkydive · Streaming speech and screen inference", "inLanguage": "en", "description": "Explore a timing change in Qwen2.5-Omni-7B. Replay a correction, inspect a failed stop and check the paired virtual keypad measurements."}</script>
 </head>
 <body>
 <nav><a class="brand" href="./"><img width="33" height="33" src="./openskydive.png" alt="">OpenSkydive</a>
-<a class="wide" href="./#notes">Field notes</a>
+<a class="wide" href="./#notes">Results</a>
 <a class="wide" href="./#start">Quick start</a>
 <a href="./zh/" hreflang="zh-Hans">中文</a>
 <a href="https://github.com/Nexting-ai/open-skydive">GitHub ↗</a></nav>
 <main><section class="hero">
-<div><span class="tag">TypeScript　 /　 Swift　 /　 MIT</span>
+<div><span class="tag">Qwen2.5-Omni-7B　 /　 H200　 /　 MIT</span>
 <h1>OpenSkydive</h1>
-<p>Give your agent voice commands and screen control. Users can interrupt a task in the same chat. Your agent keeps its model and permission checks.</p>
-<div class="buttons"><a class="primary" href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.0/Runtime/README.md">Embed in your agent ↗</a><a href="#start">Try the Mac app ↓</a></div></div>
+<p>Can the same model hear a correction and change its next action? We kept the weights fixed and changed when Qwen2.5-Omni-7B processes speech alongside changing images.</p>
+<div class="buttons"><a class="primary" href="#notes">See results ↓</a><a href="#start">Replay a correction ↓</a></div></div>
 <img src="./flight.svg" width="620" height="440" alt="">
 </section>
-<section id="notes"><h2>Field notes</h2>
-<a class="item" href="interruption-tests/"><span class="tag">Experiment</span><div><h3>Can a cancelled Mac agent still type?</h3><p>Five repeatable Swift tests cover late replies, changing targets and typing interruptions. Download all 50 observations and rerun them on a Mac.</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="interruptible-swift/"><span class="tag">Swift</span><div><h3>How to build an interruptible Mac agent in Swift</h3><p>Follow a command through OpenSkydive’s Swift control loop, from a speech revision to a generation check just before keyboard input.</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="ocr-or-vision/"><span class="tag">Measurements</span><div><h3>Local OCR or a vision model for desktop automation?</h3><p>Apple Vision located a synthetic label in 150 trials. Inspect the timing data, reproduce the test and see which desktop tasks still need a model.</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="local-control/"><span class="tag">Field guide</span><div><h3>How to control your Mac without uploading screenshots</h3><p>Use OpenSkydive to point at a label with Apple Vision, preview a click and type into a disposable Mac window. See which permissions each step needs.</p></div><b aria-hidden="true">↗</b></a>
-<a class="item" href="skydive-alternatives/"><span class="tag">Comparison</span><div><h3>OpenAI Skydive alternatives for Mac</h3><p>Compare three open-source desktop projects by workflow, review controls and platform. Distinguish the two repositories named OpenSkydive.</p></div><b aria-hidden="true">↗</b></a></section>
-<section id="start"><div><span class="tag">Quick start</span>
-<h2>Interrupt a note in progress</h2>
-<p>Build the app on macOS 14 or later with Git, Swift 6 and the macOS SDK. The keyboard demo runs on a virtual desktop without an account, API key or screen access.</p>
-<pre><code>git clone https://github.com/Nexting-ai/open-skydive.git
-cd open-skydive
-Support/build-app
-open .build/OpenSkydive.app</code></pre>
-<p>In <strong>Practice</strong>, click <strong>Write a long note</strong>. While it types, click <strong>Click Focus</strong>. The unfinished sentence stays visible. Only the virtual switch changes. Click <strong>Reset</strong> to reset.</p>
-<a href="local-control/">Try local commands on a Mac →</a></div>
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="./practice.png"><img src="./practice-demo.gif" loading="lazy" width="490" height="640" alt="The virtual Focus switch changes while the note remains unfinished."></picture>
+<section id="notes"><h2>One model, two inference schedules</h2>
+<a class="item" href="https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Skydive/README.md"><span class="tag">01 / H200</span><div><h3>43.6 ms less waiting per paired command</h3><p>We repeated one synthetic four-command clip three times with 800 ms gaps. On commands 2–4, streaming reached the correct virtual key within 170 ms in 9/9 cases, compared with 3/9 for whole audio. No key was pressed before speech ended.</p></div><b>↗</b></a>
+<a class="item" href="https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/REPORT.md"><span class="tag">02 / 6 → 7</span><div><h3>A correction worked. A stop failed.</h3><p>Both modes changed from left to right correctly in 3/3 trials. On each of three stop attempts the model pressed another key. Inspect the predictions and the actual key receipts.</p></div><b>↗</b></a>
+<a class="item" href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.1/research/omni/README.md"><span class="tag">03 / GPU</span><div><h3>Where the time went</h3><p>The last prediction still took about 42–44 ms. Streaming overlapped it with silence detection. Total call time grew by a factor of 5.68. These measurements cover a virtual keypad only.</p></div><b>↗</b></a>
 </section>
-<section id="guides"><h2>Project guides</h2><p>The app supports eight languages, with Simplified and Traditional Chinese. Practice accepts English and Chinese. Live local commands use Chinese verbs.</p><div><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.md">English</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md">简体中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.zh-TW.md">繁體中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ja.md">日本語</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ko.md">한국어</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.es.md">Español</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.fr.md">Français</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.de.md">Deutsch</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.pt-BR.md">Português</a></div></section></main>
+<section id="start"><div><span class="tag">Python 3.11+</span>
+<h2>Replay the model’s decisions</h2>
+<p>The demo reads recorded events, including the extra press after Stop. No GPU or account is required.</p>
+<pre><code>git clone --depth 1 --branch v0.9.1 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive/research/omni
+python3 -m openskydive_omni demo</code></pre>
+<a href="https://github.com/Nexting-ai/open-skydive/blob/v0.9.1/research/omni/DEPLOY.md">Run fresh inference on a GPU ↗</a></div>
+<div><span class="tag">Recorded trial</span><h3>“Left… actually, right.”</h3>
+<p>The model changed its mind three times. Only the last proposal was applied.</p>
+<pre><code>6 → 7 → 6 → 7</code></pre>
+<a href="https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/results/1-stream.json">Inspect raw events ↗</a></div>
+</section>
+<section id="guides"><h2>Project guides</h2><p>The Mac client and agent integrations are available separately from this experiment.</p><div><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.md">English</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/README.zh-CN.md">简体中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.zh-TW.md">繁體中文</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ja.md">日本語</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.ko.md">한국어</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.es.md">Español</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.fr.md">Français</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.de.md">Deutsch</a><a href="https://github.com/Nexting-ai/open-skydive/blob/main/docs/i18n/README.pt-BR.md">Português</a></div></section></main>
 <footer><a href="https://github.com/Nexting-ai/open-skydive">Nexting-ai/open-skydive</a><span>Independent project. Unaffiliated with OpenAI.</span><a href="https://github.com/Nexting-ai/open-skydive/blob/main/LICENSE">MIT</a></footer>
 </body>
 </html>

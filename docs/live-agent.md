@@ -26,7 +26,7 @@ With Quick actions, you can keep speaking in a temporary or resumed Codex or Cla
 1. **Brake locally.** New voice activity closes the old live desktop socket. A cancelled local checkbox action can keep its verified group and a single correction reference. Other interrupted tasks invalidate the index. Even a sound that never becomes a valid word can stop input. A delayed final whose audio ended before a newer onset cannot authorize a click. Stopping the mic or switching conversations drops queued work. An action already sent to an application cannot be undone this way.
 2. **Preserve order.** Partial transcripts cannot overwrite waiting finals. While the connection is starting, short bursts can be combined into one request. A request held for more speech expires after five seconds without a further update. Once work is running, Codex sends one text update at a time using `turn/steer` and the expected turn ID. Claude Code sends ordered user messages to the same session and checks their IDs against one combined result or several successive results. If work has ended, only unsent words can start another turn. A missing or conflicting receipt stops the session instead of triggering a retry.
 3. **Check each new action.** A revised desktop request must echo the latest `speech_id` in `opensky_start`. This single-use ID identifies the instruction. The host must independently validate the connection, owner, desktop access and foreground app. The bridge checks its bound window and the open channel before input. A stale ID, closed socket, changed target or manual takeover stops the action. App launches, ordinary MCP clients and ACP audio keep their own paths.
-4. **Distinguish delivery from understanding.** A client acknowledgement confirms routing. The model may still produce an older answer first. After a revision, the host withholds intermediate text until the client finishes. This cannot guarantee that the final answer is correct. [Reproduce the two speech tests](https://github.com/Nexting-ai/open-skydive-bench/blob/main/Product/stream-turns.md).
+4. **Distinguish delivery from understanding.** A client acknowledgement confirms routing. The model may still produce an older answer first. After a revision, the host withholds intermediate text until the client finishes. This cannot guarantee that the final answer is correct.
 
 For another adapter, require an explicit way to identify the active conversation, append input, confirm its destination and cancel old work. If those capabilities are unavailable, use the existing interrupt-and-replace path. Reusing a process alone does not establish same-turn delivery.
 
@@ -74,7 +74,7 @@ Other browser keys must be sent one at a time with a fresh frame ID.
 | `address` | Focus the address bar with ⌘L. Use a separate `type` action for one HTTPS URL. |
 | `enter` | Confirm only that exact URL in the same verified address field. Form submission and arbitrary shortcuts are unsupported. |
 
-The Mac checks for Chrome, Safari, Edge, Brave or Firefox. Browser accessibility support varies. Focus the page outside text fields for arrows and scrolling. A missing focus or page identity, loss of access, new speech, manual input or a late frame can stop the sequence. Check the current screen before giving another instruction. The [2048 benchmark](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/browser-2048) uses an isolated headless browser. It measures browser input and game progress separately from the Mac’s native focus checks.
+The Mac checks for Chrome, Safari, Edge, Brave or Firefox. Browser accessibility support varies. Focus the page outside text fields for arrows and scrolling. A missing focus or page identity, loss of access, new speech, manual input or a late frame can stop the sequence. Check the current screen before giving another instruction.
 
 ### One decision across a changing window
 
@@ -111,7 +111,7 @@ Send one request to `opensky_act` using IDs from the current frame.
 3. Only `verified` confirms all selected states. On `failed`, `cancelled` or an unknown result, do not replay. Inspect the actual state. Even a failed plan can have changed some controls.
 4. New speech, takeover, revocation or `opensky_stop` can interrupt a plan. Pending input is checked again before dispatch. A cancellation receipt can arrive before the writer has fully exited. A subsequent grant cannot run a second writer in that interval.
 
-The floating bar checks the same bridge, microphone session, connection and per-request identifier before presenting an answer. It withholds unverified model text and times out after eight seconds of waiting for the final outcome. The directory exposes the random scope and state, with no action payload. The background path can overlap independent work with verification. It cannot accelerate the first model decision, and a separate status request can add latency. [Reproduce the tests](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/verified-plan).
+The floating bar checks the same bridge, microphone session, connection and per-request identifier before presenting an answer. It withholds unverified model text and times out after eight seconds of waiting for the final outcome. The directory exposes the random scope and state, with no action payload. The background path can overlap independent work with verification. It cannot accelerate the first model decision, and a separate status request can add latency.
 
 ### Prepare for the next spoken request
 
@@ -151,7 +151,7 @@ For “Select option Medium” the agent can use the following call if the three
 
 The agent must nominate the entire group or omit the index. After verification, the same 45-second window supports exact commands like “Select option Large”, “选择标签页文章”, “Select the previous tab” and “选择下一个选项”. A relative request requires an existing index and the original native group. The Mac finds the single currently selected member, then reads the present layout from left to right or top to bottom. It stops at an edge, in a grid, on overlap, or when membership is uncertain. It rechecks the layout and selected member just before input. A relative receipt records the direction and control type without uploading the unspoken label. Applications that omit native accessibility groups or selection state cannot offer this shortcut.
 
-New tasks, ambiguous language and other controls may still need the selected model. See the [four-request experiment](https://github.com/Nexting-ai/open-skydive-bench/tree/main/Product/warm-results) for separate speech, agent and simulated-device timings.
+New tasks, ambiguous language and other controls may still need the selected model.
 
 ## Implement the live extension
 

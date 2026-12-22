@@ -1,8 +1,8 @@
 # Run a new experiment
 
-[中文](DEPLOY.zh-CN.md) · [Kernel and session API](README.md) · [Historical experiment](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Omni)
+[中文](DEPLOY.zh-CN.md) · [Kernel and session API](README.md) · [Historical experiment](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.1/Omni)
 
-Use a fresh checkout of `v0.9.0` and run the commands below from `research/omni`. The demo uses Python 3.11+ only. Running the real model requires a separately provisioned GPU. The commands never create a cloud instance, open a service port or request access to your desktop.
+Use a fresh checkout of `v0.9.1` and run the commands below from `research/omni`. The demo uses Python 3.11+ only. Running the real model requires a separately provisioned GPU. The commands never create a cloud instance, open a service port or request access to your desktop.
 
 ## 1. Check the checkout before reserving hardware
 
@@ -70,4 +70,4 @@ To embed, call `Engine.load(Path(omni_dir), Path(asr_dir))` once and follow the 
 
 Stop the process, release any rented compute and check for retained disks with your provider. Closing a session does not release a rented server. Never expose this research package directly to the internet. It has no authentication, multi-tenant isolation or desktop permission layer.
 
-The H200 preset reflects the hardware used for the archived experiment. The guarded package, pause-only mode and host API have CPU tests. They still require a new full-model GPU run before publishing latency claims. The [independent verifier](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Omni/README.md) audits recorded results without that hardware.
+The H200 preset reflects the hardware used for the archived experiment. The guarded package, pause-only mode and host API have CPU tests. They still require a new full-model GPU run before publishing latency claims. The [independent verifier](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Omni/README.md) audits recorded results without that hardware.

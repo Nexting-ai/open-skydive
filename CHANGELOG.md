@@ -1,5 +1,11 @@
 # OpenSkydive releases
 
+## 0.9.1
+
+- Show only the paired whole-audio and streaming inference experiment on the same frozen Qwen2.5-Omni-7B checkpoint. [Audit all six traces](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.1/Skydive).
+- Replay the model’s correction and its failed stop in the offline Omni demo. The separate safety check remains a regression test.
+- Keep integration examples separate from model results. Mac behavior and model weights are unchanged.
+
 ## 0.9.0
 
 - Embed voice corrections, changing screen observations and late action receipts into an existing session with the [TypeScript runtime](Runtime/README.md). Try it with Node 22.18+ without desktop access.

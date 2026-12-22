@@ -1,6 +1,6 @@
 # 持续语音与电脑控制的设计决定
 
-2026-12-16 · 直连 Realtime 实验分支
+直连 Realtime 与模型推理实验的边界
 
 **用户选谁，谁做决定。** OpenSkydive 提供收音、画面、输入校验和随时打断的能力。只使用用户选择的模型或 Agent。开发者可以单独使用开源核心，客户端和评测仓库各自构建。
 
@@ -31,12 +31,9 @@
 
 保留从启动到首帧、首个动作的时间。单独看同一连接第二、第三、第四句，从最后一个有声样本算到首次正确输入。报告每句成功数、提前出手、失败、超时、中位数和第 95 百分位。改口要同时算新发声到旧操作停止、误发的旧动作数、新目标命中。**170 毫秒是待验证的目标。** 当前直连仍按服务端语音提交才请求回复，单是 200 毫秒静音设置就超过目标。
 
-用同一条模型连接跑满一分钟。每次命中后再随机生成下一目标，比较第 6 到 7、12 到 13 等位置与普通步的间隔。分别看模型等待、设备校验和输入回执。点的位置由谁选、是否用了本机规则、是否接了真实模型都要写清楚。不要把以下结果放进同一速度排行。
+用同一条模型连接跑满一分钟。每次命中后再随机生成下一目标，比较第 6 到 7、12 到 13 等位置与普通步的间隔。分别看模型等待、设备校验和输入回执。点的位置由谁选、是否用了本机规则、是否接了真实模型都要写清楚。
 
-- [逐句请求与预备策略](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/overlap-trials) 测本机听写、已有客户端和可复用控件。
-- [已有 Agent 的六步规划](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.0/Product/browser-2048/MINUTE.md) 测真实客户端换组耗时。
-- [独立 Swift 宿主与随机目标](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/direct-realtime) 使用这里导出的 AssistantCore。默认用本机 JPEG 检测器回环，真实模型须单独运行。两者都使用虚拟设备，不采集桌面。
-- 官方客户端只在相同输入、相同计时点、可隔离环境中实测后才作比较。没有同条件数据时，差距未知。
+[模型推理评测](https://github.com/Nexting-ai/open-skydive-bench/blob/v0.2.1/Skydive/README.zh-CN.md)只接受同一模型根据原声和画面选出的动作。客户端接入、工具和设备的回归记录不参与计分。没有同条件的官方客户端数据，无法估计差距。
 
 ## 后续顺序
 
@@ -58,5 +55,3 @@
 ## 给已有 Agent 接入本机听写
 
 macOS 26 及 Swift 6.2 起可复用 [LocalSpeechStream](../Sources/AssistantCore/LocalSpeechStream.swift)。宿主提供单声道 24 kHz PCM16，先检查所需语言是否已经安装。每个会话建立独立的 ContinuousTurns 和 LocalSpeechStream。按采集顺序调用 feed，建议每包 20 毫秒。使用 onActivity 立即阻止旧动作，onStable 提交最终文字，onStop 结束，切换会话时取消音频流和所有未发出的操作。停止用 cancel，只有想提交最后一段的离线文件才用 finish。识别结果不能替代操作授权。没有可靠的本机策略时关闭 fastEnabled。
-
-[独立宿主源码和逐句记录](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/direct-realtime)展示了同一个收音接口如何分别连接 Claude Code、Codex 和固定口令对照组。[交互验收](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Product/interaction)检查暂不点击、继续、人工改错和中途停下。浏览器测的是隔离页面的输入结果，浮条和原生桌面仍需分别验证。

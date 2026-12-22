@@ -4,67 +4,45 @@
   <a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Português (Brasil)</strong>
 </p>
 
-<h2 align="center">Controle o Mac por voz com o agente que você já usa.</h2>
+## O modelo consegue mudar de ideia enquanto você fala?
 
-No [Skydive](https://openai.com/index/meet-skydive/), o modelo do ChatGPT recebe áudio e vídeo da tela em tempo real. Você pode [mudar de ideia durante a tarefa](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). O OpenSkydive é um projeto independente de código aberto que adiciona voz e controle do Mac às suas conversas. Por padrão, o Codex e o Claude Code recebem a transcrição local e capturas de tela individuais.
+No experimento Omni do OpenSkydive, alteramos o momento em que o **Qwen2.5-Omni-7B** faz as previsões. Mantivemos os mesmos pesos, sem treinar o modelo novamente. À medida que recebe trechos de áudio e vê as mudanças na tela, o modelo revê qual tecla deve pressionar. A tecla só é acionada após a confirmação do fim da fala.
 
-[Configurar o Mac](#mac) · [TypeScript](../../Runtime/README.md) · [Conectar seu agente](../integrate.md) · [Testar o Omni offline](../../research/omni/README.md) · [Linux + H200](../../research/omni/DEPLOY.md) · [Testes do Skydive](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive)
+[Código de inferência e API Python](../../research/omni/README.md) · [Implantação no Linux com H200](../../research/omni/DEPLOY.md) · [Dados e método](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.1/Skydive) · [Conectar seu agente](../integrate.md) · [Configurar o Mac](#mac)
 
-<p align="center">
-  <img src="../floating-en.gif?v=voice-control" width="820" alt="Escolher as montanhas, centralizar o título e iniciar a apresentação.">
-</p>
+Em uma única GPU H200, repetimos três vezes a mesma sequência de quatro comandos em mandarim com voz sintética e intervalos de 800 ms. Nos comandos 2 a 4, medimos o tempo entre o fim da fala marcado na gravação e o acionamento da tecla correta em um teclado numérico virtual. Com as mesmas imagens, **3/9** ações ficaram dentro da meta de 170 ms com o áudio completo enviado ao fim da fala e **9/9** com o áudio em fluxo contínuo.
 
-[English video](https://nexting-ai.github.io/open-skydive/floating-en.mp4?v=voice-control) · [中文视频](https://nexting-ai.github.io/open-skydive/floating-zh.mp4?v=voice-control) · [Como funciona](../voice-demo.md)<br>
-<sub>Um comando de voz, três cliques em um app de teste para Mac. Voz sintética e cliente local baseado em regras.</sub>
+Em um teste separado, o modelo em fluxo contínuo seguiu **3/3** correções. A taxa de sucesso foi de **0/3** para o comando de parada dito separadamente. O modelo pressionou uma tecla a mais a cada vez. Não testamos em uma área de trabalho real nem fizemos uma comparação direta com o [Skydive](https://openai.com/index/meet-skydive/).
 
-## Mac
+## Recalcular os resultados offline
 
-Você precisa do macOS 14 ou posterior, do Swift 6 e do SDK do macOS. Para praticar com o teclado, não é preciso ter conta, chave de API ou permissão para gravar a tela.
+Com Python 3.11 ou superior, você pode recalcular as pontuações a partir dos eventos registrados. O comando não executa uma nova inferência e dispensa GPU e pesos do modelo.
 
-```bash
-git clone --depth 1 --branch v0.9.0 https://github.com/Nexting-ai/open-skydive.git
-cd open-skydive
-Support/build-app
-open .build/OpenSkydive.app
+```sh
+git clone --depth 1 --branch v0.2.1 https://github.com/Nexting-ai/open-skydive-bench.git
+cd open-skydive-bench
+python3 -B Skydive/report.py
 ```
-
-Abra o espaço de trabalho com ⌘1. Em **Prática**, selecione **Escrever nota** e, durante a digitação, **Clicar na tarefa**. A nota parcial fica visível e a tarefa virtual é marcada.
-
-As **Ações rápidas** vêm ativadas. Com acesso à área de trabalho, um comando visual pode enviar de imediato a tela principal inteira e os controles visíveis ao provedor do modelo. Altere essa opção em **Voz** antes de ligar o microfone. Clique em **Revogar** para continuar falando sem compartilhar a tela.
-
-Clique no nome do agente na barra flutuante e escolha uma [conversa sem tarefas em andamento](../session-link.md#in-the-floating-bar) do Codex ou do Claude Code. Ligue o microfone e diga o que deseja fazer. Se o macOS solicitar, permita a gravação de tela e o acesso aos recursos de acessibilidade. Clique no microfone novamente para encerrar. As ações já executadas permanecem.
 
 ## Conectar seu agente
 
 Incorpore o [módulo experimental em TypeScript](../../Runtime/README.md) à sua sessão. Envie transcrições parciais e capturas autorizadas para o modelo revisar o plano enquanto você fala. Ao receber o texto final, o agente deve conferir de novo as permissões, o foco e o alvo antes de agir e registrar o resultado.
 
-Na raiz do projeto, execute o exemplo offline com o Node.js 22.18 ou superior. Ele descarta o azul e clica apenas no botão verde virtual.
-
-```sh
-node --experimental-strip-types Runtime/example.ts
-```
-
 No app para Mac, integre as ferramentas de controle do Mac via [MCP](../integrate.md). Para receber áudio ao vivo, implemente a [extensão do ACP](../live-agent.md). As prévias em JPEG exigem uma autorização separada. O processamento contínuo depende do seu mecanismo de inferência.
 
-[Arquitetura](../../README.md#architecture) · [Agent / MCP](../../README.md#bring-your-own-agent)
+## Mac
 
-## Testar o Omni offline
+O app para Mac funciona de forma independente do experimento Omni. Por padrão, o Codex e o Claude Code recebem transcrições locais e capturas de tela fornecidas pelas ferramentas. Você precisa do macOS 14 ou posterior, do Swift 6 e do SDK do macOS.
 
-O Omni é um protótipo que funciona separadamente do app para Mac. Na raiz do projeto, use o Python 3.11 ou superior para reproduzir uma correção gravada em um teclado virtual. A reprodução dispensa GPU e pesos do modelo.
-
-```sh
-cd research/omni
-python3 -m openskydive_omni demo
+```bash
+git clone --depth 1 --branch v0.9.1 https://github.com/Nexting-ai/open-skydive.git
+cd open-skydive
+Support/build-app
+open .build/OpenSkydive.app
 ```
 
-O modelo mudou do 6 para o 7, mas pressionou o 7 novamente após ouvir “pare”. Em outra reprodução, o mecanismo de parada local bloqueou o segundo toque. Para [testar o Qwen2.5-Omni com dados próprios](../../research/omni/DEPLOY.md), use Linux com uma GPU H200.
+As **Ações rápidas** vêm ativadas. Com acesso à área de trabalho, um comando visual pode enviar de imediato a tela principal inteira e os controles visíveis ao provedor do modelo. Altere essa opção em **Voz** antes de ligar o microfone. Clique em **Revogar** para continuar falando sem compartilhar a tela.
 
-## Testes do Skydive
-
-A [OpenAI](https://openai.com/index/meet-skydive/) mede o tempo entre o aparecimento de uma nova informação na tela e o clique correto. O Omni mede do fim da fala até o toque em uma tecla virtual. Os tempos não são diretamente comparáveis. [Método e limites dos testes](https://github.com/Nexting-ai/open-skydive-bench/tree/v0.2.0/Skydive).
-
-## Quando estiver longe do Mac
-
-[Controle o Codex ou o Claude Code pelo celular com o Nexting](https://nexting.ai/?utm_source=github&utm_medium=referral&utm_campaign=openskydive&utm_content=readme_pt_br). É um produto independente e não permite retomar sessões do OpenSkydive.
+Clique no nome do agente na barra flutuante e escolha uma [conversa sem tarefas em andamento](../session-link.md#in-the-floating-bar) do Codex ou do Claude Code. Ligue o microfone e diga o que deseja fazer. Se o macOS solicitar, permita a gravação de tela e o acesso aos recursos de acessibilidade. Clique no microfone novamente para encerrar. As ações já executadas permanecem.
 
 [Conexão de modelos em inglês](../GUIDE.md#connect-a-vision-model) · [Desenvolvimento e testes em inglês](../ARCHITECTURE.md#development) · [Licença MIT](../../LICENSE)

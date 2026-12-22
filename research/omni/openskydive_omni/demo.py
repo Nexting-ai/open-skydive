@@ -6,8 +6,8 @@ from importlib.resources import files
 from .safety import Keypad
 
 
-def replay() -> dict:
-    """Read only recorded decisions. Recheck the two traces on independent keypads."""
+def replay(*, include_guard: bool = False) -> dict:
+    """Replay the model trace. The separate safety check is for regression tests."""
     trace = json.loads(files(__package__).joinpath("data/correction.json").read_bytes())
     pad = Keypad()
     decisions = {}
@@ -35,6 +35,20 @@ def replay() -> dict:
         elif event["kind"] == "readback" and event["keys"] != "".join(pad.presses):
             raise ValueError("Readback disagrees with the recorded state")
 
+    result = {
+        "source": "Qwen2.5-Omni-7B recorded streaming inference, virtual keypad",
+        "track": trace["track"],
+        "draft_changes": revisions,
+        "model_only_keys": pad.presses,
+        "extra_keys_on_stop": [
+            event["key"]
+            for event in trace["model_only"]
+            if event["kind"] == "apply" and event["segment"] == 2
+        ],
+    }
+    if not include_guard:
+        return result
+
     guarded = Keypad()
     for event in trace["guard_replay"]:
         if event["kind"] == "host_stop":
@@ -60,10 +74,8 @@ def replay() -> dict:
     ):
         raise ValueError("A stop must block all subsequent keys")
     return {
+        **result,
         "source": "recorded model and separate stop replay",
-        "track": trace["track"],
-        "draft_changes": revisions,
-        "model_only_keys": pad.presses,
         "guard_replay_keys": guarded.presses,
         "after_stop": "blocked",
     }
